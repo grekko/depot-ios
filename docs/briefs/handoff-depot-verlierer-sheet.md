@@ -1,6 +1,6 @@
 Depot: Verlierer opens as a native sheet in the Depot-App (one path configuration rule)
 
-Why: the Main Operator asked that the new "Verlierer" menu item open in a native modal in the Depot-App. The app decides that from the path configuration, and the copy the Depot serves at `GET /native/path_configuration/ios.json` replaces the app's bundled copy once the app is signed in. So without this change the app keeps pushing Verlierer like every other page. The app side (bundled copy, Done button) is depot-ios PR "Verlierer opens in a native sheet", branch `worktree-open-verlierer-native-modal-88c6`.
+Why: the Main Operator asked that the new "Verlierer" menu item open in a native modal in the Depot-App. The app decides that from the path configuration, and the copy the Depot serves at `GET /native/path_configuration/ios.json` replaces the app's bundled copy once the app is signed in. So without this change the app keeps pushing Verlierer like every other page. The app side (bundled copy, Done button) is grekko/depot-ios#2.
 
 ## Work
 
@@ -13,7 +13,9 @@ Why: the Main Operator asked that the new "Verlierer" menu item open in a native
    - `pull_to_refresh_enabled: false`: pull to refresh fights the sheet's swipe-down.
 2. Update the exact-JSON assertion in `test/integration/native_test.rb` ("the path configuration is the one the app bundles") with the third rule.
 
-The served JSON must equal depot-ios `App/path-configuration.json` byte for byte in content (same rules, same order).
+The served JSON must have the same rules in the same order as depot-ios `App/path-configuration.json`.
+
+**Deploy timing:** the served rule applies to every installed build. TestFlight build 12 lacks the "Fertig" button (`showDoneButtonOnModals`), so there the sheet closes only by swipe-down or a nav link. Ask the Main Operator whether to deploy now or after the next TestFlight build.
 
 ## Checked on the app side
 
