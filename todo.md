@@ -11,11 +11,11 @@ Only steps nobody else can take. Workers and the Orchestrator do the rest. Tick 
 
 ## Later: the Orchestrator will ask
 
-- [ ] **Turn on Time Sensitive Notifications for the app** (the API can't). Why: red Prüfungen and broken runs then break through Focus, as Pushover's priority 1 did; until then they arrive as normal notifications. developer.apple.com → Certificates, IDs & Profiles → Identifiers → **de.grekko.depot-ios** → tick **Time Sensitive Notifications** → Save. Then tell the Orchestrator: a Worker deletes and remakes the profile "Depot iOS App Store", adds the entitlement and uploads a new build.
+- [ ] **Turn on Time Sensitive Notifications for the app** (the API can't). Why: red Prüfungen and broken runs then break through Focus, as Pushover's priority 1 did; until then they arrive as normal notifications. developer.apple.com → Certificates, IDs & Profiles → Identifiers → **de.grekko.depot-ios** → check whether **Time Sensitive Notifications** is offered there (unconfirmed: the API doesn't list it); if so, tick it → Save; if not, tell the Orchestrator. Then tell the Orchestrator: a Worker deletes and remakes the profile "Depot iOS App Store", adds the entitlement and uploads a new build.
 
 - [x] **Approve the Specification.** Approved 2026-11-08 as written.
 - [x] **Approve the App Store Connect writes in one batch.** Approved 2026-11-08 in the Worker's chat: profile "Depot iOS App Store", TestFlight group "Main Operator" with you, build 1.0 (12) uploaded.
-- [ ] **Install from TestFlight, do the Anmeldung once and allow notifications.** Then the manual checks in `docs/spec/manual-checks.md`.
+- [ ] **Once the Orchestrator says #485 is deployed: install from TestFlight, do the Anmeldung once and allow notifications.** Not before: the live Depot has no Turbo yet, so the app would show "Depot nicht erreichbar" on every page. Then the manual checks in `docs/spec/manual-checks.md`.
 - [ ] **Merge approval** for any pull request, by name, once the app is past its first TestFlight build.
 
 ## Decided (2026-11-08)

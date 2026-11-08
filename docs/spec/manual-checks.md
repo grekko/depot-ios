@@ -2,9 +2,9 @@
 
 What the simulator against `bin/stub-server` could not prove. Start from the installed TestFlight build.
 
-## Now (the web UI works without the Depot Handoff #485 only partly: without Turbo every page fails)
+## After #485 is deployed (Turbo on every page)
 
-Wait for #485 to be deployed (Turbo on every page), then:
+Without it, every page fails in the app. Then:
 
 1. **AB-1, AB-2.** Open TestFlight, install Depot, open it. The Access login shows inside the app: enter your email, then the PIN. The sheet "Bei Depot anmelden" shows: enter the Depot's user and password, tap Anmelden. Portfolio shows.
 2. **AB-9.** Tap Allow when asked for notifications.
