@@ -23,7 +23,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             return webView
         }
         Hotwire.registerRouteDecisionHandlers([LinkPolicyRouteHandler()])
-        // The bundled copy first, then the Depot's own (spec path-configuration.md).
+        loadPathConfiguration()
+    }
+
+    /// The bundled copy first, then the Depot's own (spec path-configuration.md).
+    static func loadPathConfiguration() {
         Hotwire.loadPathConfiguration(from: [
             .file(Bundle.main.url(forResource: "path-configuration", withExtension: "json")!),
             .server(AppConfig.base.appending(path: "native/path_configuration/ios.json")),

@@ -14,6 +14,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     private var pending: PushTarget?
     private var submitting: Visitable?
     private var lastUser = ""
+    private var pathConfigurationReloaded = false
 
     func attach(_ window: UIWindow) {
         self.window = window
@@ -64,6 +65,12 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     func requestDidFinish(at url: URL) {
         guard AppConfig.destination(of: url) == .app else { return }
         if let pending, url == pending.url(base: AppConfig.base) { self.pending = nil }
+        // The first load of the Depot's path configuration ran before any login, so it got a redirect; the cookies
+        // are in place now (spec path-configuration.md).
+        if !pathConfigurationReloaded {
+            pathConfigurationReloaded = true
+            SceneDelegate.loadPathConfiguration()
+        }
         Registrar.shared.signedInPageLoaded()
     }
 

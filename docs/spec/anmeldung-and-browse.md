@@ -4,7 +4,7 @@ Persona: the Main Operator, on their iPhone with iOS 26 or later. Screens: the l
 
 ## Behaviour
 
-The app opens on Portfolio in a Hotwire Native web view. The first time, the Anmeldung runs (ADR 0002): Cloudflare Access's one-time-PIN login inside the app, then a native sheet asking for the Depot's user and password. The sheet sends one request with `Authorization: Basic` and the app's cookies; the Depot answers with its `depot_auth` cookie (one year, renewed on each visit), which the app keeps in the web view's data store. The password is never stored. Every page and form works as in Safari. After the Anmeldung, the app asks for notification permission once and posts its Geräte-Token on every launch.
+The app opens on Portfolio in a Hotwire Native web view. The first time, the Anmeldung runs (ADR 0002): Cloudflare Access's one-time-PIN login inside the app, then a native sheet asking for the Depot's user and password. The sheet's answer goes to WebKit's Basic Auth challenge as a credential WebKit doesn't keep; the Depot answers with its `depot_auth` cookie (one year, renewed on each visit), which WebKit keeps in the web view's data store. The app never stores the password; iOS may offer to save it in Passwords. Every page and form works as in Safari. After the Anmeldung, the app asks for notification permission once and posts its Geräte-Token on every launch.
 
 ## States
 
@@ -19,7 +19,7 @@ The app opens on Portfolio in a Hotwire Native web view. The first time, the Anm
 ## Acceptance criteria
 
 - **AB-1** Given a fresh install, when the Main Operator opens the app, then the Access login (`grekko.cloudflareaccess.com`) shows inside the app, not in Safari; after the PIN, the Basic Auth sheet shows.
-- **AB-2** Given the Basic Auth sheet, when they enter the right user and password and tap Anmelden, then the app sends one `GET /` with `Authorization: Basic …` plus the `CF_Authorization` cookie, stores the returned `depot_auth` cookie in `WKWebsiteDataStore.default()`, closes the sheet and shows Portfolio. Nothing else is stored (no Keychain item, no defaults key).
+- **AB-2** Given the Basic Auth sheet, when they enter the right user and password and tap Anmelden, then the sheet closes, the page loads with the `depot_auth` cookie stored in `WKWebsiteDataStore.default()`, and Portfolio shows. The app stores nothing else (no Keychain item of its own, no defaults key, credential persistence `.none`).
 - **AB-3** Given a wrong user or password (answer 401), then the sheet stays with `login.failed` and the fields keep the user, the password field is emptied.
 - **AB-4** Given the Main Operator signed in, when they quit and reopen the app, then Portfolio shows with no login. A `CF_Authorization` cookie that arrived without an expiry is stored again with the `exp` of its JWT, so this holds after a quit.
 - **AB-5** Given any page load that answers 401 with `WWW-Authenticate: Basic`, then the app shows the Basic Auth sheet, and after it reloads that page.
