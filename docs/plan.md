@@ -42,6 +42,6 @@ Not in v1: printing the Jahresbericht, a native Home Screen widget (the Scriptab
 | App Store Connect API key | `~/.appstoreconnect/` (`access` skill) | exists |
 | Apple Distribution certificate | Mac keychain | exists |
 | APNs key `2KDWVWC8JA`, Sandbox & Production | `~/.apns/depot/AuthKey_2KDWVWC8JA.p8`, mode 600 | done 2026-11-08 |
-| App record "Depot" in App Store Connect | Main Operator | `todo.md` |
+| App record "Depot iOS", Apple ID `6832317499` | App Store Connect | done 2026-11-08 |
 | App ID, Push capability, App Store profile, TestFlight group, uploads | `bin/asc`, `bin/testflight`; auto mode refuses these writes for Workers | one batch approved by the Main Operator in chat (`todo.md`) |
 | Cloudflare Access for depot.grekko.de: 730 h session, email one-time PIN | Main Operator | `todo.md` |
