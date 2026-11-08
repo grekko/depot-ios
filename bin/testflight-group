@@ -1,0 +1,19 @@
+#!/bin/bash
+# Creates the internal TestFlight group "Main Operator" for Depot iOS (app 6832317499) with access to all builds,
+# and adds the team's App Store Connect user (the Main Operator, the only user) to it. Run once.
+# An App Store Connect write: auto mode refuses it for Sessions, so it needs the Main Operator's approval.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p tmp
+existing=$(bin/asc GET '/v1/apps/6832317499/betaGroups' | python3 -c 'import json,sys; print(next((g["id"] for g in json.load(sys.stdin)["data"] if g["attributes"]["name"] == "Main Operator"), ""))')
+if [ -z "$existing" ]; then
+  printf '{"data":{"type":"betaGroups","attributes":{"name":"Main Operator","isInternalGroup":true,"hasAccessToAllBuilds":true},"relationships":{"app":{"data":{"type":"apps","id":"6832317499"}}}}}\n' > tmp/beta-group.json
+  existing=$(bin/asc POST /v1/betaGroups tmp/beta-group.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["id"])')
+fi
+echo "Group Main Operator: $existing"
+bin/asc GET '/v1/users?limit=1' | python3 -c '
+import json, sys
+u = json.load(sys.stdin)["data"][0]["attributes"]
+print(json.dumps({"data": {"type": "betaTesters", "attributes": {"email": u["username"], "firstName": u["firstName"], "lastName": u["lastName"]},
+                  "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": sys.argv[1]}]}}}}))' "$existing" > tmp/beta-tester.json
+bin/asc POST /v1/betaTesters tmp/beta-tester.json | python3 -c 'import json,sys; d=json.load(sys.stdin)["data"]; print("Tester added:", d["id"])'

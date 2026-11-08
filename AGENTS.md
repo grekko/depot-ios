@@ -18,6 +18,18 @@ The App follows the `ios-app-pipeline` skill with only these Stages: Specificati
 - Build with `-derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages`.
 - Never run `simctl launch --console`; read logs with `xcrun simctl spawn <udid> log show`.
 
+## Checking on the simulator
+
+1. `bin/stub-server [port]` (plays depot.grekko.de with Turbo, Cloudflare Access on 127.0.0.1 and Basic Auth `depot`/`stub`). Start it with `run_in_background` and stop it with TaskStop (auto mode refuses `pkill`).
+2. Point Debug builds at it: `xcrun simctl spawn <udid> defaults write de.grekko.depot-ios baseURL http://localhost:<port>`.
+3. Pushes: `xcrun simctl push <udid> de.grekko.depot-ios docs/spec/payloads/<name>.apns`.
+4. Taps: `MCP_DEVICE=<udid> python3 bin/mcp.py <tool> '<json>'` (mobile-mcp, sandbox off). Taps on notifications (banner, Lock Screen, Notification Centre) don't reach the app this way; check those on the iPhone.
+5. Logs: `xcrun simctl spawn <udid> log show --info --predicate 'subsystem == "de.grekko.depot-ios"'`.
+
+## TestFlight
+
+`bin/make-profiles` (once), `bin/testflight-group` (once), then `bin/testflight` from a clean checkout. The first two are App Store Connect writes auto mode refuses for Sessions: the Main Operator approves them.
+
 ## Ground rules
 
 Coding agents write all code here. The glossary and the ADRs are how a human steers.
