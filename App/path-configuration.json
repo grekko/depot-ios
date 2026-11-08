@@ -8,6 +8,10 @@
     {
       "patterns": ["^/$"],
       "properties": { "presentation": "clear_all" }
+    },
+    {
+      "patterns": ["^/verlierer(\\?|$)"],
+      "properties": { "context": "modal", "pull_to_refresh_enabled": false }
     }
   ]
 }
