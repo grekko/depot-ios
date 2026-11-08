@@ -8,3 +8,5 @@ xcuserdata/
 .claude/settings.local.json
 tmp/
 *.xcodeproj/
+.build/
+.swiftpm/

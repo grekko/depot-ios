@@ -1,0 +1,10 @@
+{
+  "Simulator Target Bundle": "de.grekko.depot-ios",
+  "aps": {
+    "alert": { "title": "Depot", "body": "Dokumente +3 · Ausführungen +2\nPrüfung rot: Bestand ING" },
+    "sound": "default",
+    "thread-id": "depot",
+    "interruption-level": "time-sensitive"
+  },
+  "path": "/status"
+}

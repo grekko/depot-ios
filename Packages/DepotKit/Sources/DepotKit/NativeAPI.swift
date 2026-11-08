@@ -1,0 +1,48 @@
+import Foundation
+
+/// The Depot's `/native/*` endpoints (contract: docs/briefs/handoff-depot-native.md). Builds the requests and
+/// reads the answers; sending them with the web view's cookies is the app's job.
+public struct NativeAPI: Sendable {
+    public enum Environment: String, Sendable { case sandbox, production }
+
+    public enum Result: Equatable, Sendable {
+        case ok
+        /// Access or the Depot's Basic Auth answered instead of the endpoint (AB-10).
+        case needsLogin
+        case failed(Int?)
+    }
+
+    public let base: URL
+
+    public init(base: URL) { self.base = base }
+
+    public func registerDevice(apnsToken: Data, environment: Environment) -> URLRequest {
+        var request = URLRequest(url: URL(string: "/native/devices", relativeTo: base)!.absoluteURL, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(
+            withJSONObject: ["apns_token": apnsToken.hex, "environment": environment.rawValue], options: .sortedKeys)
+        return request
+    }
+
+    /// Success only when the Depot itself answered 2xx with JSON or no content. A redirect (to Access), an answer
+    /// from another host, HTML, 401 (Basic Auth) or 403 all mean a login step is missing.
+    public func classify(_ response: HTTPURLResponse?) -> Result {
+        guard let response else { return .failed(nil) }
+        if response.url?.host() != base.host() { return .needsLogin }
+        let status = response.statusCode
+        let isJSON = response.value(forHTTPHeaderField: "Content-Type")?.contains("json") ?? false
+        switch status {
+        case 204: return .ok
+        case 200..<300: return isJSON ? .ok : .needsLogin
+        case 300..<400, 401, 403: return isJSON ? .failed(status) : .needsLogin
+        default: return .failed(status)
+        }
+    }
+}
+
+extension Data {
+    /// APNs tokens as lowercase hex, the form APNs providers send them in.
+    public var hex: String { map { String(format: "%02x", $0) }.joined() }
+}

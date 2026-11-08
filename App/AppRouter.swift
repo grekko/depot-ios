@@ -1,0 +1,133 @@
+import DepotKit
+@preconcurrency import HotwireNative
+import UIKit
+
+/// Owns the window's root: the Hotwire Navigator, or the Access login before it. Answers the Depot's Basic Auth
+/// challenge with the native sheet (ADR 0002), opens PDFs and the CSV export natively, and holds an
+/// App-Mitteilung's target until a page has loaded signed in (spec AM-3).
+@MainActor
+final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
+    static let shared = AppRouter()
+
+    private var window: UIWindow?
+    private var navigator: Navigator?
+    private var pending: PushTarget?
+    private var submitting: Visitable?
+    private var lastUser = ""
+
+    func attach(_ window: UIWindow) {
+        self.window = window
+        startNavigator()
+    }
+
+    func open(_ target: PushTarget) {
+        guard let navigator else {
+            pending = target
+            return
+        }
+        navigator.route(target.url(base: AppConfig.base))
+    }
+
+    /// The Access login took over (first launch, or the Access session expired mid-use).
+    func showLogin(_ url: URL) {
+        guard !(window?.rootViewController is AccessLoginViewController) else { return }
+        navigator = nil
+        window?.rootViewController = AccessLoginViewController(url: url) { [weak self] landed in
+            self?.startNavigator(landedAt: landed)
+        }
+    }
+
+    /// A PDF or the CSV export: download with the web view's cookies, preview natively (spec DF-1…4).
+    func openFile(_ url: URL) {
+        guard let presenter = topController() else { return }
+        FilePreview.open(url, from: presenter)
+    }
+
+    private func startNavigator(landedAt landed: URL? = nil) {
+        let navigator = Navigator(configuration: .init(name: "main", startLocation: AppConfig.base), delegate: self)
+        self.navigator = navigator
+        window?.rootViewController = navigator.rootViewController
+        navigator.start()
+        // `pending` stays until a page has loaded signed in: if Access takes over first, the next Navigator opens it.
+        let target = pending.map { $0.url(base: AppConfig.base) } ?? landed
+        if let target, target.path() != "/" { navigator.route(target) }
+    }
+
+    private func topController() -> UIViewController? {
+        var top = window?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        return top
+    }
+
+    // MARK: NavigatorDelegate
+
+    func requestDidFinish(at url: URL) {
+        guard AppConfig.destination(of: url) == .app else { return }
+        if let pending, url == pending.url(base: AppConfig.base) { self.pending = nil }
+        Registrar.shared.signedInPageLoaded()
+    }
+
+    /// The Depot's HTTP Basic Auth during a cold boot: ask once in the native sheet; the credential is used for this
+    /// one answer only (`.none`), and the Depot's `depot_auth` cookie carries the login from then on (spec AB-2, AB-3).
+    func didReceiveAuthenticationChallenge(_ challenge: URLAuthenticationChallenge,
+                                           completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let space = challenge.protectionSpace
+        guard Anmeldung.isBasicChallenge(host: space.host, method: space.authenticationMethod, base: AppConfig.base),
+              let presenter = topController() else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        log.info("Basic Auth challenge, previous failures \(challenge.previousFailureCount)")
+        BasicLoginView.present(on: presenter, user: lastUser, failed: challenge.previousFailureCount > 0) { [weak self] user, password in
+            self?.lastUser = user
+            completionHandler(.useCredential, URLCredential(user: user, password: password, persistence: .none))
+        }
+    }
+
+    /// Turbo's progress bar is the browser adapter's; under Hotwire Native a slow submit (Neu aufbauen) would show
+    /// nothing. The spinner is native (spec AB-7).
+    func formSubmissionDidStart(to url: URL) {
+        submitting = navigator?.activeNavigationController.topViewController as? Visitable
+        submitting?.showVisitableActivityIndicator()
+    }
+
+    func formSubmissionDidFinish(at url: URL) {
+        submitting?.hideVisitableActivityIndicator()
+        submitting = nil
+    }
+
+    func visitableDidFailRequest(_ visitable: Visitable, error: HotwireNativeError, retryHandler: RetryBlock?) {
+        // A Turbo visit (a fetch) that got 401 never sees the challenge: reload as a cold boot, which does (AB-5).
+        if let status = error.statusCode, Anmeldung.needsBasicLogin(statusCode: status), let navigator {
+            log.info("401 on a visit: reloading as a cold boot")
+            navigator.reload()
+            return
+        }
+        ConnectionErrorView.present(on: visitable.visitableViewController, retry: retryHandler)
+    }
+}
+
+/// Decides every route with DepotKit's LinkPolicy (spec AB-1, AB-8, DF-1). Replaces Hotwire's default handlers:
+/// the Access login would otherwise open in SFSafariViewController, which doesn't share the app's cookies.
+struct LinkPolicyRouteHandler: RouteDecisionHandler {
+    let name = "link-policy"
+
+    func matches(proposal: VisitProposal, configuration: Navigator.Configuration) -> Bool { true }
+
+    func handle(proposal: VisitProposal, configuration: Navigator.Configuration, navigator: Navigating) -> Router.Decision {
+        let url = proposal.url
+        switch AppConfig.destination(of: url) {
+        case .app:
+            return .navigate
+        case .accessLogin:
+            MainActor.assumeIsolated { AppRouter.shared.showLogin(url) }
+        case .file:
+            MainActor.assumeIsolated { AppRouter.shared.openFile(url) }
+        case .external:
+            if ["https", "http", "mailto", "tel"].contains(url.scheme ?? "") {
+                MainActor.assumeIsolated { _ = UIApplication.shared.open(url) }
+            }
+        }
+        return .cancel
+    }
+}
