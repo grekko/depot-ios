@@ -23,7 +23,17 @@ public enum LinkPolicy {
             return .app
         }
         if sameOrigin(url, access) { return .accessLogin }
+        if isAccessHop(url, base: base) { return .accessLogin }
         return .external
+    }
+
+    /// Access's own steps (`/cdn-cgi/access/…`) on a sibling host of the Depot (another domain of the same Access
+    /// application, e.g. portainer.grekko.de), over https: they set the Access cookie and redirect onward.
+    static func isAccessHop(_ url: URL, base: URL) -> Bool {
+        guard url.scheme == "https", let host = url.host(), let baseHost = base.host(),
+              url.path().hasPrefix("/cdn-cgi/access/") else { return false }
+        let parent = baseHost.split(separator: ".").suffix(2).joined(separator: ".")
+        return host == parent || host.hasSuffix("." + parent)
     }
 
     static func sameOrigin(_ a: URL, _ b: URL) -> Bool {

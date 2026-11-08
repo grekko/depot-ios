@@ -34,6 +34,15 @@ struct LinkPolicyTests {
         #expect(dest("https://depot.grekko.de/cdn-cgi/access/authorized?token=x") == .accessLogin)
     }
 
+    /// depot.grekko.de shares its Access application with portainer.grekko.de; after the PIN, Access sets its
+    /// cookie through the application's first domain. That hop must stay in the login web view, not open Safari.
+    @Test func accessHopsThroughSiblingDomainsStayInTheLogin() {
+        #expect(dest("https://portainer.grekko.de/cdn-cgi/access/authorized?nonce=815865") == .accessLogin)
+        #expect(dest("https://portainer.grekko.de/") == .external)
+        #expect(dest("https://evilgrekko.de/cdn-cgi/access/authorized") == .external)
+        #expect(dest("http://portainer.grekko.de/cdn-cgi/access/authorized") == .external)
+    }
+
     @Test func pdfsAndCSVOpenNatively() {
         #expect(dest("https://depot.grekko.de/dokumente/12") == .file)
         #expect(dest("https://depot.grekko.de/trades.csv?jahr=alle&seite=alle") == .file)
