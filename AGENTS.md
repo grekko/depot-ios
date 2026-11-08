@@ -1,0 +1,43 @@
+# AGENTS.md
+
+This repo builds the iPhone App Depot iOS (display name "Depot"): the Depot-App for the Main Operator, bundle `de.grekko.depot-ios`, team `G42DG8HWAK`. It wraps the Depot web app (`~/scm/grekko.depot`, Project "Depot").
+
+The App follows the `ios-app-pipeline` skill with only these Stages: Specification, Implementation, TestFlight (Audit, Design System, Journeys and Mockups are skipped: it shows the existing web UI). The current Stage is the `Stage:` line in `README.md`. The agreed v1 plan: `docs/plan.md`.
+
+- Each Stage ends when the user approves its output. Update the `Stage:` line in the same commit as the approval.
+- The server side (Turbo on its pages, `/native/*` endpoints, path configuration, sending App-Mitteilungen from `bin/push`) belongs to the Depot Project; never edit `~/scm/grekko.depot` from here. Hand it over as a Handoff to "Depot"; its contract lives in `docs/briefs/`.
+
+## Layout
+
+`docs/plan.md`, `docs/spec/`, `docs/adr/`, `docs/briefs/`, `bin/` (helpers), `Packages/DepotKit`, `App/`, `project.yml` (`xcodegen generate`; the `.xcodeproj` is git-ignored).
+
+## Where code goes
+
+- Logic without UIKit or WebKit goes in `Packages/DepotKit`, test-first: `cd Packages/DepotKit && swift test --scratch-path ../../build/kit`.
+- `App/` is glue only. Debug-only hooks live in `App/Debug/` behind `#if DEBUG`.
+- Build with `-derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages`.
+- Never run `simctl launch --console`; read logs with `xcrun simctl spawn <udid> log show`.
+
+## Ground rules
+
+Coding agents write all code here. The glossary and the ADRs are how a human steers.
+
+### Domain language: `GLOSSARY.md`
+
+- Read it before naming anything. Terms of the Depot itself (Depot, Täglicher Push, Push, Import, Prüfung, …) mean what its own `GLOSSARY.md` says.
+- Add a new term in the same change that introduces the concept. Keep the glossary to definitions only.
+
+### Language
+
+- Native strings in the app are German, like the Depot's UI, in a String Catalog. Repo docs are English.
+
+### Decisions: `docs/adr/`
+
+- Read the ADRs that touch the area you are changing.
+- Write a new ADR when a decision is hard to reverse, surprising without context, and the result of a real trade-off. Name it `NNNN-slug.md`, one past the highest number.
+- Changing what an ADR decides, or what a glossary term means, needs the user's approval.
+
+### Git
+
+- Until the first TestFlight build, Workers commit on their worktree branch and push it with `cc push-branch`; the Orchestrator merges it into `main`.
+- From then on, every change goes through a pull request.
