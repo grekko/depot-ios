@@ -11,6 +11,8 @@ Only steps nobody else can take. Workers and the Orchestrator do the rest. Tick 
 
 ## Later: the Orchestrator will ask
 
+- [ ] **Turn on Time Sensitive Notifications for the app** (the API can't). Why: red Prüfungen and broken runs then break through Focus, as Pushover's priority 1 did; until then they arrive as normal notifications. developer.apple.com → Certificates, IDs & Profiles → Identifiers → **de.grekko.depot-ios** → tick **Time Sensitive Notifications** → Save. Then tell the Orchestrator: a Worker deletes and remakes the profile "Depot iOS App Store", adds the entitlement and uploads a new build.
+
 - [x] **Approve the Specification.** Approved 2026-11-08 as written.
 - [ ] **Approve the App Store Connect writes in one batch** (auto mode refuses them for Workers): App Store provisioning profile, internal TestFlight group with you in it, the first `bin/testflight` upload.
 - [ ] **Install from TestFlight, do the Anmeldung once** (Access PIN, then Depot user and password) and **allow notifications**.

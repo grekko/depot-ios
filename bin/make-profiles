@@ -1,16 +1,13 @@
 #!/bin/bash
-# Turns on Time Sensitive Notifications for the App ID, then creates the App Store provisioning profile bin/testflight signs with, and installs it on this Mac.
+# Creates the App Store provisioning profile bin/testflight signs with, and installs it on this Mac.
 # An App Store Connect write: auto mode refuses it for Sessions, so it needs the Main Operator's approval.
 #   Depot iOS App Store   de.grekko.depot-ios   (bundle id 6M669V7RF2)
 # Uses the team's Apple Distribution certificate 2S8KFH6D3N (expires 2027-10-29), the one in the signing keychain.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p tmp
-# Time Sensitive Notifications first: the profile carries the App ID's capabilities as they are when it is made.
-if ! bin/asc GET '/v1/bundleIds/6M669V7RF2/bundleIdCapabilities' | grep -q USERNOTIFICATIONS_TIMESENSITIVE; then
-  printf '{"data":{"type":"bundleIdCapabilities","attributes":{"capabilityType":"USERNOTIFICATIONS_TIMESENSITIVE"},"relationships":{"bundleId":{"data":{"type":"bundleIds","id":"6M669V7RF2"}}}}}\n' > tmp/capability.json
-  bin/asc POST /v1/bundleIdCapabilities tmp/capability.json > /dev/null && echo "Time Sensitive Notifications on"
-fi
+# Time Sensitive Notifications can't be turned on through the API (not a capabilityType there): the Main Operator
+# ticks it in the developer portal first (todo.md), then a profile made afterwards carries it.
 printf '{"data":{"type":"profiles","attributes":{"name":"Depot iOS App Store","profileType":"IOS_APP_STORE"},"relationships":{"bundleId":{"data":{"type":"bundleIds","id":"6M669V7RF2"}},"certificates":{"data":[{"type":"certificates","id":"2S8KFH6D3N"}]}}}}\n' > tmp/profile.json
 bin/asc POST /v1/profiles tmp/profile.json > tmp/profile.out.json
 python3 - <<'PY'

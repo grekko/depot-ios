@@ -34,8 +34,8 @@ targets:
       path: App/Depot.entitlements
       properties:
         aps-environment: $(APS_ENVIRONMENT)
-        # Red Prüfungen and broken runs break through Focus, as Pushover's priority 1 did (spec app-mitteilung.md).
-        com.apple.developer.usernotifications.time-sensitive: true
+        # Add `com.apple.developer.usernotifications.time-sensitive: true` once the App ID has Time Sensitive
+        # Notifications (todo.md); until then a time-sensitive App-Mitteilung arrives as a normal one.
     info:
       path: App/Info.plist
       properties:
