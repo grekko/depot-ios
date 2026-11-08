@@ -6,7 +6,7 @@ Only steps nobody else can take. Workers and the Orchestrator do the rest. Tick 
 
 - [x] **Create the APNs key.** Done 2026-11-08: Key ID `2KDWVWC8JA`, Sandbox & Production, at `~/.apns/depot/AuthKey_2KDWVWC8JA.p8` (mode 600).
 - [x] **Create the app record in App Store Connect.** Done 2026-11-08: "Depot iOS", Apple ID `6832317499`, bundle `de.grekko.depot-ios` (App ID `6M669V7RF2`, Push Notifications on), primary language en-US.
-- [ ] **Cloudflare Access for depot.grekko.de** (Zero Trust → Access → Applications → the depot.grekko.de app): Session Duration **730 hours**; Login methods include **One-time PIN** (Google login fails inside the app's web view).
+- [x] **Cloudflare Access for depot.grekko.de.** Checked 2026-11-08 via the Cloudflare API, nothing to change: depot.grekko.de is in Access app "more dsm services" (app session 24h), whose reusable policy "Auth via E-Mail" (`466653d3`, email domain grekko.de, also on cc.grekko.de) sets `session_duration: 730h`, which overrides the app's; the only login method is One-time PIN.
 - [x] **Approve the Depot Handoff** (Proposal #485): approved 2026-11-08 in the Orchestrator's chat; Worker depot-server-side-for-the-b8c1 builds it (Turbo, `/native/*`, App-Mitteilungen from `bin/push`).
 
 ## Later: the Orchestrator will ask

@@ -44,4 +44,4 @@ Not in v1: printing the Jahresbericht, a native Home Screen widget (the Scriptab
 | APNs key `2KDWVWC8JA`, Sandbox & Production | `~/.apns/depot/AuthKey_2KDWVWC8JA.p8`, mode 600 | done 2026-11-08 |
 | App record "Depot iOS", Apple ID `6832317499` | App Store Connect | done 2026-11-08 |
 | App ID, Push capability, App Store profile, TestFlight group, uploads | `bin/asc`, `bin/testflight`; auto mode refuses these writes for Workers | one batch approved by the Main Operator in chat (`todo.md`) |
-| Cloudflare Access for depot.grekko.de: 730 h session, email one-time PIN | Main Operator | `todo.md` |
+| Cloudflare Access for depot.grekko.de: 730 h session (policy `466653d3`), One-time PIN only | Cloudflare | holds already, checked 2026-11-08 |
