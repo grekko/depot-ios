@@ -21,7 +21,7 @@ The plan's 16 decisions (`docs/plan.md`) and ADRs 0001–0003 apply. On top:
 5. **Environment:** Debug registers `sandbox`, Release `production` (`aps-environment` entitlement per configuration).
 6. **Debug only:** base URL from `defaults write de.grekko.depot-ios baseURL …` (a launch argument is lost on a notification launch), and `bin/stub-server` (Ruby stdlib) playing depot.grekko.de with Turbo pages, Access, Basic Auth, `/native/*`, a PDF and a CSV. Pushes on the simulator via `xcrun simctl push` from `docs/spec/payloads/`.
 7. **Build number** `git rev-list --count HEAD`, version 1.0; `ITSAppUsesNonExemptEncryption NO`.
-8. **App icon:** the Depot's `public/icon.png`, scaled to 1024 × 1024.
+8. **App icon:** `App/AppIcon.icon` (Icon Composer format, Liquid Glass): blue gradient, four candlesticks behind a white sparkline with an end dot; iOS renders light, dark and tinted from its layers. Replaces the Depot's red-dot `icon.png` (2026-11-08, the Main Operator asked for it).
 9. **No analytics, no crash reporting** beyond TestFlight's.
 
 ## Open questions, defaulted to the recommendation

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g transform="translate(512 512) scale(1.12) translate(-510 -515)">
+  <!-- the sparkline over the candles, ending in a dot -->
+  <path d="M170 700 L290 640 L380 676 L480 540 L570 584 L680 420 L760 450 L850 300"
+        fill="none" stroke="#FFFFFF" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="850" cy="300" r="48" fill="#FFFFFF"/>
+  </g>
+</svg>

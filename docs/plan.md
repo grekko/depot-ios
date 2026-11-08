@@ -26,7 +26,7 @@ Not in v1: printing the Jahresbericht, a native Home Screen widget (the Scriptab
 10. Jahresbericht printing: out of v1.
 11. Native widget: later.
 12. Verkaufsvormerkung swipe and Zeitreise: web as is.
-13. Bundle `de.grekko.depot-ios`, display name "Depot", the Depot's `public/icon.png` as app icon.
+13. Bundle `de.grekko.depot-ios`, display name "Depot", a glass app icon `App/AppIcon.icon` (candlesticks and sparkline; was the Depot's `public/icon.png`).
 14. Native strings German; repo docs English.
 15. Path configuration served by the Depot, bundled fallback.
 16. Standing permission: upload internal TestFlight builds of this app without asking; never external testing, never an App Store submission.
