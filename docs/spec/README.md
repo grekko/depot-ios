@@ -49,4 +49,4 @@ The plan's 16 decisions (`docs/plan.md`) and ADRs 0001–0003 apply. On top:
 
 ## Approved during Implementation
 
-Specification approved 2026-11-08 as written, with its defaulted questions and copy ("I approve here", in the Worker's chat, together with Handoff #485).
+(none yet)
