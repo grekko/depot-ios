@@ -15,7 +15,7 @@ Why: the Main Operator asked that the new "Verlierer" menu item open in a native
 
 The served JSON must have the same rules in the same order as depot-ios `App/path-configuration.json`.
 
-**Deploy timing:** the served rule applies to every installed build. TestFlight build 12 lacks the "Fertig" button (`showDoneButtonOnModals`), so there the sheet closes only by swipe-down or a nav link. Ask the Main Operator whether to deploy now or after the next TestFlight build.
+**Deploy timing:** the served rule applies to every installed build. TestFlight build 12 lacks the "Fertig" button (`showDoneButtonOnModals`), so there the sheet closes only by swipe-down or a nav link. The Main Operator decided on 2026-11-09: deploy now, without waiting for a new build.
 
 ## Checked on the app side
 
