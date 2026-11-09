@@ -5,10 +5,9 @@ Served by the Depot at `GET /native/path_configuration/ios.json` (from a control
 ```json
 { "settings": {},
   "rules": [
-    { "patterns": [".*"], "properties": { "context": "default", "pull_to_refresh_enabled": true } },
-    { "patterns": ["^/$"], "properties": { "presentation": "clear_all" } } ] }
+    { "patterns": [".*"], "properties": { "context": "default", "pull_to_refresh_enabled": true } } ] }
 ```
 
-- `.*`: every page pushes with pull to refresh.
-- `^/$`: Portfolio clears the stack (the web nav bar's Portfolio link and the redirect after a Verkaufsvormerkung go back to the root, not onto a deeper stack).
+- `.*`: every page opens in the default context with pull to refresh.
+- No `clear_all` rule for `^/$`: since Depot ADR 0008 every Turbo visit uses action `replace`, so the app holds one screen whose root is the page last open. `clear_all` popped to that root and refreshed it, so tapping Portfolio on Trades reloaded Trades. Portfolio is a plain replace visit like every other page.
 - PDFs and CSV never reach the path configuration: `LinkPolicy` takes them first (`files.md`).
