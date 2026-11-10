@@ -7,9 +7,10 @@
 - http://localhost:<port> plays the Depot with Turbo Drive: Portfolio `/` (a Verkaufsvormerkung button that
   redirects back), Trades `/trades` (an "Export" link to `/trades.csv`), Status `/status` (a slow "Neu aufbauen",
   REBUILD_DELAY seconds, default 3, then a redirect with a flash notice; a PDF link `/dokumente/1` with
-  target=_blank), Verlierer `/verlierer` ("Heute" / "1 Woche" links; a sheet in the app), a Tradegate link, and the
+  target=_blank; a "Kaputt" link to `/kaputt`, which answers 500 on every other request, to fail a visit and then
+  heal it with "Erneut versuchen"), Verlierer `/verlierer` ("Heute" / "1 Woche" links; a sheet in the app), a Tradegate link, and the
   /native/* endpoints of the Handoff contract (204, 415 without JSON). Every link and form visit replaces, as in the
-  Depot's layout.
+  Depot's layout. PAGE_DELAY (seconds, default 0) slows every page, to watch what shows while one loads.
 - Behind Access, HTTP Basic Auth (user `depot`, password `stub`, or STUB_USER / STUB_PASSWORD) as in the Depot's
   ApplicationController: a success sets the `depot_auth` cookie, which then replaces the header.
 - http://127.0.0.1:<port> plays Cloudflare Access: without a valid CF_Authorization cookie the Depot redirects
@@ -35,6 +36,7 @@ TURBO = os.environ.get("TURBO_JS") or next(iter(
     + sorted(glob.glob(os.path.expanduser(
         "~/.local/share/mise/installs/ruby/*/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js")), reverse=True)), None)
 tokens, auth_cookies, earmarks, flash = set(), set(), set(), []
+kaputt = [0]
 PDF = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "
        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj "
        b"4 0 obj<</Length 44>>stream\nBT /F1 18 Tf 20 70 Td (Abrechnung Stub) Tj ET\nendstream endobj "
@@ -47,10 +49,12 @@ def jwt():
 
 
 def page(title, body):
+    time.sleep(float(os.environ.get("PAGE_DELAY", 0)))
     notices = "".join(f'<p class="flash">{n}</p>' for n in flash)
     flash.clear()
     return f"""<!DOCTYPE html><html lang="de"><head><title>{title} · Depot</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<meta name="turbo-refresh-method" content="morph"><meta name="turbo-refresh-scroll" content="preserve">
 <script type="module" src="/turbo.min.js"></script>
 <script>addEventListener("click", e => {{ const a = e.target.closest?.("a[href]"); if (a) a.dataset.turboAction = "replace" }}, true)
 addEventListener("submit", e => e.target.dataset.turboAction = "replace", true)</script></head>
@@ -147,14 +151,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, page("Portfolio", body).encode(), headers=headers)
         if url.path == "/trades":
             return self.send(200, page("Trades", '<p><a href="/trades.csv?jahr=alle">Export</a></p>'
-                                       '<p>27.07.2025 PayPal Kauf 10 Stück</p>').encode(), headers=headers)
+                                       '<p>27.07.2025 PayPal Kauf 10 Stück</p>' + "<p>Zeile</p>" * 30
+                                       + '<p><a href="/trades?jahr=2024">2024</a> (same path: morphs)</p>').encode(), headers=headers)
         if url.path == "/trades.csv":
             csv = "Ausführungszeit;Ordernummer;Seite;ISIN\n27.07.2025 10:01;409667591;Kauf;US70450Y1038\n".encode()
             return self.send(200, csv, "text/csv", [*headers, ("Content-Disposition", 'attachment; filename="ausfuehrungen-alle.csv"')])
         if url.path == "/status":
             body = ('<form method="post" action="/status/rebuild"><button>Neu aufbauen</button></form>'
-                    '<p><a href="/dokumente/1" target="_blank" rel="noopener">Abrechnung 2025-07-27.pdf</a></p>')
+                    '<p><a href="/dokumente/1" target="_blank" rel="noopener">Abrechnung 2025-07-27.pdf</a></p>'
+                    '<p><a href="/kaputt">Kaputt</a> (500)</p>')
             return self.send(200, page("Status", body).encode(), headers=headers)
+        if url.path == "/kaputt":
+            kaputt[0] += 1
+            if kaputt[0] % 2:
+                return self.send(500, page("Fehler", "").encode(), headers=headers)
+            return self.send(200, page("Repariert", "<p>Der zweite Versuch lädt.</p>").encode(), headers=headers)
         if url.path == "/verlierer":
             week = query.get("zeitraum") == ["woche"]
             body = ('<p><a href="/verlierer">Heute</a> · <a href="/verlierer?zeitraum=woche">1 Woche</a></p>'

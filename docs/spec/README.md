@@ -30,7 +30,7 @@ The plan's 16 decisions (`docs/plan.md`) and ADRs 0001–0003 apply. On top:
 1. **Ask for notifications when?** Right after the Anmeldung, on the first signed-in page. Default: yes.
 2. **Badge on the app icon** (e.g. red Prüfungen)? Not in v1.
 3. **App-Mitteilungen while the app is open:** shown as banners all the same.
-4. **The web page's own nav bar** (Portfolio · Trades · ☰) stays; the native bar shows the page title and a back button. Hiding the web bar for the app is a later Depot change.
+4. **The web page's own nav bar** (Portfolio · Trades · ☰) stays; the native bar shows the page title, and no back button since every visit replaces (Depot ADR 0008). Hiding the web bar for the app is a later Depot change.
 5. **Leaving the app:** links to other hosts open in Safari (`UIApplication.open`).
 
 ## Copy awaiting approval

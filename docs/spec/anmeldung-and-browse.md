@@ -9,7 +9,7 @@ The app opens on Portfolio in a Hotwire Native web view. The first time, the Anm
 ## States
 
 - First launch: Access login page, then the Basic Auth sheet, then Portfolio.
-- Signed in: Portfolio; pushed pages have a back button and the page's `<title>` as title.
+- Signed in: Portfolio, with the page's `<title>` as title. Every visit inside the Depot replaces the page on the same screen (Depot ADR 0008), so there is no back button; only a page the app opens itself (an App-Mitteilung, `AM-1`, or the asked-for page after the Access login) is pushed with one.
 - Access session expired (730 h): the Access login shows again, then the app returns to the asked-for page; no Basic sheet while `depot_auth` is valid.
 - `depot_auth` gone (Depot password or master key changed): the Basic sheet shows again.
 - Wrong user or password: the sheet stays, with `login.failed`.
@@ -23,7 +23,7 @@ The app opens on Portfolio in a Hotwire Native web view. The first time, the Anm
 - **AB-3** Given a wrong user or password (answer 401), then the sheet stays with `login.failed` and the fields keep the user, the password field is emptied.
 - **AB-4** Given the Main Operator signed in, when they quit and reopen the app, then Portfolio shows with no login. A `CF_Authorization` cookie that arrived without an expiry is stored again with the `exp` of its JWT, so this holds after a quit.
 - **AB-5** Given any page load that answers 401 with `WWW-Authenticate: Basic`, then the app shows the Basic Auth sheet, and after it reloads that page.
-- **AB-6** Given Portfolio, when they tap Trades or a menu item, then that page is pushed with a back button; going back shows the previous page at its scroll position.
+- **AB-6** Given Portfolio, when they tap Trades or a menu item, then that page replaces the current one on the same screen (Depot ADR 0008): no new screen, no back button, the title becomes the new page's `<title>`. Another Jahr, Depot or Zeitreise day on the same page keeps the scroll position.
 - **AB-7** Given a form that redirects (Verkaufsvormerkung 💰/↩︎, Neu aufbauen, Upload), then the page updates in place (same URL: no new screen) and shows the flash notice; a spinner shows over the page while the submit runs.
 - **AB-8** Given a link to another host, when tapped, then it opens outside the app (`UIApplication.open`) and the app stays on its page.
 - **AB-9** Given the first signed-in page after the Anmeldung, then the app asks for notification permission once (alert, sound); on Allow it registers for remote notifications and posts `POST /native/devices {apns_token, environment}` (JSON, lowercase hex) with the data store's cookies; on every later launch it posts again (upsert).
@@ -32,6 +32,7 @@ The app opens on Portfolio in a Hotwire Native web view. The first time, the Anm
 - **AB-12** Given a page, when they pull down, then it reloads.
 - **AB-13** Given Portfolio on the phone, then the Verkaufsvormerkung swipe (row slides left to show 💰) and the Zeitreise date field work as in Safari (checked on the device).
 - **AB-14** Given a Debug build with `baseURL` set in defaults, then the app uses that server; a Release build has no such code.
+- **AB-15** Given a page, when they tap a link to another Depot page (Trades in the web nav, say), then the page and its title stay on screen, with a spinner, until the next page has rendered; the screen never goes blank in between (ADR 0004).
 
 ## Kit tests
 
