@@ -19,3 +19,7 @@ Without it, every page fails in the app. Then:
 
 9. **AM-1, AM-4.** Next morning's Täglicher Push (or `bin/push --notify` with a change): an App-Mitteilung "Depot" arrives; tap it: Status opens.
 10. **AM-3.** Swipe the app away, wait for one, tap it on the Lock Screen: the app opens on Status.
+
+## After the Depot serves the Verlierer rule (`docs/briefs/handoff-depot-verlierer-sheet.md`) and a build with #2
+
+11. **Verlierer sheet.** Tap Verlierer in the web nav: it opens as a sheet with "Fertig". Tap "1 Woche": the sheet shows the week, no back button. Tap Fertig: the sheet closes.

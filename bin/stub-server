@@ -7,7 +7,9 @@
 - http://localhost:<port> plays the Depot with Turbo Drive: Portfolio `/` (a Verkaufsvormerkung button that
   redirects back), Trades `/trades` (an "Export" link to `/trades.csv`), Status `/status` (a slow "Neu aufbauen",
   REBUILD_DELAY seconds, default 3, then a redirect with a flash notice; a PDF link `/dokumente/1` with
-  target=_blank), a Tradegate link, and the /native/* endpoints of the Handoff contract (204, 415 without JSON).
+  target=_blank), Verlierer `/verlierer` ("Heute" / "1 Woche" links; a sheet in the app), a Tradegate link, and the
+  /native/* endpoints of the Handoff contract (204, 415 without JSON). Every link and form visit replaces, as in the
+  Depot's layout.
 - Behind Access, HTTP Basic Auth (user `depot`, password `stub`, or STUB_USER / STUB_PASSWORD) as in the Depot's
   ApplicationController: a success sets the `depot_auth` cookie, which then replaces the header.
 - http://127.0.0.1:<port> plays Cloudflare Access: without a valid CF_Authorization cookie the Depot redirects
@@ -46,9 +48,11 @@ def page(title, body):
     flash.clear()
     return f"""<!DOCTYPE html><html lang="de"><head><title>{title} · Depot</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
-<script type="module" src="/turbo.min.js"></script></head>
+<script type="module" src="/turbo.min.js"></script>
+<script>addEventListener("click", e => {{ const a = e.target.closest?.("a[href]"); if (a) a.dataset.turboAction = "replace" }}, true)
+addEventListener("submit", e => e.target.dataset.turboAction = "replace", true)</script></head>
 <body style="font-family:-apple-system;margin:0;padding:16px">
-<nav><a href="/">Portfolio</a> · <a href="/trades">Trades</a> · <a href="/status">Status</a></nav>
+<nav><a href="/">Portfolio</a> · <a href="/trades">Trades</a> · <a href="/status">Status</a> · <a href="/verlierer">Verlierer</a></nav>
 <h1>{title}</h1>{notices}{body}</body></html>"""
 
 
@@ -144,6 +148,11 @@ class Handler(BaseHTTPRequestHandler):
             body = ('<form method="post" action="/status/rebuild"><button>Neu aufbauen</button></form>'
                     '<p><a href="/dokumente/1" target="_blank" rel="noopener">Abrechnung 2025-07-27.pdf</a></p>')
             return self.send(200, page("Status", body).encode(), headers=headers)
+        if url.path == "/verlierer":
+            week = query.get("zeitraum") == ["woche"]
+            body = ('<p><a href="/verlierer">Heute</a> · <a href="/verlierer?zeitraum=woche">1 Woche</a></p>'
+                    f'<p>DAX: Stub AG {"−7,9 %" if week else "−3,1 %"}</p>' + "<p>Zeile</p>" * 30)
+            return self.send(200, page("Verlierer", body).encode(), headers=headers)
         if url.path == "/dokumente/1":
             return self.send(200, PDF, "application/pdf", [*headers, ("Content-Disposition", 'inline; filename="Abrechnung 2025-07-27.pdf"')])
         self.send(404, page("Nicht gefunden", "").encode(), headers=headers)
