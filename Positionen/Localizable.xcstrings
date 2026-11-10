@@ -1,0 +1,33 @@
+{
+  "sourceLanguage" : "de",
+  "strings" : {
+    "widget.description" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Die wertvollsten Positionen und wie weit sie im Plus oder Minus sind." } } }
+    },
+    "widget.empty" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Keine Positionen" } } }
+    },
+    "widget.key" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Schlüssel" } } }
+    },
+    "widget.name" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Positionen" } } }
+    },
+    "widget.needsKey" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Schlüssel fehlt oder falsch" } } }
+    },
+    "widget.needsKey.detail" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Lange drücken › Widget bearbeiten" } } }
+    },
+    "widget.offline" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Depot nicht erreichbar" } } }
+    },
+    "widget.offline.detail" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Neuer Versuch in 15 Minuten" } } }
+    },
+    "widget.stale" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "%@ · nicht aktualisiert" } } }
+    }
+  },
+  "version" : "1.0"
+}

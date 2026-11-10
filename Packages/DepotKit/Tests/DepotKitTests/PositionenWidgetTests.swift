@@ -1,0 +1,130 @@
+import DepotKit
+import Foundation
+import Testing
+
+/// docs/spec/payloads/widget.json, the same file bin/stub-server serves at /api/v1/widget.
+func widgetFixture() throws -> Data {
+    try Data(contentsOf: repo.appending(path: "docs/spec/payloads/widget.json"))
+}
+
+let nbsp = "\u{00A0}"
+let minus = "\u{2212}"
+
+@Suite("Positionen-Widget: payload and German formatting (PW-1, PW-4, PW-5)")
+struct WidgetSummaryTests {
+    let summary: WidgetSummary
+    let berlin = TimeZone(identifier: "Europe/Berlin")!
+
+    init() throws { summary = try WidgetSummary.decode(widgetFixture()) }
+
+    @Test func decodesThePayloadWithNulls() throws {
+        #expect(summary.live == true)
+        #expect(summary.positions.count == 5)
+        #expect(summary.positions[3].ticker == nil)
+        #expect(summary.positions[3].price == nil)
+        #expect(summary.positions[2].priceSource == "statement")
+    }
+
+    @Test func smallShowsTheTopThreeLikeTheScriptableWidget() {
+        let rows = summary.rows(limit: 3)
+        #expect(rows.map(\.label) == ["SAP", "AAPL", "SAP"])
+        // SAP is held at Scalable and ING: the hint tells the two apart. AAPL is unique: no hint.
+        #expect(rows.map(\.hint) == ["SC", nil, "ING"])
+
+        #expect(rows[0].percent == "+10,3\(nbsp)%")
+        #expect(rows[0].percentTone == .gain)
+        #expect(rows[0].prices == "182,40 → 201,15 €")
+        #expect(rows[0].value == "8.046 €")
+        #expect(rows[0].result == "+750 €")
+        #expect(rows[0].resultTone == .gain)
+
+        #expect(rows[1].percent == "\(minus)8,0\(nbsp)%")
+        #expect(rows[1].percentTone == .loss)
+        #expect(rows[1].value == "5.942 €")  // .50 rounds away from zero, as Intl.NumberFormat does
+        #expect(rows[1].result == "\(minus)518 €")
+        #expect(rows[1].resultTone == .loss)
+    }
+
+    @Test func aDepotauszugPriceIsGreyNotGreen() {
+        let row = summary.rows(limit: 3)[2]
+        #expect(row.percent == "+33,2\(nbsp)%")
+        #expect(row.percentTone == .stale)
+        #expect(row.resultTone == .stale)
+    }
+
+    @Test func aMissingPriceShowsADashNeverZeroOrRed() {
+        let row = summary.rows(limit: 5)[3]
+        #expect(row.label == "iShares Core MSCI World")
+        #expect(row.percent == "—")
+        #expect(row.percentTone == .neutral)
+        #expect(row.prices == "—")
+        #expect(row.value == "—")
+        #expect(row.result == nil)
+    }
+
+    @Test func zeroCountsAsAGainWithoutASignOnTheEuros() {
+        let row = summary.rows(limit: 5)[4]
+        #expect(row.percent == "+0,0\(nbsp)%")
+        #expect(row.percentTone == .gain)
+        #expect(row.result == "0 €")
+        #expect(row.resultTone == .gain)
+    }
+
+    @Test func totalSumsTheShownResults() {
+        #expect(summary.total(limit: 3) == .init(text: "+1.228 €", tone: .gain))
+        #expect(summary.total(limit: 5) == .init(text: "+1.228 €", tone: .gain))  // no price: left out
+    }
+
+    @Test func noResultsMeansNoTotal() throws {
+        let empty = try WidgetSummary.decode(Data(#"{"generated_at":null,"live":false,"positions":[]}"#.utf8))
+        #expect(empty.rows(limit: 3).isEmpty)
+        #expect(empty.total(limit: 3) == nil)
+        #expect(empty.time(in: berlin) == nil)
+    }
+
+    @Test func positionsWithoutAnISINAreDroppedAndTheLabelFallsBack() throws {
+        let json = #"{"live":true,"positions":[{"isin":null,"ticker":"X"},{"isin":"DE1","ticker":null,"name":null,"depot":"comdirect"},{"isin":"DE1","depot":"comdirect"}]}"#
+        let rows = try WidgetSummary.decode(Data(json.utf8)).rows(limit: 3)
+        #expect(rows.map(\.label) == ["DE1", "DE1"])
+        #expect(rows.map(\.hint) == ["COMDIRECT", "COMDIRECT"])
+    }
+
+    @Test func footerShowsTheTimeTheDepotAnswered() {
+        #expect(summary.time(in: berlin) == "17:04")
+    }
+}
+
+@Suite("Positionen-Widget: request and answer (PW-2, PW-3)")
+struct WidgetAPITests {
+    let api = WidgetAPI(base: base)
+
+    @Test func sendsTheSchluesselAsBearerToken() throws {
+        let request = try #require(api.request(key: " stub\n"))
+        #expect(request.url?.absoluteString == "https://depot.grekko.de/api/v1/widget")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer stub")
+        #expect(request.timeoutInterval <= 15)
+    }
+
+    @Test func noSchluesselNoRequest() {
+        #expect(api.request(key: nil) == nil)
+        #expect(api.request(key: " \n") == nil)
+    }
+
+    @Test func answers() throws {
+        let fixture = try widgetFixture()
+        let json = "application/json; charset=utf-8"
+        let widget = URL(string: "https://depot.grekko.de/api/v1/widget")!
+        guard case .summary(let summary) = api.outcome(data: fixture, response: response(200, url: widget, type: json)) else {
+            Issue.record("200 should decode"); return
+        }
+        #expect(summary.positions.count == 5)
+        #expect(api.outcome(data: Data(), response: response(401, url: widget)) == .needsKey)
+        #expect(api.outcome(data: Data(), response: response(429, url: widget)) == .keepLast)
+        #expect(api.outcome(data: Data(), response: response(502, url: widget)) == .keepLast)
+        #expect(api.outcome(data: nil, response: nil) == .keepLast)
+        // Access answering instead (bypass broken): URLSession followed the redirect to its login page.
+        let access = URL(string: "https://grekko.cloudflareaccess.com/cdn-cgi/access/login/depot.grekko.de")!
+        #expect(api.outcome(data: Data("<html>".utf8), response: response(200, url: access, type: "text/html")) == .keepLast)
+        #expect(api.outcome(data: Data("{}".utf8), response: response(200, url: widget, type: json)) == .keepLast)
+    }
+}

@@ -9,7 +9,7 @@ The App follows the `ios-app-pipeline` skill with only these Stages: Specificati
 
 ## Layout
 
-`docs/plan.md`, `docs/spec/`, `docs/adr/`, `docs/briefs/`, `bin/` (helpers), `Packages/DepotKit`, `App/`, `project.yml` (`xcodegen generate`; the `.xcodeproj` is git-ignored).
+`docs/plan.md`, `docs/spec/`, `docs/adr/`, `docs/briefs/`, `bin/` (helpers), `Packages/DepotKit`, `App/`, `Positionen/` (the Positionen-Widget extension), `project.yml` (`xcodegen generate`; the `.xcodeproj` is git-ignored).
 
 ## Where code goes
 

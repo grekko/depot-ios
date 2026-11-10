@@ -10,7 +10,7 @@ Agreed with the Main Operator on 2026-11-08 ("yes all" to the 16 questions below
 4. **PDFs and the CSV export** download with the app's cookies and open in a native preview (QuickLook) with the share sheet.
 5. **Path configuration** served by the Depot from a controller at `/native/path_configuration/ios.json`; a bundled fallback copy in the app, kept equal by a Kit test.
 
-Not in v1: printing the Jahresbericht, a native Home Screen widget (the Scriptable widget stays), any write over a native API beyond device registration.
+Not in v1: printing the Jahresbericht, any write over a native API beyond device registration.
 
 ## Decisions
 
@@ -24,7 +24,7 @@ Not in v1: printing the Jahresbericht, a native Home Screen widget (the Scriptab
 8. Native push registration, no bridge component.
 9. PDFs and CSV: native download plus QuickLook and share sheet.
 10. Jahresbericht printing: out of v1.
-11. Native widget: later.
+11. Native widget: later. Since 2026-11-10 (Improvement approved by the Main Operator): the Positionen-Widget, a WidgetKit extension reading the Depot's Widget-API with its own Schlüssel (`docs/spec/widget.md`). Whether the Scriptable widget goes is the Main Operator's call after using it.
 12. Verkaufsvormerkung swipe and Zeitreise: web as is.
 13. Bundle `de.grekko.depot-ios`, display name "Depot", a glass app icon `App/AppIcon.icon` (candlesticks and sparkline; was the Depot's `public/icon.png`).
 14. Native strings German; repo docs English.
