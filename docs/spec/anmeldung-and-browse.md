@@ -32,6 +32,7 @@ The app opens on Portfolio in a Hotwire Native web view. The first time, the Anm
 - **AB-12** Given a page, when they pull down, then it reloads.
 - **AB-13** Given Portfolio on the phone, then the Verkaufsvormerkung swipe (row slides left to show 💰) and the Zeitreise date field work as in Safari (checked on the device).
 - **AB-14** Given a Debug build with `baseURL` set in defaults, then the app uses that server; a Release build has no such code.
+- **AB-15** Given a page, when they tap a link to another Depot page (Trades in the web nav, say), then the page and its title stay on screen, with a spinner, until the next page has rendered; the screen never goes blank in between (ADR 0004).
 
 ## Kit tests
 

@@ -23,3 +23,7 @@ Without it, every page fails in the app. Then:
 ## After the Depot serves the Verlierer rule (`docs/briefs/handoff-depot-verlierer-sheet.md`) and a build with #2
 
 11. **Verlierer sheet.** Tap Verlierer in the web nav: it opens as a sheet with "Fertig". Tap "1 Woche": the sheet shows the week, no back button. Tap Fertig: the sheet closes.
+
+## After a build with ADR 0004
+
+12. **AB-15.** On Portfolio, tap Trades, then Portfolio, then Status: each time Portfolio (or the page you left) stays until the next page shows; no white screen in between.

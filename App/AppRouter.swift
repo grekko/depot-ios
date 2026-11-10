@@ -62,6 +62,14 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     // MARK: NavigatorDelegate
 
+    /// A replace visit on the main stack (every Depot link, Depot ADR 0008) shows the page on screen until the next one
+    /// has rendered (spec AB-15). An advance (an App-Mitteilung's target) and the Verlierer sheet open as before.
+    func handle(proposal: VisitProposal, from navigator: Navigator) -> ProposalResult {
+        guard proposal.options.action == .replace, proposal.context == .default,
+              let previous = (navigator.rootViewController as? UINavigationController)?.topViewController else { return .accept }
+        return .acceptCustom(DepotWebViewController(url: proposal.url, replacing: previous))
+    }
+
     func requestDidFinish(at url: URL) {
         guard AppConfig.destination(of: url) == .app else { return }
         if let pending, url == pending.url(base: AppConfig.base) { self.pending = nil }

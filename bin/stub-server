@@ -9,7 +9,7 @@
   REBUILD_DELAY seconds, default 3, then a redirect with a flash notice; a PDF link `/dokumente/1` with
   target=_blank), Verlierer `/verlierer` ("Heute" / "1 Woche" links; a sheet in the app), a Tradegate link, and the
   /native/* endpoints of the Handoff contract (204, 415 without JSON). Every link and form visit replaces, as in the
-  Depot's layout.
+  Depot's layout. PAGE_DELAY (seconds, default 0) slows every page, to watch what shows while one loads.
 - Behind Access, HTTP Basic Auth (user `depot`, password `stub`, or STUB_USER / STUB_PASSWORD) as in the Depot's
   ApplicationController: a success sets the `depot_auth` cookie, which then replaces the header.
 - http://127.0.0.1:<port> plays Cloudflare Access: without a valid CF_Authorization cookie the Depot redirects
@@ -44,6 +44,7 @@ def jwt():
 
 
 def page(title, body):
+    time.sleep(float(os.environ.get("PAGE_DELAY", 0)))
     notices = "".join(f'<p class="flash">{n}</p>' for n in flash)
     flash.clear()
     return f"""<!DOCTYPE html><html lang="de"><head><title>{title} · Depot</title>
