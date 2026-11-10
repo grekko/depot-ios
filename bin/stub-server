@@ -49,6 +49,7 @@ def page(title, body):
     flash.clear()
     return f"""<!DOCTYPE html><html lang="de"><head><title>{title} · Depot</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<meta name="turbo-refresh-method" content="morph"><meta name="turbo-refresh-scroll" content="preserve">
 <script type="module" src="/turbo.min.js"></script>
 <script>addEventListener("click", e => {{ const a = e.target.closest?.("a[href]"); if (a) a.dataset.turboAction = "replace" }}, true)
 addEventListener("submit", e => e.target.dataset.turboAction = "replace", true)</script></head>
@@ -141,7 +142,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, page("Portfolio", body).encode(), headers=headers)
         if url.path == "/trades":
             return self.send(200, page("Trades", '<p><a href="/trades.csv?jahr=alle">Export</a></p>'
-                                       '<p>27.07.2025 PayPal Kauf 10 Stück</p>').encode(), headers=headers)
+                                       '<p>27.07.2025 PayPal Kauf 10 Stück</p>' + "<p>Zeile</p>" * 30
+                                       + '<p><a href="/trades?jahr=2024">2024</a> (same path: morphs)</p>').encode(), headers=headers)
         if url.path == "/trades.csv":
             csv = "Ausführungszeit;Ordernummer;Seite;ISIN\n27.07.2025 10:01;409667591;Kauf;US70450Y1038\n".encode()
             return self.send(200, csv, "text/csv", [*headers, ("Content-Disposition", 'attachment; filename="ausfuehrungen-alle.csv"')])
