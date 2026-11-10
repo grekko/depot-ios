@@ -2,7 +2,7 @@ import DepotKit
 import Foundation
 
 /// Where the app points. Release builds always use depot.grekko.de; Debug builds can be pointed at the local stub
-/// (`bin/stub-server`) with `xcrun simctl spawn <udid> defaults write de.grekko.depot-ios baseURL http://localhost:4567`.
+/// (`bin/stub-server`) with `xcrun simctl spawn <udid> defaults write de.grekko.depot-ios baseURL http://localhost:<port>`.
 enum AppConfig {
     static let base: URL = debugBase ?? URL(string: "https://depot.grekko.de")!
     static let access: URL = debugAccess ?? LinkPolicy.access
