@@ -17,3 +17,12 @@ _Avoid_: Login (alone), Sign-in
 **Geräte-Token**:
 The APNs device token the Depot-App registers on the Depot server (NAS), which `bin/push --notify` reads to send App-Mitteilungen.
 _Avoid_: Push-Token (that is the Depot's `push_api.token`)
+
+**Positionen-Widget**:
+The Depot-App's own Home Screen widget (a WidgetKit extension, small and medium): the most valuable positions from the Depot's Widget-API and how far each is up or down. Set up once with the Schlüssel; a tap opens the app. Not the Depot's Scriptable widget, which shows the same data.
+Code: `Positionen/`, `WidgetSummary`, `WidgetAPI`
+_Avoid_: Widget (alone), Depot-Widget
+
+**Schlüssel**:
+What the Positionen-Widget's "Widget bearbeiten" sheet calls the Depot's Widget-Token (`widget_api.token`), pasted once on the iPhone.
+_Avoid_: Token (alone), Passwort

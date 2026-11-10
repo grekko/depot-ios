@@ -30,6 +30,7 @@ targets:
     dependencies:
       - package: HotwireNative
       - package: DepotKit
+      - target: Positionen
     entitlements:
       path: App/Depot.entitlements
       properties:
@@ -73,6 +74,45 @@ targets:
           CODE_SIGN_STYLE: Manual
           CODE_SIGN_IDENTITY: Apple Distribution
           PROVISIONING_PROFILE_SPECIFIER: Depot iOS App Store
+  Positionen:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Positionen
+    dependencies:
+      - package: DepotKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: AppIntents.framework
+    info:
+      path: Positionen/Info.plist
+      properties:
+        CFBundleDisplayName: Positionen
+        CFBundleDevelopmentRegion: de
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Read by Debug builds only (Provider.api); Release always asks depot.grekko.de.
+        DepotBaseURL: $(DEPOT_BASE_URL)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.grekko.depot-ios.Positionen
+        PRODUCT_NAME: Positionen
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        # Override for the simulator: xcodebuild … DEPOT_BASE_URL=http://localhost:4567 (never 127.0.0.1: that is
+        # bin/stub-server's fake Access).
+        DEPOT_BASE_URL: https://depot.grekko.de
+      configs:
+        Debug:
+          CODE_SIGN_STYLE: Automatic
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER: Depot iOS Positionen App Store
 schemes:
   Depot:
     build:

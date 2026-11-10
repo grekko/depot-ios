@@ -3,7 +3,7 @@
 # Auth: the App Store Connect API key from ~/.appstoreconnect/config (ASC_KEY_ID, ASC_ISSUER_ID; the key at
 # ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8, role App Manager). Signing is manual with the distribution
 # certificate in its own keychain (ASC_KEYCHAIN_PASSWORD in the same config): see the access skill, app-store-connect.md.
-# Filled in for Depot iOS: one app target, its App Store profile from bin/make-profiles.
+# Filled in for Depot iOS: the app target and its Positionen-Widget extension, their App Store profiles from bin/make-profiles.
 # The distribution certificate is the team's, in the keychain made for Elternmonate. Run it from a clean worktree.
 #   bin/testflight            archive and upload
 #   bin/testflight --export   archive and export the .ipa to build/testflight/ only, no upload
@@ -40,6 +40,7 @@ cat > "$ordner/ExportOptions.plist" <<EOF
   <key>provisioningProfiles</key>
   <dict>
     <key>de.grekko.depot-ios</key><string>Depot iOS App Store</string>
+    <key>de.grekko.depot-ios.Positionen</key><string>Depot iOS Positionen App Store</string>
   </dict>
   <key>uploadSymbols</key><true/>
   <key>manageAppVersionAndBuildNumber</key><false/>

@@ -23,3 +23,9 @@ Without it, every page fails in the app. Then:
 ## After the Depot serves the Verlierer rule (`docs/briefs/handoff-depot-verlierer-sheet.md`) and a build with #2
 
 11. **Verlierer sheet.** Tap Verlierer in the web nav: it opens as a sheet with "Fertig". Tap "1 Woche": the sheet shows the week, no back button. Tap Fertig: the sheet closes.
+
+## The Positionen-Widget (any build with it; doesn't wait on #485)
+
+12. **PW-1, PW-7.** Install the build from TestFlight. On the Home Screen, long-press › Bearbeiten › Widget hinzufügen › Depot › Positionen, add the small one. It shows "Schlüssel fehlt oder falsch". Long-press it › Widget bearbeiten, paste the Widget-Token from the Scriptable script into Schlüssel, close the sheet: the top 3 positions show, the same figures as the Scriptable widget. Tap it: the Depot-App opens.
+13. **PW-1.** Add a medium one too (or long-press › the medium size): the top 5, one line each.
+14. **PW-3.** Airplane mode on, wait for the next refresh (or change the Schlüssel and back): the positions stay, the footer reads "… · nicht aktualisiert".

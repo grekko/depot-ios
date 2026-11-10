@@ -7,6 +7,7 @@ Stage 5 of the `ios-app-pipeline` Blueprint. Design System, Journeys, Mockups an
 | Anmeldung and browsing the web UI | `anmeldung-and-browse.md` | `AB` |
 | Open an App-Mitteilung | `app-mitteilung.md` | `AM` |
 | Open a PDF or the CSV export | `files.md` | `DF` |
+| The Positionen-Widget on the Home Screen | `widget.md` | `PW` |
 
 The server side is the contract in `docs/briefs/handoff-depot-native.md` (Handoff to "Depot"), plus `path-configuration.md`. Until it is live, the app is checked against `bin/stub-server`.
 
@@ -15,7 +16,7 @@ The server side is the contract in `docs/briefs/handoff-depot-native.md` (Handof
 The plan's 16 decisions (`docs/plan.md`) and ADRs 0001–0003 apply. On top:
 
 1. **Hotwire Native iOS, latest release via SPM** (checked at the start of Implementation on GitHub `hotwired/hotwire-native-ios`).
-2. **Targets:** one app target `de.grekko.depot-ios` (display name "Depot"), `TARGETED_DEVICE_FAMILY 1`. No extension in v1.
+2. **Targets:** one app target `de.grekko.depot-ios` (display name "Depot"), `TARGETED_DEVICE_FAMILY 1`. No extension in v1; since 2026-11-10 one WidgetKit extension `de.grekko.depot-ios.Positionen`, the Positionen-Widget (`widget.md`).
 3. **`Packages/DepotKit`** holds everything that is not UIKit/WebKit glue: `LinkPolicy` (where a URL opens), push payload parsing, response classification for native requests, the Basic Auth request builder, cookie expiry from the `CF_Authorization` JWT. `swift test` runs it on macOS.
 4. **Cookies for native requests** come from `WKWebsiteDataStore.default().httpCookieStore`, as Command Center iOS (its ADR 0004).
 5. **Environment:** Debug registers `sandbox`, Release `production` (`aps-environment` entitlement per configuration).
@@ -46,6 +47,16 @@ The plan's 16 decisions (`docs/plan.md`) and ADRs 0001–0003 apply. On top:
 | `error.offline.body` | Prüfe die Verbindung und versuch es noch einmal. | Connection error screen |
 | `error.retry` | Erneut versuchen | Connection error screen |
 | `file.failed` | Datei konnte nicht geladen werden. | Alert when a PDF or CSV download fails |
+| `widget.name` | Positionen | Widget gallery, Widget bearbeiten |
+| `widget.description` | Die wertvollsten Positionen und wie weit sie im Plus oder Minus sind. | Widget gallery, Widget bearbeiten |
+| `widget.key` | Schlüssel | Widget bearbeiten, the token field |
+| `widget.needsKey` | Schlüssel fehlt oder falsch | Widget, no or wrong Schlüssel |
+| `widget.needsKey.detail` | Lange drücken › Widget bearbeiten | Widget, under it |
+| `widget.stale` | %@ · nicht aktualisiert | Widget footer, offline (%@ is the last answer's time) |
+| `widget.offline` | Depot nicht erreichbar | Widget, offline and no earlier answer |
+| `widget.offline.detail` | Neuer Versuch in 15 Minuten | Widget, under it |
+| `widget.empty` | Keine Positionen | Widget, the Depot sends none |
+| (missing value) | — | Widget, em dash as in the Scriptable widget (the Brief wrote –) |
 
 ## Approved during Implementation
 
