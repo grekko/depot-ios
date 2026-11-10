@@ -7,7 +7,8 @@
 - http://localhost:<port> plays the Depot with Turbo Drive: Portfolio `/` (a Verkaufsvormerkung button that
   redirects back), Trades `/trades` (an "Export" link to `/trades.csv`), Status `/status` (a slow "Neu aufbauen",
   REBUILD_DELAY seconds, default 3, then a redirect with a flash notice; a PDF link `/dokumente/1` with
-  target=_blank), Verlierer `/verlierer` ("Heute" / "1 Woche" links; a sheet in the app), a Tradegate link, and the
+  target=_blank; a "Kaputt" link to `/kaputt`, which answers 500 on every other request, to fail a visit and then
+  heal it with "Erneut versuchen"), Verlierer `/verlierer` ("Heute" / "1 Woche" links; a sheet in the app), a Tradegate link, and the
   /native/* endpoints of the Handoff contract (204, 415 without JSON). Every link and form visit replaces, as in the
   Depot's layout. PAGE_DELAY (seconds, default 0) slows every page, to watch what shows while one loads.
 - Behind Access, HTTP Basic Auth (user `depot`, password `stub`, or STUB_USER / STUB_PASSWORD) as in the Depot's
@@ -32,6 +33,7 @@ TURBO = os.environ.get("TURBO_JS") or next(iter(
     + sorted(glob.glob(os.path.expanduser(
         "~/.local/share/mise/installs/ruby/*/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js")), reverse=True)), None)
 tokens, auth_cookies, earmarks, flash = set(), set(), set(), []
+kaputt = [0]
 PDF = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "
        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj "
        b"4 0 obj<</Length 44>>stream\nBT /F1 18 Tf 20 70 Td (Abrechnung Stub) Tj ET\nendstream endobj "
@@ -153,7 +155,10 @@ class Handler(BaseHTTPRequestHandler):
                     '<p><a href="/kaputt">Kaputt</a> (500)</p>')
             return self.send(200, page("Status", body).encode(), headers=headers)
         if url.path == "/kaputt":
-            return self.send(500, page("Fehler", "").encode(), headers=headers)
+            kaputt[0] += 1
+            if kaputt[0] % 2:
+                return self.send(500, page("Fehler", "").encode(), headers=headers)
+            return self.send(200, page("Repariert", "<p>Der zweite Versuch lädt.</p>").encode(), headers=headers)
         if url.path == "/verlierer":
             week = query.get("zeitraum") == ["woche"]
             body = ('<p><a href="/verlierer">Heute</a> · <a href="/verlierer?zeitraum=woche">1 Woche</a></p>'
