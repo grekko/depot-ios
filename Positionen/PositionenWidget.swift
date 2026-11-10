@@ -13,8 +13,10 @@ struct PositionenBundle: WidgetBundle {
 struct PositionenWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "Positionen", intent: SchluesselIntent.self, provider: Provider()) { entry in
+            // Always pure black and dark, whatever the Home Screen's appearance: the Main Operator's eyes need the contrast.
             PositionenView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .environment(\.colorScheme, .dark)
+                .containerBackground(.black, for: .widget)
         }
         .configurationDisplayName(String(localized: "widget.name", defaultValue: "Positionen"))
         .description(String(localized: "widget.description",
@@ -96,10 +98,11 @@ extension WidgetSummary {
 }
 
 extension WidgetSummary.Tone {
+    /// Cyan and orange, not green and red: the Main Operator has a red/green deficiency. The sign carries it too.
     var color: Color {
         switch self {
-        case .gain: .green
-        case .loss: .red
+        case .gain: .cyan
+        case .loss: .orange
         case .stale, .neutral: .secondary
         }
     }
@@ -199,7 +202,7 @@ struct Footer: View {
         HStack {
             let time = summary.time() ?? ""
             Text(stale ? String(localized: "widget.stale", defaultValue: "\(time) · nicht aktualisiert") : time)
-                .foregroundStyle(stale ? .orange : .secondary)
+                .foregroundStyle(stale ? .yellow : .secondary)
                 .minimumScaleFactor(0.7)
             Spacer(minLength: 2)
             if let total = summary.total(limit: limit) {
