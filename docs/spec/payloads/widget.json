@@ -1,0 +1,31 @@
+{
+  "generated_at": "2026-11-10T17:04:00+01:00",
+  "live": true,
+  "positions": [
+    {
+      "isin": "DE0007164600", "ticker": "SAP", "name": "SAP SE", "depot": "scalable",
+      "buy_price": "182.40", "price": "201.15", "price_source": "live",
+      "value": "8045.60", "cost": "7296.00", "unrealized": "749.60", "unrealized_ratio": "0.1027"
+    },
+    {
+      "isin": "US0378331005", "ticker": "AAPL", "name": "Apple Inc.", "depot": "ing",
+      "buy_price": "215.30", "price": "198.05", "price_source": "live",
+      "value": "5941.50", "cost": "6459.00", "unrealized": "-517.50", "unrealized_ratio": "-0.0801"
+    },
+    {
+      "isin": "DE0007164600", "ticker": "SAP", "name": "SAP SE", "depot": "ing",
+      "buy_price": "150.00", "price": "199.80", "price_source": "statement",
+      "value": "3996.00", "cost": "3000.00", "unrealized": "996.00", "unrealized_ratio": "0.3320"
+    },
+    {
+      "isin": "IE00B4L5Y983", "ticker": null, "name": "iShares Core MSCI World", "depot": "ing",
+      "buy_price": "80.00", "price": null, "price_source": null,
+      "value": null, "cost": "2400.00", "unrealized": null, "unrealized_ratio": null
+    },
+    {
+      "isin": "US67066G1040", "ticker": "NVDA", "name": "NVIDIA Corp.", "depot": "scalable",
+      "buy_price": "120.00", "price": "120.00", "price_source": "live",
+      "value": "1200.00", "cost": "1200.00", "unrealized": "0.00", "unrealized_ratio": "0.0000"
+    }
+  ]
+}
