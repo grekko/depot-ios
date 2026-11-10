@@ -1,0 +1,52 @@
+# Specification: Depot-App v1
+
+Stage 5 of the `ios-app-pipeline` Blueprint. Design System, Journeys, Mockups and Audit are skipped (`docs/plan.md`): the app shows the existing Depot web UI, so the "screens" below are live pages of depot.grekko.de and the only Persona is the Main Operator. There are no Mockups, so the Journey specs have no "Mockup deltas".
+
+| Journey | File | Prefix |
+|---|---|---|
+| Anmeldung and browsing the web UI | `anmeldung-and-browse.md` | `AB` |
+| Open an App-Mitteilung | `app-mitteilung.md` | `AM` |
+| Open a PDF or the CSV export | `files.md` | `DF` |
+
+The server side is the contract in `docs/briefs/handoff-depot-native.md` (Handoff to "Depot"), plus `path-configuration.md`. Until it is live, the app is checked against `bin/stub-server`.
+
+## Decisions
+
+The plan's 16 decisions (`docs/plan.md`) and ADRs 0001–0003 apply. On top:
+
+1. **Hotwire Native iOS, latest release via SPM** (checked at the start of Implementation on GitHub `hotwired/hotwire-native-ios`).
+2. **Targets:** one app target `de.grekko.depot-ios` (display name "Depot"), `TARGETED_DEVICE_FAMILY 1`. No extension in v1.
+3. **`Packages/DepotKit`** holds everything that is not UIKit/WebKit glue: `LinkPolicy` (where a URL opens), push payload parsing, response classification for native requests, the Basic Auth request builder, cookie expiry from the `CF_Authorization` JWT. `swift test` runs it on macOS.
+4. **Cookies for native requests** come from `WKWebsiteDataStore.default().httpCookieStore`, as Command Center iOS (its ADR 0004).
+5. **Environment:** Debug registers `sandbox`, Release `production` (`aps-environment` entitlement per configuration).
+6. **Debug only:** base URL from `defaults write de.grekko.depot-ios baseURL …` (a launch argument is lost on a notification launch), and `bin/stub-server` (Ruby stdlib) playing depot.grekko.de with Turbo pages, Access, Basic Auth, `/native/*`, a PDF and a CSV. Pushes on the simulator via `xcrun simctl push` from `docs/spec/payloads/`.
+7. **Build number** `git rev-list --count HEAD`, version 1.0; `ITSAppUsesNonExemptEncryption NO`.
+8. **App icon:** `App/AppIcon.icon` (Icon Composer format, Liquid Glass): blue gradient, four candlesticks behind a white sparkline with an end dot; iOS renders light, dark and tinted from its layers. Replaces the Depot's red-dot `icon.png` (2026-11-08, the Main Operator asked for it).
+9. **No analytics, no crash reporting** beyond TestFlight's.
+
+## Open questions, defaulted to the recommendation
+
+1. **Ask for notifications when?** Right after the Anmeldung, on the first signed-in page. Default: yes.
+2. **Badge on the app icon** (e.g. red Prüfungen)? Not in v1.
+3. **App-Mitteilungen while the app is open:** shown as banners all the same.
+4. **The web page's own nav bar** (Portfolio · Trades · ☰) stays; the native bar shows the page title and a back button. Hiding the web bar for the app is a later Depot change.
+5. **Leaving the app:** links to other hosts open in Safari (`UIApplication.open`).
+
+## Copy awaiting approval
+
+| Key | Text | Where |
+|---|---|---|
+| App display name | Depot | Home Screen |
+| `login.title` | Bei Depot anmelden | Basic Auth sheet title |
+| `login.user` | Benutzer | Field label |
+| `login.password` | Passwort | Field label |
+| `login.submit` | Anmelden | Button |
+| `login.failed` | Benutzer oder Passwort stimmt nicht. | Under the fields after a 401 |
+| `error.offline.title` | Depot nicht erreichbar | Connection error screen |
+| `error.offline.body` | Prüfe die Verbindung und versuch es noch einmal. | Connection error screen |
+| `error.retry` | Erneut versuchen | Connection error screen |
+| `file.failed` | Datei konnte nicht geladen werden. | Alert when a PDF or CSV download fails |
+
+## Approved during Implementation
+
+Specification approved 2026-11-08 as written, with its defaulted questions and copy ("approve spec").

@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""A local stand-in for depot.grekko.de, its Cloudflare Access login and its Basic Auth, for Debug builds.
+
+    bin/stub-server [port]          # default 4567
+    xcrun simctl spawn <udid> defaults write de.grekko.depot-ios baseURL http://localhost:<port>
+
+- http://localhost:<port> plays the Depot with Turbo Drive: Portfolio `/` (a Verkaufsvormerkung button that
+  redirects back), Trades `/trades` (an "Export" link to `/trades.csv`), Status `/status` (a slow "Neu aufbauen",
+  REBUILD_DELAY seconds, default 3, then a redirect with a flash notice; a PDF link `/dokumente/1` with
+  target=_blank), Verlierer `/verlierer` ("Heute" / "1 Woche" links; a sheet in the app), a Tradegate link, and the
+  /native/* endpoints of the Handoff contract (204, 415 without JSON). Every link and form visit replaces, as in the
+  Depot's layout.
+- Behind Access, HTTP Basic Auth (user `depot`, password `stub`, or STUB_USER / STUB_PASSWORD) as in the Depot's
+  ApplicationController: a success sets the `depot_auth` cookie, which then replaces the header.
+- http://127.0.0.1:<port> plays Cloudflare Access: without a valid CF_Authorization cookie the Depot redirects
+  there; its form (any PIN) sends you back through /cdn-cgi/access/authorized, which sets CF_Authorization as a
+  session cookie (no Expires) holding a JWT-shaped token with an `exp`.
+- GET /__logout drops every Access token, GET /__basic_logout every depot_auth cookie.
+
+Every request is logged, /native/* with its body. Turbo comes from the turbo-rails gem on this Mac (TURBO_JS
+overrides). Standard library only.
+"""
+import base64, glob, json, os, secrets, sys, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, quote, urlparse
+
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 4567
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+USER, PASSWORD = os.environ.get("STUB_USER", "depot"), os.environ.get("STUB_PASSWORD", "stub")
+TURBO = os.environ.get("TURBO_JS") or next(iter(
+    sorted(glob.glob("/opt/homebrew/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js"), reverse=True)
+    + sorted(glob.glob(os.path.expanduser(
+        "~/.local/share/mise/installs/ruby/*/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js")), reverse=True)), None)
+tokens, auth_cookies, earmarks, flash = set(), set(), set(), []
+PDF = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "
+       b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj "
+       b"4 0 obj<</Length 44>>stream\nBT /F1 18 Tf 20 70 Td (Abrechnung Stub) Tj ET\nendstream endobj "
+       b"5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n")
+
+
+def jwt():
+    part = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
+    return f"{part({'alg': 'none'})}.{part({'exp': int(time.time()) + 730 * 3600, 'n': secrets.token_hex(4)})}.sig"
+
+
+def page(title, body):
+    notices = "".join(f'<p class="flash">{n}</p>' for n in flash)
+    flash.clear()
+    return f"""<!DOCTYPE html><html lang="de"><head><title>{title} · Depot</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<script type="module" src="/turbo.min.js"></script>
+<script>addEventListener("click", e => {{ const a = e.target.closest?.("a[href]"); if (a) a.dataset.turboAction = "replace" }}, true)
+addEventListener("submit", e => e.target.dataset.turboAction = "replace", true)</script></head>
+<body style="font-family:-apple-system;margin:0;padding:16px">
+<nav><a href="/">Portfolio</a> · <a href="/trades">Trades</a> · <a href="/status">Status</a> · <a href="/verlierer">Verlierer</a></nav>
+<h1>{title}</h1>{notices}{body}</body></html>"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        sys.stdout.write(f"{time.strftime('%H:%M:%S')} {self.headers.get('Host')} {fmt % args}\n")
+        sys.stdout.flush()
+
+    def send(self, status, body=b"", type="text/html; charset=utf-8", headers=()):
+        self.send_response(status)
+        for k, v in headers:
+            self.send_header(k, v)
+        if body:
+            self.send_header("Content-Type", type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def redirect(self, location, headers=()):
+        self.send(302, headers=[("Location", location), *headers])
+
+    @property
+    def cookies(self):
+        return dict(c.strip().split("=", 1) for c in self.headers.get("Cookie", "").split(";") if "=" in c)
+
+    def access_ok(self):
+        return self.cookies.get("CF_Authorization") in tokens
+
+    def basic_ok(self):
+        """Like ApplicationController#require_http_basic_auth: the cookie, else the header (then set the cookie)."""
+        if self.cookies.get("depot_auth") in auth_cookies:
+            return True, []
+        header = self.headers.get("Authorization", "")
+        if header.startswith("Basic "):
+            user, _, password = base64.b64decode(header[6:]).decode().partition(":")
+            if (user, password) == (USER, PASSWORD):
+                value = secrets.token_hex(8)
+                auth_cookies.add(value)
+                return True, [("Set-Cookie", f"depot_auth={value}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax")]
+        return False, []
+
+    def guard(self):
+        """None when through, else the answer was sent already."""
+        if not self.access_ok():
+            self.redirect(f"http://127.0.0.1:{PORT}/cdn-cgi/access/login/localhost?redirect_url={quote(self.path)}")
+            return None
+        ok, headers = self.basic_ok()
+        if not ok:
+            self.send(401, b"HTTP Basic: Access denied.\n", "text/plain", [("WWW-Authenticate", 'Basic realm="Depot"')])
+            return None
+        return headers
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        if self.headers.get("Host", "").startswith("127.0.0.1"):  # Cloudflare Access
+            back = query.get("redirect_url", ["/"])[0]
+            form = (f'<form method="post" action="/cdn-cgi/access/pin?redirect_url={quote(back)}">'
+                    '<p>Fake Access login: any PIN.</p><input name="pin" autofocus><button>Sign in</button></form>')
+            return self.send(200, page("Access login", form).replace('<script type="module" src="/turbo.min.js"></script>', "").encode())
+        if url.path == "/turbo.min.js" and TURBO:
+            return self.send(200, open(TURBO, "rb").read(), "text/javascript")
+        if url.path == "/cdn-cgi/access/authorized":
+            return self.redirect(query.get("redirect_url", ["/"])[0],
+                                 [("Set-Cookie", f"CF_Authorization={query['token'][0]}; Path=/; HttpOnly")])
+        if url.path == "/__logout":
+            tokens.clear()
+            return self.send(200, b"Access logged out\n", "text/plain")
+        if url.path == "/__basic_logout":
+            auth_cookies.clear()
+            return self.send(200, b"depot_auth dropped\n", "text/plain")
+        headers = self.guard()
+        if headers is None:
+            return
+        if url.path == "/native/path_configuration/ios.json":
+            return self.send(200, open(os.path.join(ROOT, "App/path-configuration.json"), "rb").read(), "application/json", headers)
+        if url.path == "/":
+            rows = "".join(
+                f'<tr><td>{isin}</td><td><form method="post" action="/vormerkungen/ing/{isin}">'
+                + ('<input type="hidden" name="_method" value="delete"><button>↩︎</button>' if isin in earmarks else '<button>💰</button>')
+                + "</form></td></tr>" for isin in ("DE0007164600", "US0378331005"))
+            body = (f"<p>Depotwert 12.345,67 €</p><table>{rows}</table>"
+                    '<p><input type="date" name="datum"></p><p><a href="https://www.tradegate.de/">Tradegate</a></p>'
+                    + "<p>Zeile</p>" * 30)
+            return self.send(200, page("Portfolio", body).encode(), headers=headers)
+        if url.path == "/trades":
+            return self.send(200, page("Trades", '<p><a href="/trades.csv?jahr=alle">Export</a></p>'
+                                       '<p>27.07.2025 PayPal Kauf 10 Stück</p>').encode(), headers=headers)
+        if url.path == "/trades.csv":
+            csv = "Ausführungszeit;Ordernummer;Seite;ISIN\n27.07.2025 10:01;409667591;Kauf;US70450Y1038\n".encode()
+            return self.send(200, csv, "text/csv", [*headers, ("Content-Disposition", 'attachment; filename="ausfuehrungen-alle.csv"')])
+        if url.path == "/status":
+            body = ('<form method="post" action="/status/rebuild"><button>Neu aufbauen</button></form>'
+                    '<p><a href="/dokumente/1" target="_blank" rel="noopener">Abrechnung 2025-07-27.pdf</a></p>')
+            return self.send(200, page("Status", body).encode(), headers=headers)
+        if url.path == "/verlierer":
+            week = query.get("zeitraum") == ["woche"]
+            body = ('<p><a href="/verlierer">Heute</a> · <a href="/verlierer?zeitraum=woche">1 Woche</a></p>'
+                    f'<p>DAX: Stub AG {"−7,9 %" if week else "−3,1 %"}</p>' + "<p>Zeile</p>" * 30)
+            return self.send(200, page("Verlierer", body).encode(), headers=headers)
+        if url.path == "/dokumente/1":
+            return self.send(200, PDF, "application/pdf", [*headers, ("Content-Disposition", 'inline; filename="Abrechnung 2025-07-27.pdf"')])
+        self.send(404, page("Nicht gefunden", "").encode(), headers=headers)
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.headers.get("Host", "").startswith("127.0.0.1") and url.path == "/cdn-cgi/access/pin":
+            token = jwt()
+            tokens.add(token)
+            back = parse_qs(url.query).get("redirect_url", ["/"])[0]
+            return self.redirect(f"http://localhost:{PORT}/cdn-cgi/access/authorized?token={token}&redirect_url={quote(back)}")
+        headers = self.guard()
+        if headers is None:
+            return
+        if url.path.startswith("/native/"):
+            print(f"  native {url.path} {self.headers.get('Content-Type')} {body.decode(errors='replace')}", flush=True)
+            if self.headers.get("Content-Type") != "application/json":
+                return self.send(415, b'{"error":"json only"}', "application/json")
+            return self.send(204)
+        if url.path == "/status/rebuild":
+            time.sleep(float(os.environ.get("REBUILD_DELAY", 3)))
+            flash.append("Neu aufgebaut. Keine Änderungen, nichts geschrieben.")
+            return self.redirect("/status")
+        if url.path.startswith("/vormerkungen/"):
+            isin = url.path.rsplit("/", 1)[1]
+            (earmarks.discard if b"_method=delete" in body else earmarks.add)(isin)
+            return self.redirect("/")
+        self.send(404)
+
+
+print(f"Stub Depot on http://localhost:{PORT} (Basic {USER}/{PASSWORD}), fake Access on http://127.0.0.1:{PORT}, Turbo: {TURBO}", flush=True)
+ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

@@ -1,0 +1,5 @@
+{
+  "Simulator Target Bundle": "de.grekko.depot-ios",
+  "aps": { "alert": { "title": "Depot", "body": "Opens Trades" }, "sound": "default", "thread-id": "depot" },
+  "path": "/trades?jahr=alle"
+}

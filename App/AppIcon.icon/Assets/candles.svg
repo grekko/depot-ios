@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g transform="translate(512 512) scale(1.12) translate(-510 -515)">
+  <!-- four candlesticks, rising: wick + body; green up, red down -->
+  <g stroke-linecap="round">
+    <line x1="262" y1="560" x2="262" y2="800" stroke="#FF5A4E" stroke-width="22"/>
+    <rect x="212" y="610" width="100" height="140" rx="22" fill="#FF5A4E"/>
+    <line x1="422" y1="470" x2="422" y2="730" stroke="#34D27A" stroke-width="22"/>
+    <rect x="372" y="520" width="100" height="170" rx="22" fill="#34D27A"/>
+    <line x1="602" y1="380" x2="602" y2="620" stroke="#FF5A4E" stroke-width="22"/>
+    <rect x="552" y="430" width="100" height="120" rx="22" fill="#FF5A4E"/>
+    <line x1="762" y1="230" x2="762" y2="560" stroke="#34D27A" stroke-width="22"/>
+    <rect x="712" y="280" width="100" height="220" rx="22" fill="#34D27A"/>
+  </g>
+  </g>
+</svg>

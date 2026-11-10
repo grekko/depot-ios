@@ -1,0 +1,45 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "display-p3:0.20000,0.52000,0.92000,1.00000",
+      "display-p3:0.04000,0.13000,0.38000,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "sparkline.svg",
+          "name": "sparkline"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "layers": [
+        {
+          "image-name": "candles.svg",
+          "name": "candles"
+        }
+      ],
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.15
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

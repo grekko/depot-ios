@@ -1,0 +1,78 @@
+#!/bin/bash
+# Archives a Release build of the current commit and uploads it to App Store Connect for TestFlight.
+# Auth: the App Store Connect API key from ~/.appstoreconnect/config (ASC_KEY_ID, ASC_ISSUER_ID; the key at
+# ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8, role App Manager). Signing is manual with the distribution
+# certificate in its own keychain (ASC_KEYCHAIN_PASSWORD in the same config): see the access skill, app-store-connect.md.
+# Filled in for Depot iOS: one app target, its App Store profile from bin/make-profiles.
+# The distribution certificate is the team's, in the keychain made for Elternmonate. Run it from a clean worktree.
+#   bin/testflight            archive and upload
+#   bin/testflight --export   archive and export the .ipa to build/testflight/ only, no upload
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+ziel=upload
+[ "${1:-}" = "--export" ] && ziel=export
+
+if [ -n "$(git status --porcelain -- App Packages project.yml)" ]; then
+  echo "Uncommitted changes in App, Packages or project.yml: commit first, so the build matches a commit." >&2
+  exit 1
+fi
+
+# The build number is the commit count on main: it only grows, and `git rev-list` maps a build back to its commit.
+# An upload of the same commit twice is refused by App Store Connect.
+build=$(git rev-list --count HEAD)
+version=$(sed -n 's/^ *MARKETING_VERSION: "\(.*\)"/\1/p' project.yml)
+echo "Depot iOS $version ($build), commit $(git rev-parse --short HEAD)"
+
+ordner=build/testflight
+rm -rf "$ordner"
+mkdir -p "$ordner"
+cat > "$ordner/ExportOptions.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>$ziel</string>
+  <key>teamID</key><string>G42DG8HWAK</string>
+  <key>signingStyle</key><string>manual</string>
+  <key>signingCertificate</key><string>Apple Distribution</string>
+  <key>provisioningProfiles</key>
+  <dict>
+    <key>de.grekko.depot-ios</key><string>Depot iOS App Store</string>
+  </dict>
+  <key>uploadSymbols</key><true/>
+  <key>manageAppVersionAndBuildNumber</key><false/>
+</dict>
+</plist>
+EOF
+
+# The same key bin/asc uses, from the environment or ~/.appstoreconnect/config.
+if [ -z "${ASC_KEY_ID:-}" ] && [ -f "$HOME/.appstoreconnect/config" ]; then
+  ASC_KEY_ID=$(sed -n 's/^ASC_KEY_ID=//p' "$HOME/.appstoreconnect/config")
+  ASC_ISSUER_ID=$(sed -n 's/^ASC_ISSUER_ID=//p' "$HOME/.appstoreconnect/config")
+fi
+# The distribution certificate's own keychain (docs/testflight.md, "Signing"): the App Manager key cannot use
+# Apple's cloud-managed certificate, so the export signs with the profile "Depot iOS App Store".
+schluesselbund="$HOME/.appstoreconnect/signing/elternmonate.keychain-db"
+passwort=$(sed -n 's/^ASC_KEYCHAIN_PASSWORD=//p' "$HOME/.appstoreconnect/config" 2>/dev/null || true)
+if [ -n "$passwort" ]; then security unlock-keychain -p "$passwort" "$schluesselbund"; fi
+auth=()
+if [ -n "${ASC_KEY_ID:-}" ]; then
+  auth=(-authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
+        -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+fi
+
+xcodegen generate --quiet
+xcodebuild -quiet -project 'Depot.xcodeproj' -scheme 'Depot' -configuration Release \
+  -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
+  -destination 'generic/platform=iOS' -archivePath "$ordner/Depot.xcarchive" \
+  -allowProvisioningUpdates ${auth[@]+"${auth[@]}"} CURRENT_PROJECT_VERSION="$build" archive
+xcodebuild -quiet -exportArchive -archivePath "$ordner/Depot.xcarchive" \
+  -exportOptionsPlist "$ordner/ExportOptions.plist" -exportPath "$ordner" -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
+
+if [ "$ziel" = upload ]; then
+  echo "Uploaded $version ($build). It shows in App Store Connect › TestFlight once processing finishes (5–30 minutes)."
+else
+  echo "Exported to $ordner/Depot.ipa, not uploaded."
+fi

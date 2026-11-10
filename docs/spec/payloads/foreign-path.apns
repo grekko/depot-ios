@@ -1,0 +1,5 @@
+{
+  "Simulator Target Bundle": "de.grekko.depot-ios",
+  "aps": { "alert": { "title": "Depot", "body": "Foreign path: must open Status" }, "thread-id": "depot" },
+  "path": "//example.com/x"
+}
