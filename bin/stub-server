@@ -149,8 +149,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, csv, "text/csv", [*headers, ("Content-Disposition", 'attachment; filename="ausfuehrungen-alle.csv"')])
         if url.path == "/status":
             body = ('<form method="post" action="/status/rebuild"><button>Neu aufbauen</button></form>'
-                    '<p><a href="/dokumente/1" target="_blank" rel="noopener">Abrechnung 2025-07-27.pdf</a></p>')
+                    '<p><a href="/dokumente/1" target="_blank" rel="noopener">Abrechnung 2025-07-27.pdf</a></p>'
+                    '<p><a href="/kaputt">Kaputt</a> (500)</p>')
             return self.send(200, page("Status", body).encode(), headers=headers)
+        if url.path == "/kaputt":
+            return self.send(500, page("Fehler", "").encode(), headers=headers)
         if url.path == "/verlierer":
             week = query.get("zeitraum") == ["woche"]
             body = ('<p><a href="/verlierer">Heute</a> · <a href="/verlierer?zeitraum=woche">1 Woche</a></p>'

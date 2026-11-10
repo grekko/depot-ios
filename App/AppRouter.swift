@@ -66,7 +66,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// has rendered (spec AB-15). An advance (an App-Mitteilung's target) and the Verlierer sheet open as before.
     func handle(proposal: VisitProposal, from navigator: Navigator) -> ProposalResult {
         guard proposal.options.action == .replace, proposal.context == .default,
-              let previous = (navigator.rootViewController as? UINavigationController)?.topViewController else { return .accept }
+              let previous = navigator.rootViewController.topViewController else { return .accept }
         return .acceptCustom(DepotWebViewController(url: proposal.url, replacing: previous))
     }
 

@@ -26,4 +26,4 @@ Without it, every page fails in the app. Then:
 
 ## After a build with ADR 0004
 
-12. **AB-15.** On Portfolio, tap Trades, then Portfolio, then Status: each time Portfolio (or the page you left) stays until the next page shows; no white screen in between.
+12. **AB-15.** In TestFlight, install the newest Depot build and open Depot: Portfolio shows. In the web nav, tap Trades: Portfolio and its title stay on screen, with a spinner, until Trades shows; no white screen in between. Tap Portfolio, then Status: the same each time, the page you left stays until the next one shows.
