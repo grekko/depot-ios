@@ -11,7 +11,7 @@ Only steps nobody else can take. Workers and the Orchestrator do the rest. Tick 
 
 ## Later: the Orchestrator will ask
 
-- [ ] **Turn on Time Sensitive Notifications for the app** (the API can't). Why: red Prüfungen and broken runs then break through Focus, as Pushover's priority 1 did; until then they arrive as normal notifications. developer.apple.com → Certificates, IDs & Profiles → Identifiers → **de.grekko.depot-ios** → check whether **Time Sensitive Notifications** is offered there (unconfirmed: the API doesn't list it); if so, tick it → Save; if not, tell the Orchestrator. Then tell the Orchestrator: a Worker deletes and remakes the profile "Depot iOS App Store", adds the entitlement and uploads a new build.
+- [x] **Turn on Time Sensitive Notifications for the app.** Skipped 2026-11-11: the Main Operator decided red Prüfungen and broken runs arrive as normal notifications and don't break through Focus.
 
 - [x] **Approve the Specification.** Approved 2026-11-08 as written.
 - [x] **Approve the App Store Connect writes in one batch.** Approved 2026-11-08 in the Worker's chat: profile "Depot iOS App Store", TestFlight group "Main Operator" with you, build 1.0 (12) uploaded.

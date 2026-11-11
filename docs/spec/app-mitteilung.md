@@ -16,7 +16,7 @@ Persona: the Main Operator. Screens: the iOS Lock Screen and Notification Centre
 }
 ```
 
-Sent by `bin/push --notify` on the Mac, the same title and text as its Pushover message (`PushNotice.for_run`); `time-sensitive` for a broken run or a red Prüfung, else `active`.
+Sent by `bin/push --notify` on the Mac, the same title and text as its Pushover message (`PushNotice.for_run`); `time-sensitive` for a broken run or a red Prüfung, else `active`. The app has no Time Sensitive Notifications entitlement (skipped 2026-11-11), so iOS delivers a `time-sensitive` one as a normal notification: it doesn't break through Focus.
 
 ## Acceptance criteria
 
