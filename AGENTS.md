@@ -52,5 +52,4 @@ Coding agents write all code here. The glossary and the ADRs are how a human ste
 
 ### Git
 
-- Until the first TestFlight build, Workers commit on their worktree branch and push it with `cc push-branch`; the Orchestrator merges it into `main`.
-- From then on, every change goes through a pull request.
+- Workers commit on their worktree branch and push it with `cc push-branch`; they open no pull request. The Orchestrator reviews and merges it into `main` with `cc merge` (the Command Center Autonomy of this Project).
