@@ -35,8 +35,8 @@ targets:
       path: App/Depot.entitlements
       properties:
         aps-environment: $(APS_ENVIRONMENT)
-        # Add `com.apple.developer.usernotifications.time-sensitive: true` once the App ID has Time Sensitive
-        # Notifications (todo.md); until then a time-sensitive App-Mitteilung arrives as a normal one.
+        # No `com.apple.developer.usernotifications.time-sensitive`: skipped 2026-11-11 by the Main Operator,
+        # so a time-sensitive App-Mitteilung arrives as a normal one.
     info:
       path: App/Info.plist
       properties:

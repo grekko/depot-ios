@@ -6,8 +6,7 @@
 # Safe to run again: a bundle id or profile that exists already is left alone (an existing profile is not
 # reinstalled; Xcode's -allowProvisioningUpdates or the developer portal fetches it).
 # Uses the team's Apple Distribution certificate 2S8KFH6D3N (expires 2027-10-29), the one in the signing keychain.
-# Time Sensitive Notifications can't be turned on through the API (not a capabilityType there): the Main Operator
-# ticks it in the developer portal first (todo.md), then a profile made afterwards carries it.
+# No Time Sensitive Notifications (skipped 2026-11-11 by the Main Operator); the API can't turn them on anyway.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p tmp
