@@ -28,8 +28,18 @@ Without it, every page fails in the app. Then:
 
 12. **AB-15.** In TestFlight, install the newest Depot build and open Depot: Portfolio shows. In the web nav, tap Trades: Portfolio and its title stay on screen, with a spinner, until Trades shows; no white screen in between. Tap Portfolio, then Status: the same each time, the page you left stays until the next one shows.
 
+    Passed 2026-11-11 on build 1.0 (43).
+
 ## The Positionen-Widget (any build with it; doesn't wait on #485)
 
 13. **PW-1, PW-7.** Install the build from TestFlight. On the Home Screen, long-press › Bearbeiten › Widget hinzufügen › Depot › Positionen, add the small one. It shows "Schlüssel fehlt oder falsch". Long-press it › Widget bearbeiten, paste the Widget-Token from the Scriptable script into Schlüssel, close the sheet: the top 3 positions show, the same figures as the Scriptable widget. Tap it: the Depot-App opens.
+
+    Passed 2026-11-11 on build 1.0 (43). The Main Operator found the cyan/orange colours great.
+
 14. **PW-1.** Add a medium one too (or long-press › the medium size): the top 5, one line each.
+
+    Passed 2026-11-11 on build 1.0 (43).
+
 15. **PW-3.** Airplane mode on, wait for the next refresh (or change the Schlüssel and back): the positions stay, the footer reads "… · nicht aktualisiert".
+
+    Passed 2026-11-11 on build 1.0 (43).
