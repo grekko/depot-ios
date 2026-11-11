@@ -16,7 +16,6 @@ Only steps nobody else can take. Workers and the Orchestrator do the rest. Tick 
 - [x] **Approve the Specification.** Approved 2026-11-08 as written.
 - [x] **Approve the App Store Connect writes in one batch.** Approved 2026-11-08 in the Worker's chat: profile "Depot iOS App Store", TestFlight group "Main Operator" with you, build 1.0 (12) uploaded.
 - [ ] **Once the Orchestrator says #485 is deployed: install from TestFlight, do the Anmeldung once and allow notifications.** Not before: the live Depot has no Turbo yet, so the app would show "Depot nicht erreichbar" on every page. Then the manual checks in `docs/spec/manual-checks.md`.
-- [ ] **Merge approval** for any pull request, by name, once the app is past its first TestFlight build.
 
 ## Decided (2026-11-08)
 
