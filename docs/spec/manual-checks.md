@@ -7,22 +7,52 @@ What the simulator against `bin/stub-server` could not prove. Start from the ins
 Without it, every page fails in the app. Then:
 
 1. **AB-1, AB-2.** Open TestFlight, install Depot, open it. The Access login shows inside the app: enter your email, then the PIN. The sheet "Bei Depot anmelden" shows: enter the Depot's user and password, tap Anmelden. Portfolio shows.
+
+    Passed 2026-11-12 on build 1.0 (43).
+
 2. **AB-9.** Tap Allow when asked for notifications.
+
+    Passed 2026-11-12 on build 1.0 (43).
+
 3. **AB-4.** Swipe the app away in the app switcher, open it again: Portfolio, no login.
+
+    Passed 2026-11-12 on build 1.0 (43).
+
 4. **AB-13.** On Portfolio, swipe a row left: 💰 appears; tap it, the row greys out; tap ↩︎. Change the "Stand" date: the page shows that day.
+
+    Passed 2026-11-12 on build 1.0 (43).
+
 5. **AB-7.** Status › Neu aufbauen: a spinner shows over the page until the notice arrives; no second tap needed.
+
+    Passed 2026-11-12 on build 1.0 (43).
+
 6. **DF-1, DF-2, DF-4.** Status: tap a PDF under Importe or Abgelehnt; it opens in a preview with a share button; close it. Trades › Export: the CSV opens likewise.
+
+    Passed 2026-11-12 on build 1.0 (43).
+
 7. **AB-11.** Airplane mode on, pull down on a page: "Depot nicht erreichbar" with "Erneut versuchen"; airplane mode off, tap it: the page loads.
+
+    Passed 2026-11-12 on build 1.0 (43).
+
 8. **AB-12.** Pull down on any page: it reloads.
+
+    Passed 2026-11-12 on build 1.0 (43).
 
 ## After the Mac sends App-Mitteilungen (#485)
 
-9. **AM-1, AM-4.** Next morning's Täglicher Push (or `bin/push --notify` with a change): an App-Mitteilung "Depot" arrives; tap it: Status opens.
+9. **AM-1, AM-4.** Next morning's Täglicher Push (or `bin/push --notify` with a change, or on demand `bin/push --test-notice` in the Depot): an App-Mitteilung "Depot" arrives; tap it: Status opens.
+
+    Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`). The tap opens Status with a back button.
+
 10. **AM-3.** Swipe the app away, wait for one, tap it on the Lock Screen: the app opens on Status.
+
+    Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`).
 
 ## After the Depot serves the Verlierer rule (`docs/briefs/handoff-depot-verlierer-sheet.md`) and a build with #2
 
 11. **Verlierer sheet.** Tap Verlierer in the web nav: it opens as a sheet with "Fertig". Tap "1 Woche": the sheet shows the week, no back button. Tap Fertig: the sheet closes.
+
+    Passed 2026-11-12 on build 1.0 (43).
 
 ## After a build with ADR 0004
 
