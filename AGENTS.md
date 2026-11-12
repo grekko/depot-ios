@@ -46,4 +46,4 @@ Coding agents write all code here. The glossary and the ADRs are how a human ste
 
 ### Git
 
-- Workers commit on their worktree branch and push it with `cc push-branch`; they open no pull request. The Orchestrator reviews and merges it into `main` with `cc merge` (the Command Center Autonomy of this Project).
+- Workers commit on their worktree branch and push it with `/Users/gregoryigelmund/scm/grekko.command-center/bin/cc push-branch`; they open no pull request. The Orchestrator reviews and merges it into `main` with `/Users/gregoryigelmund/scm/grekko.command-center/bin/cc merge` (the Command Center Autonomy of this Project).
