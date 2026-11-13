@@ -56,7 +56,7 @@ The plan's 16 decisions (`docs/plan.md`) and ADRs 0001–0003 apply. On top:
 | `widget.offline` | Depot nicht erreichbar | Widget, offline and no earlier answer |
 | `widget.offline.detail` | Neuer Versuch in 15 Minuten | Widget, under it |
 | `widget.empty` | Keine Positionen | Widget, the Depot sends none |
-| (missing value) | — | Widget, em dash as in the Scriptable widget (the Brief wrote –) |
+| (missing value) | – | Widget, the en dash as the Depot's `Fmt` (Depot ADR 0015 rule 7) |
 
 ## Approved during Implementation
 

@@ -29,10 +29,10 @@ public struct WidgetSummary: Decodable, Equatable, Sendable {
         public let label: String
         public let percent: String
         public let percentTone: Tone
-        /// The sell-order lock, "2 % 🔒" as medium shows it in its own column (no-break spaces: it wraps as one piece);
+        /// The sell-order lock, "2,0 % 🔒" as medium shows it in its own column (no-break spaces: it wraps as one piece);
         /// nil without one.
         public let order: String?
-        /// The lock as small shows it next to the percent: "/ 2 % 🔒".
+        /// The lock as small shows it next to the percent: "/ 2,0 % 🔒".
         public var smallOrder: String? { order.map { "/\(Format.nbsp)\($0)" } }
         public let value: String
         /// Value − cost in whole euros; nil without a price.
@@ -96,11 +96,12 @@ extension WidgetSummary.Position {
     }
 }
 
-/// German number formatting as the Depot's Portfolio tab (its `Fmt`): rounded once, half away from zero; sign and
-/// colour follow the rounded figure, so nothing shows "+0" or "−0"; a real minus sign; "—" for a missing value.
+/// German number formatting as the Depot's Portfolio tab (its `Fmt`, Depot ADR 0015): rounded once, half away from
+/// zero; sign and colour follow the rounded figure, so nothing shows "+0" or "−0"; a real minus sign; fixed decimals;
+/// the en dash "–" for a missing value.
 enum Format {
     static let de = Locale(identifier: "de_DE")
-    static let missing = "—"
+    static let missing = "–"
     static let minus = "\u{2212}"
     static let nbsp = "\u{00A0}"
 
@@ -127,10 +128,9 @@ enum Format {
         "\(sign(of: ratio * 100, digits: 1))\(number(ratio * 100, digits: 1))\(nbsp)%"
     }
 
-    /// A sell order's ratio: no plus sign, a trailing ",0" dropped: "2 %", "2,3 %", "−3 %".
+    /// A sell order's ratio: no plus sign, always one decimal: "2,0 %", "2,3 %", "−3,0 %".
     static func orderPercent(_ ratio: Decimal) -> String {
-        let shown = rounded(ratio * 100, digits: 1)
-        return "\(shown < 0 ? minus : "")\(shown.magnitude.formatted(.number.precision(.fractionLength(0...1)).locale(de)))\(nbsp)%"
+        "\(rounded(ratio * 100, digits: 1) < 0 ? minus : "")\(number(ratio * 100, digits: 1))\(nbsp)%"
     }
 
     /// "+750 €", "−518 €", "0 €".
