@@ -6,6 +6,10 @@ The App follows the `ios-app-pipeline` skill with only these Stages: Specificati
 
 - The server side (Turbo on its pages, `/native/*` endpoints, path configuration, sending App-Mitteilungen from `bin/push`) belongs to the Depot Project; never edit `~/scm/grekko.depot` from here. Hand it over as a Handoff to "Depot"; its contract lives in `docs/briefs/`.
 
+## Simulators
+
+- Create, boot and shut down simulators only with `bin/simulator` (skill `ios-app-pipeline`, `reference/devices.md`): `create "<device>"`, `boot <udid>` (exit 75: the Mac-wide cap is reached, wait), `port <udid>` before each mobile-mcp tap, `down` before `cc done`.
+
 ## Layout
 
 `docs/plan.md`, `docs/spec/`, `docs/adr/`, `docs/briefs/`, `bin/` (helpers), `Packages/DepotKit`, `App/`, `Positionen/` (the Positionen-Widget extension), `project.yml` (`xcodegen generate`; the `.xcodeproj` is git-ignored).
