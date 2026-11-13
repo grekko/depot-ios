@@ -17,7 +17,8 @@
   there; its form (any PIN) sends you back through /cdn-cgi/access/authorized, which sets CF_Authorization as a
   session cookie (no Expires) holding a JWT-shaped token with an `exp`.
 - GET /api/v1/widget plays the Widget-API outside Access and Basic Auth, as the Depot's Access bypass: with
-  `Authorization: Bearer stub` (or STUB_WIDGET_KEY) it serves docs/spec/payloads/widget.json, else a bare 401.
+  `Authorization: Bearer stub` (or STUB_WIDGET_KEY) it serves STUB_WIDGET_PAYLOAD (a path, default
+  docs/spec/payloads/widget.json), else a bare 401.
 - GET /__logout drops every Access token, GET /__basic_logout every depot_auth cookie.
 
 Every request is logged, /native/* with its body. Turbo comes from the turbo-rails gem on this Mac (TURBO_JS
@@ -31,6 +32,7 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 0  # 0: the OS picks a free po
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USER, PASSWORD = os.environ.get("STUB_USER", "depot"), os.environ.get("STUB_PASSWORD", "stub")
 WIDGET_KEY = os.environ.get("STUB_WIDGET_KEY", "stub")
+WIDGET_PAYLOAD = os.environ.get("STUB_WIDGET_PAYLOAD", os.path.join(ROOT, "docs/spec/payloads/widget.json"))
 TURBO = os.environ.get("TURBO_JS") or next(iter(
     sorted(glob.glob("/opt/homebrew/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js"), reverse=True)
     + sorted(glob.glob(os.path.expanduser(
@@ -128,7 +130,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/v1/widget":  # outside Access and Basic Auth, like the Depot's bypass
             if self.headers.get("Authorization") != f"Bearer {WIDGET_KEY}":
                 return self.send(401)
-            return self.send(200, open(os.path.join(ROOT, "docs/spec/payloads/widget.json"), "rb").read(), "application/json")
+            return self.send(200, open(WIDGET_PAYLOAD, "rb").read(), "application/json")
         if url.path == "/__logout":
             tokens.clear()
             return self.send(200, b"Access logged out\n", "text/plain")

@@ -139,24 +139,23 @@ struct PositionenView: View {
     }
 }
 
-/// Sizes of a row, per widget family. Medium keeps its layout from before small went to five rows.
+/// Sizes of a row, per widget family (Depot ADR 0015 rule 6): no figure shrinks below 10 pt; a wider one is cut
+/// ("+1.234,…") instead. Medium's percent column fits "−100,0 %", its lock "123,5 % 🔒". Small's percent fits
+/// "−12,3 %" and its lock "12,5 % 🔒" (no "/", Main Operator 2026-11-13), which leaves its ticker about 22 pt.
 struct RowMetrics {
     var spacing: CGFloat
     var percentSize: CGFloat, percentWidth: CGFloat
-    var lockSize: CGFloat, lockWidth: CGFloat, lockAlignment: Alignment
+    var lockSize: CGFloat, lockWidth: CGFloat
     /// The floor a too-wide figure shrinks to; the ticker has its own, below which it is cut ("GOO…").
     var rowScale: CGFloat, labelScale: CGFloat, percentScale: CGFloat, lockScale: CGFloat
     var labelPriority: Double
 
-    /// About 128 pt of content: a 45 pt percent column so "−12,3 %" never shrinks, the label left of it at 70 % or
-    /// more (then it is cut). Only rare figures shrink further, never cut: a percent of
-    /// 1.000 % or more and a lock like "/ −12,5 % 🔒" to 50 %.
-    static let small = RowMetrics(spacing: 3, percentSize: 12, percentWidth: 45, lockSize: 10,
-                                  lockWidth: 36, lockAlignment: .leading, rowScale: 0.7, labelScale: 0.7,
-                                  percentScale: 0.5, lockScale: 0.5, labelPriority: 1)
-    static let medium = RowMetrics(spacing: 6, percentSize: 12, percentWidth: 52, lockSize: 11,
-                                   lockWidth: 64, lockAlignment: .trailing, rowScale: 0.8, labelScale: 0.6,
-                                   percentScale: 0.8, lockScale: 0.8, labelPriority: 0)
+    static let small = RowMetrics(spacing: 3, percentSize: 12, percentWidth: 48, lockSize: 10,
+                                  lockWidth: 52, rowScale: 0.85, labelScale: 0.7,
+                                  percentScale: 0.85, lockScale: 1, labelPriority: 1)
+    static let medium = RowMetrics(spacing: 6, percentSize: 12, percentWidth: 60, lockSize: 11,
+                                   lockWidth: 64, rowScale: 10.0 / 11, labelScale: 0.6,
+                                   percentScale: 0.85, lockScale: 10.0 / 11, labelPriority: 0)
 }
 
 /// One line per position: label, value and result (medium only), percent and, when any shown row has one, a column
@@ -167,8 +166,8 @@ struct PositionRow: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        let euros = family != .systemSmall
-        let m = euros ? RowMetrics.medium : .small
+        let medium = family != .systemSmall
+        let m = medium ? RowMetrics.medium : .small
         HStack(spacing: m.spacing) {
             Text(row.label)
                 .font(.system(size: 12, weight: .bold))
@@ -176,7 +175,7 @@ struct PositionRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(m.labelPriority)
             // Fixed widths with tabular digits: each column's digits stack across the rows.
-            if euros {
+            if medium {
                 Spacer(minLength: 4)
                 Text(row.value)
                     .font(.system(size: 11).monospacedDigit())
@@ -193,10 +192,15 @@ struct PositionRow: View {
                 .frame(width: m.percentWidth, alignment: .trailing)
                 .minimumScaleFactor(m.percentScale)
             if locks {
-                Text((euros ? row.order : row.smallOrder) ?? "")
-                    .font(.system(size: m.lockSize).monospacedDigit())
-                    .frame(width: m.lockWidth, alignment: m.lockAlignment)
-                    .minimumScaleFactor(m.lockScale)
+                // A too-wide lock cuts its number ("−12,… 🔒"), never the 🔒.
+                HStack(spacing: 0) {
+                    if let order = row.order {
+                        Text(order).minimumScaleFactor(m.lockScale)
+                        Text("\u{00A0}🔒").fixedSize()
+                    }
+                }
+                .font(.system(size: m.lockSize).monospacedDigit())
+                .frame(width: m.lockWidth, alignment: .trailing)
             }
         }
         .lineLimit(1)
@@ -205,7 +209,7 @@ struct PositionRow: View {
 }
 
 /// When the Depot answered (and "nicht aktualisiert" when that answer is an old one), and the summed result.
-/// Medium has room below its rows for a big total and a time that never shrinks under 10 pt; small keeps 9 pt.
+/// Medium has room below its rows for a big total; tabular digits, and no text shrinks under 10 pt (Depot ADR 0015).
 struct Footer: View {
     let summary: WidgetSummary
     let stale: Bool
@@ -215,14 +219,15 @@ struct Footer: View {
         let medium = family != .systemSmall
         HStack(alignment: .firstTextBaseline) {
             let time = summary.time() ?? ""
+            let timeSize: CGFloat = medium ? 11 : 10
             Text(stale ? String(localized: "widget.stale", defaultValue: "\(time) · nicht aktualisiert") : time)
-                .font(medium ? .system(size: 11).monospacedDigit() : .system(size: 9))
+                .font(.system(size: timeSize).monospacedDigit())
                 .foregroundStyle(stale ? .yellow : .secondary)
-                .minimumScaleFactor(medium ? 10 / 11 : 0.7)
+                .minimumScaleFactor(10 / timeSize)  // never under 10 pt
             Spacer(minLength: 2)
             if let total = summary.total(limit: PositionenView.limit) {
                 Text(total.text)
-                    .font(medium ? .system(size: 15, weight: .semibold).monospacedDigit() : .system(size: 9, weight: .bold))
+                    .font(.system(size: medium ? 15 : 10, weight: medium ? .semibold : .bold).monospacedDigit())
                     .foregroundStyle(total.tone.color)
                     .layoutPriority(medium ? 1 : 0)
             }
