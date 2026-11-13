@@ -141,19 +141,22 @@ struct PositionenView: View {
 
 /// Sizes of a row, per widget family. Medium keeps its layout from before small went to five rows.
 struct RowMetrics {
-    var spacing: CGFloat, minSpacer: CGFloat
+    var spacing: CGFloat
     var percentSize: CGFloat, percentWidth: CGFloat
     var lockSize: CGFloat, lockWidth: CGFloat, lockAlignment: Alignment
     /// The floor a too-wide figure shrinks to; the label has its own, below which the ticker is cut ("GOO…").
-    var rowScale: CGFloat, labelScale: CGFloat
+    var rowScale: CGFloat, labelScale: CGFloat, percentScale: CGFloat, lockScale: CGFloat
     var labelPriority: Double
 
-    /// About 131 pt of content: a 46 pt percent column so "−12,3 %" and "+100,0 %" never shrink, the label left of
-    /// it at 70 % or more.
-    static let small = RowMetrics(spacing: 4, minSpacer: 0, percentSize: 12, percentWidth: 46, lockSize: 10,
-                                  lockWidth: 38, lockAlignment: .leading, rowScale: 0.7, labelScale: 0.7, labelPriority: 1)
-    static let medium = RowMetrics(spacing: 6, minSpacer: 4, percentSize: 12, percentWidth: 52, lockSize: 11,
-                                   lockWidth: 64, lockAlignment: .trailing, rowScale: 0.8, labelScale: 0.6, labelPriority: 0)
+    /// About 128 pt of content: a 45 pt percent column so "−12,3 %" never shrinks, the label left of it at 70 % or
+    /// more (then the ticker is cut, never the hint). Only rare figures shrink further, never cut: a percent of
+    /// 1.000 % or more and a lock like "/ −12,5 % 🔒" to 50 %.
+    static let small = RowMetrics(spacing: 3, percentSize: 12, percentWidth: 45, lockSize: 10,
+                                  lockWidth: 36, lockAlignment: .leading, rowScale: 0.7, labelScale: 0.7,
+                                  percentScale: 0.5, lockScale: 0.5, labelPriority: 1)
+    static let medium = RowMetrics(spacing: 6, percentSize: 12, percentWidth: 52, lockSize: 11,
+                                   lockWidth: 64, lockAlignment: .trailing, rowScale: 0.8, labelScale: 0.6,
+                                   percentScale: 0.8, lockScale: 0.8, labelPriority: 0)
 }
 
 /// One line per position: label, value and result (medium only), percent and, when any shown row has one, a column
@@ -168,9 +171,9 @@ struct PositionRow: View {
         let m = euros ? RowMetrics.medium : .small
         HStack(spacing: m.spacing) {
             PositionLabel(row: row, scale: m.labelScale).layoutPriority(m.labelPriority)
-            Spacer(minLength: m.minSpacer)
             // Fixed widths with tabular digits: each column's digits stack across the rows.
             if euros {
+                Spacer(minLength: 4)
                 Text(row.value)
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -184,10 +187,12 @@ struct PositionRow: View {
                 .font(.system(size: m.percentSize, weight: .bold).monospacedDigit())
                 .foregroundStyle(row.percentTone.color)
                 .frame(width: m.percentWidth, alignment: .trailing)
+                .minimumScaleFactor(m.percentScale)
             if locks {
                 Text(row.order ?? "")
                     .font(.system(size: m.lockSize).monospacedDigit())
                     .frame(width: m.lockWidth, alignment: m.lockAlignment)
+                    .minimumScaleFactor(m.lockScale)
             }
         }
         .lineLimit(1)
@@ -207,6 +212,7 @@ struct PositionLabel: View {
             if let hint = row.hint { Text(hint).font(.system(size: 8)).foregroundStyle(.secondary).fixedSize() }
         }
         .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
