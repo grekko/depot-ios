@@ -28,8 +28,6 @@ struct WidgetSummaryTests {
     @Test func rowsShowValueResultAndPercentLikeThePortfolioTab() {
         let rows = summary.rows(limit: 3)
         #expect(rows.map(\.label) == ["SAP", "AAPL", "SAP"])
-        // SAP is held at Scalable and ING: the hint tells the two apart. AAPL is unique: no hint.
-        #expect(rows.map(\.hint) == ["SC", nil, "ING"])
 
         #expect(rows[0].percent == "+10,3\(nbsp)%")
         #expect(rows[0].percentTone == .gain)
@@ -87,7 +85,6 @@ struct WidgetSummaryTests {
         let json = #"{"live":true,"positions":[{"isin":null,"ticker":"X"},{"isin":"DE1","ticker":null,"name":null,"depot":"comdirect"},{"isin":"DE1","depot":"comdirect"}]}"#
         let rows = try WidgetSummary.decode(Data(json.utf8)).rows(limit: 3)
         #expect(rows.map(\.label) == ["DE1", "DE1"])
-        #expect(rows.map(\.hint) == ["COMDIRECT", "COMDIRECT"])
     }
 
     @Test func footerShowsTheTimeTheDepotAnswered() {

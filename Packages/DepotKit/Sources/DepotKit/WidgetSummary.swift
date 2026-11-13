@@ -27,8 +27,6 @@ public struct WidgetSummary: Decodable, Equatable, Sendable {
 
     public struct Row: Equatable, Sendable {
         public let label: String
-        /// "SC" or "ING", only when the same label shows twice (one security held in both depots).
-        public let hint: String?
         public let percent: String
         public let percentTone: Tone
         /// The sell-order lock after the percent, "/ 2 % 🔒" (no-break spaces: it wraps as one piece); nil without one.
@@ -48,14 +46,12 @@ public struct WidgetSummary: Decodable, Equatable, Sendable {
     /// The first `limit` positions, most valuable first (the server's order).
     public func rows(limit: Int) -> [Row] {
         let shown = shown(limit)
-        let labels = shown.map(\.label)
         return shown.map { position in
             let hasPrice = position.price.decimal != nil
             let ratio = hasPrice ? position.unrealizedRatio.decimal : nil
             let result = hasPrice ? position.unrealized.decimal : nil
             return Row(
                 label: position.label,
-                hint: labels.filter { $0 == position.label }.count > 1 ? position.depotHint : nil,
                 percent: ratio.map(Format.percent) ?? Format.missing,
                 percentTone: ratio.map { position.tone(of: Format.rounded($0 * 100, digits: 1)) } ?? .neutral,
                 order: position.sellOrderRatio.decimal.map { "/\(Format.nbsp)\(Format.orderPercent($0))\(Format.nbsp)🔒" },
@@ -90,14 +86,6 @@ public struct WidgetSummary: Decodable, Equatable, Sendable {
 
 extension WidgetSummary.Position {
     var label: String { [ticker, name, isin].compactMap { $0 }.first { !$0.isEmpty } ?? "" }
-
-    var depotHint: String? {
-        switch depot {
-        case "ing": "ING"
-        case "scalable": "SC"
-        default: depot?.uppercased()
-        }
-    }
 
     /// The tone of a figure as shown (already rounded): grey for a Depotauszug price.
     func tone(of shown: Decimal) -> WidgetSummary.Tone {

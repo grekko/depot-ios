@@ -144,12 +144,12 @@ struct RowMetrics {
     var spacing: CGFloat
     var percentSize: CGFloat, percentWidth: CGFloat
     var lockSize: CGFloat, lockWidth: CGFloat, lockAlignment: Alignment
-    /// The floor a too-wide figure shrinks to; the label has its own, below which the ticker is cut ("GOO…").
+    /// The floor a too-wide figure shrinks to; the ticker has its own, below which it is cut ("GOO…").
     var rowScale: CGFloat, labelScale: CGFloat, percentScale: CGFloat, lockScale: CGFloat
     var labelPriority: Double
 
     /// About 128 pt of content: a 45 pt percent column so "−12,3 %" never shrinks, the label left of it at 70 % or
-    /// more (then the ticker is cut, never the hint). Only rare figures shrink further, never cut: a percent of
+    /// more (then it is cut). Only rare figures shrink further, never cut: a percent of
     /// 1.000 % or more and a lock like "/ −12,5 % 🔒" to 50 %.
     static let small = RowMetrics(spacing: 3, percentSize: 12, percentWidth: 45, lockSize: 10,
                                   lockWidth: 36, lockAlignment: .leading, rowScale: 0.7, labelScale: 0.7,
@@ -170,7 +170,11 @@ struct PositionRow: View {
         let euros = family != .systemSmall
         let m = euros ? RowMetrics.medium : .small
         HStack(spacing: m.spacing) {
-            PositionLabel(row: row, scale: m.labelScale).layoutPriority(m.labelPriority)
+            Text(row.label)
+                .font(.system(size: 12, weight: .bold))
+                .minimumScaleFactor(m.labelScale)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(m.labelPriority)
             // Fixed widths with tabular digits: each column's digits stack across the rows.
             if euros {
                 Spacer(minLength: 4)
@@ -197,22 +201,6 @@ struct PositionRow: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(m.rowScale)
-    }
-}
-
-/// The ticker (else name) and, for a security held in both depots, its depot hint. The hint never shrinks or is cut
-/// (PW-6); only the ticker shrinks, then is cut.
-struct PositionLabel: View {
-    let row: WidgetSummary.Row
-    let scale: CGFloat
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(row.label).font(.system(size: 12, weight: .bold)).minimumScaleFactor(scale)
-            if let hint = row.hint { Text(hint).font(.system(size: 8)).foregroundStyle(.secondary).fixedSize() }
-        }
-        .lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
