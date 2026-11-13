@@ -161,6 +161,7 @@ struct PositionRow: View {
                 .font(.system(size: euros ? 12 : 11, weight: .bold))
                 .foregroundStyle(row.percentTone.color)
                 .frame(width: euros ? 52 : 42, alignment: .trailing)
+                .minimumScaleFactor(0.6)  // "+1.234,5 %" still fits small's column
             if locks {
                 Text(row.order ?? "").font(.system(size: euros ? 11 : 10)).frame(width: euros ? 64 : 46, alignment: .leading)
             }
@@ -184,7 +185,7 @@ struct PositionLabel: View {
             }
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.6)
+        .minimumScaleFactor(0.5)  // a 5-letter ticker with its hint fits small's room left of the columns
     }
 }
 

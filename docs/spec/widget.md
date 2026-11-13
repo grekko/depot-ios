@@ -24,7 +24,7 @@ Persona: the Main Operator. Screens: the iOS Home Screen with the Positionen-Wid
 - **PW-6** Given the same security in both depots, then each row carries its depot hint ("ING", "SC"); a unique one carries none.
 - **PW-7** When the Main Operator taps the widget, then the Depot-App opens.
 - **PW-8** Euros show whole, with German thousands separators: "289.50" shows "290 €", "-0.40" shows "0 €" (plain), "197343.49" "197.343 €". The percent keeps one decimal: "+1,3 %", "0,0 %" (no sign at 0).
-- **PW-9** Given a `sell_order_ratio`, then the percent reads "+1,3 % / 2 % 🔒": the order's percent rounded once to one decimal, a trailing ",0" dropped, no plus sign ("0.0230" shows "2,3 %", "-0.0300" "−3 %"), and the lock part in plain text. Value, result (medium only), percent and lock are fixed-width columns. A row never wraps: a figure too wide for its column shrinks instead (to 70 %), and label and depot hint shrink together.
+- **PW-9** Given a `sell_order_ratio`, then the percent reads "+1,3 % / 2 % 🔒": the order's percent rounded once to one decimal, a trailing ",0" dropped, no plus sign ("0.0230" shows "2,3 %", "-0.0300" "−3 %"), and the lock part in plain text. Value, result (medium only), percent and lock are fixed-width columns. A row never wraps: a figure too wide for its column shrinks instead (to 70 %), and label and depot hint shrink together. "/ 2 % 🔒" never breaks apart or shows "…".
 
 ## Kit tests
 
