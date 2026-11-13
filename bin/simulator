@@ -2,12 +2,16 @@
 """This Session's simulators: create, boot under a Mac-wide cap, check mobile-mcp's agent port, shut down.
 
     bin/simulator create <device> [<tag>]   creates "<Session> <device>[ <tag>]" (or reuses an available one of that
-                                            name) on the newest runtime that offers <device> and actually creates;
-                                            prints only the UDID: udid=$(bin/simulator create "iPhone 17")
-    bin/simulator boot <udid>               boots it, or refuses with exit 75 (naming who holds them) while
-                                            SIMULATOR_CAP (default 2) simulators are booted on this Mac
+                                            name) on the newest runtime that offers <device> and actually creates,
+                                            or only on SIMULATOR_RUNTIME (26.5, iOS-26-5 or the identifier); names the
+                                            runtime on stderr and prints only the UDID on stdout:
+                                            udid=$(bin/simulator create "iPhone 17")
+    bin/simulator boot <udid>               boots it and returns once it is ready (simctl bootstatus, at most
+                                            SIMULATOR_BOOT_WAIT seconds, default 600), or refuses with exit 75
+                                            (naming who holds them) while SIMULATOR_CAP (default 2) simulators are
+                                            booted on this Mac
     bin/simulator port <udid>               exits 0 only when its devicekit agent's port appears exactly once;
-                                            run it before mobile-mcp taps
+                                            bin/mcp.py runs it before every call
     bin/simulator down                      shuts down every booted simulator of this Session, at Handback
     bin/simulator --self-test               against a fake xcrun and ps; boots nothing
 
@@ -22,22 +26,26 @@ Rules:
 - Two agents can share one port (mobilecli picks 13001-13200 at random and its free-port check misses the other's
   127.0.0.1 bind); mobile-mcp then reads and taps the other simulator. Terminate only your own agent.
 - A runtime can be listed as available and still fail `simctl create` ("runtime path not found"): create tries the
-  next runtime, and reuses an existing simulator only when its runtime is available.
-Exits: 0 ok, 1 failure or refusal, 2 usage, 75 cap reached (try again later). Python 3.9 compatible.
+  next runtime, and reuses an existing simulator only when its runtime is available (and is SIMULATOR_RUNTIME, when
+  set). An App whose tap coordinates were measured on one runtime pins it with SIMULATOR_RUNTIME.
+Exits: 0 ok, 1 failure or refusal, 2 usage, 3 port: the UDID is no simulator on this Mac (a real device),
+4 port: no agent runs yet (mobile-mcp's first call starts it), 75 cap reached (try again later). Python 3.9 compatible.
 """
 import fcntl, json, os, re, subprocess, sys, tempfile
 
 XCRUN = os.environ.get("XCRUN", "xcrun")
 PS = os.environ.get("PS", "ps")
 CAP = int(os.environ.get("SIMULATOR_CAP", "2"))
+BOOT_WAIT = float(os.environ.get("SIMULATOR_BOOT_WAIT", "600"))
+PIN = os.environ.get("SIMULATOR_RUNTIME", "")
 LOCK = os.environ.get("SIMULATOR_LOCK", os.path.expanduser("~/Library/Caches/bin-simulator.lock"))
 AGENT = "com.mobilenext.devicekit-iosUITests.xctrunner"
 UP = ("Booted", "Booting")
 AGENT_LINE = re.compile(r"Devices/([0-9A-F-]{36})/\S*devicekit-iosUITests-Runner.* DEVICEKIT_LISTEN_PORT=([0-9]+)")
 
 
-def run(*args):
-    return subprocess.run(args, capture_output=True, text=True)
+def run(*args, timeout=None):
+    return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
 
 
 def simctl_json(what):
@@ -62,10 +70,11 @@ def mine(name, me):
     return name == me or name.startswith(me + " ")
 
 
-def own(udid, me):
-    d = next((d for d in devices() if d["udid"] == udid), None)
+def own(udid, me, devs=None, missing=1):
+    d = next((d for d in (devices() if devs is None else devs) if d["udid"] == udid), None)
     if not d:
-        sys.exit(f"No simulator {udid}.")
+        print(f"No simulator {udid} on this Mac.", file=sys.stderr)
+        sys.exit(missing)
     if not mine(d["name"], me):
         sys.exit(f'"{d["name"]}" is not this Session\'s ({me}): create your own with bin/simulator create <device>.')
     return d
@@ -75,13 +84,24 @@ def version(r):
     return tuple(int(x) for x in re.findall(r"\d+", r.get("version", "0")))
 
 
+def runtime_id(r):
+    return r["identifier"].rsplit(".", 1)[-1]  # iOS-26-5
+
+
 def create(me, device, tag=None):
     name = " ".join([me, device] + ([tag] if tag else []))
     runtimes = [r for r in simctl_json("runtimes")["runtimes"]
                 if r.get("isAvailable") and ".SimRuntime.iOS-" in r["identifier"]]
-    available = {r["identifier"] for r in runtimes}
-    old = next((d for d in devices() if d["name"] == name and d.get("isAvailable") and d["runtime"] in available), None)
+    if PIN:
+        pinned = [r for r in runtimes if PIN in (r["identifier"], runtime_id(r), r.get("version"))]
+        if not pinned:
+            sys.exit(f"SIMULATOR_RUNTIME={PIN} is not an available iOS runtime on this Mac. Available: "
+                     + (", ".join(sorted(runtime_id(r) for r in runtimes)) or "none (install a runtime in Xcode)") + ".")
+        runtimes = pinned
+    by_id = {r["identifier"]: r for r in runtimes}
+    old = next((d for d in devices() if d["name"] == name and d.get("isAvailable") and d["runtime"] in by_id), None)
     if old:
+        print(f'reused "{name}" on {runtime_id(by_id[old["runtime"]])}', file=sys.stderr)
         print(old["udid"])
         return 0
     runtimes.sort(key=version, reverse=True)
@@ -94,6 +114,7 @@ def create(me, device, tag=None):
         if p.returncode == 0:
             if errors:
                 print("skipped: " + "; ".join(errors), file=sys.stderr)
+            print(f'created "{name}" on {runtime_id(r)}', file=sys.stderr)
             print(p.stdout.strip())
             return 0
         errors.append(f'{r["identifier"]}: {(p.stderr.strip().splitlines() or ["failed"])[-1]}')
@@ -104,35 +125,45 @@ def create(me, device, tag=None):
 
 
 def boot(me, udid):
-    if own(udid, me)["state"] in UP:
-        return 0
     os.makedirs(os.path.dirname(LOCK), exist_ok=True)
     with open(LOCK, "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        booted = [d["name"] for d in devices() if d["state"] in UP]
-        if len(booted) >= CAP:
-            own_booted = [n for n in booted if mine(n, me)]
-            advice = ["Shut down one of yours (bin/simulator down)."] if own_booted else []
-            if len(own_booted) < len(booted):
-                advice.append("Try again once one of the others is down; never shut down another Session's or the user's.")
-            print(f"{len(booted)} simulators are booted on this Mac, at most {CAP} may be (SIMULATOR_CAP): "
-                  + ", ".join(booted) + ". " + " Or: ".join(advice), file=sys.stderr)
-            return 75  # EX_TEMPFAIL: try again later
-        p = run(XCRUN, "simctl", "boot", udid)
-        if p.returncode:
-            sys.exit(f"xcrun simctl boot {udid} failed: {p.stderr.strip()}")
+        devs = devices()
+        booted = [d["name"] for d in devs if d["state"] in UP]
+        if own(udid, me, devs)["state"] not in UP:  # booted or booting already: only wait until it is ready
+            if len(booted) >= CAP:
+                own_booted = [n for n in booted if mine(n, me)]
+                advice = ["Shut down one of yours (bin/simulator down)."] if own_booted else []
+                if len(own_booted) < len(booted):
+                    advice.append("Try again once one of the others is down; never shut down another Session's or the user's.")
+                print(f"{len(booted)} simulators are booted on this Mac, at most {CAP} may be (SIMULATOR_CAP): "
+                      + ", ".join(booted) + ". " + " Or: ".join(advice), file=sys.stderr)
+                return 75  # EX_TEMPFAIL: try again later
+            p = run(XCRUN, "simctl", "boot", udid)
+            if p.returncode:
+                sys.exit(f"xcrun simctl boot {udid} failed: {p.stderr.strip()}")
+    # the lock is released: other Sessions needn't wait for this boot to finish
+    try:
+        p = run(XCRUN, "simctl", "bootstatus", udid, timeout=BOOT_WAIT)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"{udid} was not ready after {BOOT_WAIT:g} s (xcrun simctl bootstatus, G-SIM-9): shut it down with "
+                 f"bin/simulator down and boot it again, or raise SIMULATOR_BOOT_WAIT.")
+    if p.returncode:
+        sys.exit(f"xcrun simctl bootstatus {udid} failed: {(p.stderr or p.stdout).strip()}")
     return 0
 
 
 def port(me, udid):
-    own(udid, me)
+    own(udid, me, missing=3)
     p = run(PS, "-E", "-ww", "-o", "command=", "-e")
     if p.returncode:
         sys.exit(f"ps failed: {p.stderr.strip()}")
     agents = [m.groups() for m in map(AGENT_LINE.search, p.stdout.splitlines()) if m]
     ports = [pt for u, pt in agents if u == udid]
     if not ports:
-        sys.exit(f"No devicekit agent runs for {udid}: mobile-mcp's first call on it starts one. Check again after it.")
+        print(f"No devicekit agent runs for {udid}: mobile-mcp's first call on it starts one. Check again after it.",
+              file=sys.stderr)
+        return 4
     sharing = sorted({u for u, pt in agents if pt in ports and u != udid})
     if len(ports) > 1 or sharing:
         sys.exit(f"Port {', '.join(sorted(set(ports)))} of {udid} is shared with {', '.join(sharing) or 'a second agent of its own'}: "
@@ -177,7 +208,9 @@ if a[1] == "list":
 open(os.path.join(d, "log"), "a").write(" ".join(a) + "\n")
 if a[1] == "create" and "Broken" in a[4]:
     sys.stderr.write("The iOS 27.0 simulator runtime is not available.\nruntime path not found\n"); sys.exit(1)
-if a[1] in ("shutdown", "boot") and a[2].startswith("F"):
+if a[1] == "bootstatus" and a[2].startswith("S"):
+    import time; time.sleep(30)
+if a[1] in ("shutdown", "boot", "bootstatus") and a[2].startswith("F"):
     sys.stderr.write("refused\n"); sys.exit(1)
 if a[1] == "create":
     print("NEW-UDID")
@@ -196,7 +229,7 @@ def self_test():
             f.write(FAKE_XCRUN % sys.executable)
         ps = os.path.join(t, "ps")
         os.chmod(xcrun, 0o755)
-        env = {k: v for k, v in os.environ.items() if k != "SIMULATOR_CAP"}
+        env = {k: v for k, v in os.environ.items() if k not in ("SIMULATOR_CAP", "SIMULATOR_RUNTIME", "SIMULATOR_BOOT_WAIT")}
         env.update(XCRUN=xcrun, PS=ps, FAKE_DIR=t, SIMULATOR_LOCK=os.path.join(t, "caches", "lock"))
 
         def case(label, devs, args, code, calls=None, out=(), err=(), runtimes=None, ps_out="", **extra):
@@ -227,15 +260,25 @@ def self_test():
         A = ("A", f"{me} iPhone 17", "Shutdown")
         other = ("B", "other-session-9f9f iPhone 17", "Booted")
         # boot: under the cap it boots, creating the lock's folder; at the cap it refuses and names every holder
-        case("cap free", [A, other], ["boot", "A"], 0, ["simctl boot A"])
+        case("cap free", [A, other], ["boot", "A"], 0, ["simctl boot A", "simctl bootstatus A"])
         p = case("cap reached", [A, other, ("C", "Demo iPhone 17", "Booted")], ["boot", "A"], 75, [],
                  err=["other-session-9f9f iPhone 17", "Demo iPhone 17", "never shut down another"])
         if "yours" in p.stderr:
             failures.append("cap reached: advises shutting down 'yours' when none is booted")
         case("cap counts Booting, advises own", [A, ("D", f"{me} iPad", "Booting"), other], ["boot", "A"], 75, [],
              err=["bin/simulator down"])
-        case("own booted at the cap", [("A", f"{me} iPhone 17", "Booted"), other, ("C", "x", "Booted")], ["boot", "A"], 0, [])
-        case("SIMULATOR_CAP override", [A, other, ("C", "x", "Booted")], ["boot", "A"], 0, ["simctl boot A"], SIMULATOR_CAP="3")
+        case("own booted at the cap", [("A", f"{me} iPhone 17", "Booted"), other, ("C", "x", "Booted")], ["boot", "A"], 0,
+             ["simctl bootstatus A"])
+        case("own Booting: waits, no second boot", [("A", f"{me} iPhone 17", "Booting"), other], ["boot", "A"], 0,
+             ["simctl bootstatus A"])
+        p = case("bootstatus hangs past the timeout", [("S", f"{me} iPhone 17", "Shutdown")], ["boot", "S"], 1,
+                 ["simctl boot S", "simctl bootstatus S"], err=["not ready after 1 s"], SIMULATOR_BOOT_WAIT="1")
+        if "Traceback" in p.stderr:
+            failures.append("bootstatus timeout: traceback")
+        case("bootstatus fails", [("F3", f"{me} iPhone 17", "Booting")], ["boot", "F3"], 1, ["simctl bootstatus F3"],
+             err=["bootstatus F3 failed"])
+        case("SIMULATOR_CAP override", [A, other, ("C", "x", "Booted")], ["boot", "A"], 0, ["simctl boot A", "simctl bootstatus A"],
+             SIMULATOR_CAP="3")
         case("SIMULATOR_CAP=0", [A], ["boot", "A"], 75, [], SIMULATOR_CAP="0")
         case("simctl boot fails", [("F2", f"{me} iPad", "Shutdown")], ["boot", "F2"], 1, ["simctl boot F2"], err=["refused"])
         # never another Session's: a name merely starting with the Session's name is another Session's
@@ -259,7 +302,8 @@ def self_test():
              ps_out=line.format(u1, 13005) + line.format(u2, 13005))
         case("port twice for own", [mine_], ["port", u1], 1, [], err=["a second agent of its own"],
              ps_out=line.format(u1, 13005) + line.format(u1, 13007))
-        case("port no agent", [mine_], ["port", u1], 1, [], err=["first call"], ps_out=line.format(u2, 13005))
+        case("port no agent", [mine_], ["port", u1], 4, [], err=["first call"], ps_out=line.format(u2, 13005))
+        case("port: no simulator (a real device)", [mine_], ["port", "00008110-000A"], 3, [], err=["No simulator"])
         case("port foreign", [(u2, "other-session-9f9f iPhone 17", "Booted")], ["port", u2], 1, [], err=["not this Session's"],
              ps_out=line.format(u2, 13005))
         # create: reuses an available one; skips a runtime that lists but won't create; newest first by number, not string
@@ -268,11 +312,11 @@ def self_test():
             "version": v, "isAvailable": avail,
             "supportedDeviceTypes": [{"name": n, "productFamily": "iPhone", "identifier": "T." + n.replace(" ", "-")} for n in names]}
         good = [rt("9.3"), rt("27.0"), rt("26.5"), rt("28.0", False), rt("27.1", names=("iPhone Duo",))]
-        case("create reuses", [A], ["create", "iPhone 17"], 0, [], out=["A"], runtimes=good)
+        case("create reuses", [A], ["create", "iPhone 17"], 0, [], out=["A"], err=["on iOS-26-5"], runtimes=good)
         p = case("create skips broken runtime", [], ["create", "iPhone 17", "agent2"], 0,
                  [f"simctl create {me} iPhone 17 agent2 T.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-27-0-Broken",
                   f"simctl create {me} iPhone 17 agent2 T.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-26-5"],
-                 err=["runtime path not found"], runtimes=good)
+                 err=["runtime path not found", "on iOS-26-5"], runtimes=good)
         if p.stdout != "NEW-UDID\n":
             failures.append(f"create prints more than the UDID: {p.stdout!r}")
         case("create skips one on an unavailable runtime", [("Y", f"{me} iPhone 17", "Shutdown", "iOS-28-0")],
@@ -281,6 +325,22 @@ def self_test():
              runtimes=good)
         case("create fails everywhere", [], ["create", "iPhone 17"], 1, None, err=["failed on every runtime"],
              runtimes=[rt("27.0")])
+        # SIMULATOR_RUNTIME: only that runtime, by id or version; no fallback; no reuse on another runtime
+        case("pin by version", [], ["create", "iPhone 17"], 0,
+             [f"simctl create {me} iPhone 17 T.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-9-3"],
+             err=["on iOS-9-3"], runtimes=good, SIMULATOR_RUNTIME="9.3")
+        case("pin by id skips reuse on another runtime", [A], ["create", "iPhone 17"], 0,
+             [f"simctl create {me} iPhone 17 T.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-9-3"],
+             runtimes=good, SIMULATOR_RUNTIME="iOS-9-3")
+        case("pin by full identifier", [], ["create", "iPhone 17"], 0,
+             [f"simctl create {me} iPhone 17 T.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-9-3"],
+             runtimes=good, SIMULATOR_RUNTIME="com.apple.CoreSimulator.SimRuntime.iOS-9-3")
+        case("pin reuses on its runtime", [A], ["create", "iPhone 17"], 0, [], out=["A"], runtimes=good, SIMULATOR_RUNTIME="26.5")
+        case("pin missing", [A], ["create", "iPhone 17"], 1, [], err=["SIMULATOR_RUNTIME=26.50", "iOS-26-5", "iOS-9-3"],
+             runtimes=good, SIMULATOR_RUNTIME="26.50")
+        case("pin unavailable", [], ["create", "iPhone 17"], 1, [], err=["not an available"], runtimes=good, SIMULATOR_RUNTIME="28.0")
+        case("pin broken: no fallback", [], ["create", "iPhone 17"], 1, None, err=["failed on every runtime"],
+             runtimes=good, SIMULATOR_RUNTIME="27.0")  # a version unlike its identifier (iOS-27-0-Broken)
         case("create unknown device", [], ["create", "iPhone 99"], 1, [], err=["iPhone Duo", "iPhone 17"], runtimes=good)
         case("usage", [], ["boot"], 2, [])
     if failures:
