@@ -31,7 +31,7 @@ struct WidgetSummaryTests {
 
         #expect(rows[0].percent == "+10,3\(nbsp)%")
         #expect(rows[0].percentTone == .gain)
-        #expect(rows[0].order == "2,0\(nbsp)%\(nbsp)🔒")
+        #expect(rows[0].order == "2,0\(nbsp)%")
         #expect(rows[0].value == "8.046 €")
         #expect(rows[0].result == "+750 €")
         #expect(rows[0].resultTone == .gain)
@@ -143,7 +143,7 @@ struct WidgetFormatTests {
                      ("-0.0004", "0,0"), ("0.0000", "0,0"), ("-0.1530", "\(minus)15,3"), ("0.1250", "12,5"),
                      ("12.3456", "1.234,6")]
         for (ratio, shown) in cases {
-            #expect(try row(order: ratio).order == "\(shown)\(nbsp)%\(nbsp)🔒", "\(ratio)")
+            #expect(try row(order: ratio).order == "\(shown)\(nbsp)%", "\(ratio)")
         }
     }
 
@@ -169,19 +169,19 @@ struct WidgetFormatTests {
             #"{"isin":"X","price":"1.00","price_source":"statement","unrealized_ratio":"1.2234","sell_order_ratio":"1.0201"}"#)
             .rows(limit: 1).first)
         #expect(shown.percentTone == .stale)
-        #expect(shown.order == "102,0\(nbsp)%\(nbsp)🔒")
+        #expect(shown.order == "102,0\(nbsp)%")
     }
 
     @Test func aRowWithoutAPriceStillShowsItsLock() throws {
         let shown = try #require(summary(#"{"isin":"X","price":null,"sell_order_ratio":"0.0230"}"#).rows(limit: 1).first)
         #expect(shown.percent == "–")
-        #expect(shown.order == "2,3\(nbsp)%\(nbsp)🔒")
+        #expect(shown.order == "2,3\(nbsp)%")
     }
 
     @Test func theLockHasNoSlash() throws {
         let shown = try row(ratio: "0.0130", order: "0.0200")
         #expect(shown.percent == "+1,3\(nbsp)%")
-        #expect(shown.order == "2,0\(nbsp)%\(nbsp)🔒")
+        #expect(shown.order == "2,0\(nbsp)%")
         #expect(try row(ratio: "0.0130").order == nil)
     }
 }

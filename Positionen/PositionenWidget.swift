@@ -192,10 +192,15 @@ struct PositionRow: View {
                 .frame(width: m.percentWidth, alignment: .trailing)
                 .minimumScaleFactor(m.percentScale)
             if locks {
-                Text(row.order ?? "")
-                    .font(.system(size: m.lockSize).monospacedDigit())
-                    .frame(width: m.lockWidth, alignment: .trailing)
-                    .minimumScaleFactor(m.lockScale)
+                // A too-wide lock cuts its number ("−12,… 🔒"), never the 🔒.
+                HStack(spacing: 0) {
+                    if let order = row.order {
+                        Text(order).minimumScaleFactor(m.lockScale)
+                        Text("\u{00A0}🔒").fixedSize()
+                    }
+                }
+                .font(.system(size: m.lockSize).monospacedDigit())
+                .frame(width: m.lockWidth, alignment: .trailing)
             }
         }
         .lineLimit(1)
@@ -214,10 +219,11 @@ struct Footer: View {
         let medium = family != .systemSmall
         HStack(alignment: .firstTextBaseline) {
             let time = summary.time() ?? ""
+            let timeSize: CGFloat = medium ? 11 : 10
             Text(stale ? String(localized: "widget.stale", defaultValue: "\(time) · nicht aktualisiert") : time)
-                .font(.system(size: medium ? 11 : 10).monospacedDigit())
+                .font(.system(size: timeSize).monospacedDigit())
                 .foregroundStyle(stale ? .yellow : .secondary)
-                .minimumScaleFactor(medium ? 10.0 / 11 : 1)  // never under 10 pt
+                .minimumScaleFactor(10 / timeSize)  // never under 10 pt
             Spacer(minLength: 2)
             if let total = summary.total(limit: PositionenView.limit) {
                 Text(total.text)
