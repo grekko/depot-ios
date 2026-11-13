@@ -150,7 +150,7 @@ struct SmallRow: View {
                 Text(row.value).font(.system(size: 11))
             }
             HStack(spacing: 4) {
-                Text(row.result ?? "").foregroundStyle(row.resultTone.color)
+                Text(row.result ?? "").foregroundStyle(row.resultTone.color).layoutPriority(1)
                 Spacer(minLength: 2)
                 PercentText(row: row)
             }
@@ -170,17 +170,18 @@ struct MediumRow: View {
         HStack(spacing: 6) {
             PositionLabel(row: row)
             Spacer(minLength: 4)
-            Text(row.value).font(.system(size: 11)).foregroundStyle(.secondary)
+            // Fixed widths, so each column's right edge lines up across the rows.
+            Text(row.value).font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 54, alignment: .trailing)
             Text(row.result ?? "")
                 .font(.system(size: 11))
                 .foregroundStyle(row.resultTone.color)
-                .frame(minWidth: 48, alignment: .trailing)
+                .frame(width: 54, alignment: .trailing)
             Text(row.percent)
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(row.percentTone.color)
-                .frame(minWidth: 52, alignment: .trailing)
+                .frame(width: 52, alignment: .trailing)
             if locks {
-                Text(row.order ?? "").font(.system(size: 11)).frame(minWidth: 52, alignment: .leading)
+                Text(row.order ?? "").font(.system(size: 11)).frame(width: 64, alignment: .leading)
             }
         }
         .lineLimit(1)
@@ -188,13 +189,21 @@ struct MediumRow: View {
     }
 }
 
-/// "+1,3 % / 2 % 🔒": the percent in its tone, the lock plain, as on the Portfolio tab.
+/// "+1,3 % / 2 % 🔒": the percent in its tone, the lock plain, as on the Portfolio tab. Too narrow for one line, the
+/// lock moves under the percent as one piece; text wrapping would split it at the "/" or before the "%".
 struct PercentText: View {
     let row: WidgetSummary.Row
 
     var body: some View {
         let percent = Text(row.percent).bold().foregroundStyle(row.percentTone.color)
-        if let order = row.order { Text("\(percent) \(order)") } else { percent }
+        if let order = row.order {
+            ViewThatFits(in: .horizontal) {
+                Text("\(percent) \(order)")
+                VStack(alignment: .trailing, spacing: 0) { percent; Text(order) }
+            }
+        } else {
+            percent
+        }
     }
 }
 

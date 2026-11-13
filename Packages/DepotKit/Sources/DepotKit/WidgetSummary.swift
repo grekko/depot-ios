@@ -10,7 +10,7 @@ public struct WidgetSummary: Decodable, Equatable, Sendable {
 
     public struct Position: Decodable, Equatable, Sendable {
         public let isin, ticker, name, depot: String?
-        public let buyPrice, price, priceSource, value, cost, unrealized, unrealizedRatio: String?
+        public let price, priceSource, value, unrealized, unrealizedRatio: String?
         /// A Scalable position's open limit sell order: its limit × shares against the Einstand (Depot ADR 0011).
         public let sellOrderRatio: String?
     }
@@ -138,9 +138,8 @@ enum Format {
 
     /// A sell order's ratio: no plus sign, a trailing ",0" dropped: "2 %", "2,3 %", "−3 %".
     static func orderPercent(_ ratio: Decimal) -> String {
-        let sign = sign(of: ratio * 100, digits: 1) == minus ? minus : ""
-        let digits = number(ratio * 100, digits: 1)
-        return "\(sign)\(digits.hasSuffix(",0") ? String(digits.dropLast(2)) : digits)\(nbsp)%"
+        let shown = rounded(ratio * 100, digits: 1)
+        return "\(shown < 0 ? minus : "")\(shown.magnitude.formatted(.number.precision(.fractionLength(0...1)).locale(de)))\(nbsp)%"
     }
 
     /// "+750 €", "−518 €", "0 €".
