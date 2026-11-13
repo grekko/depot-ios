@@ -66,11 +66,13 @@ Without it, every page fails in the app. Then:
 
     Passed 2026-11-11 on build 1.0 (43), checked with the old "/ 2 % 🔒" form. The Main Operator found the cyan/orange colours great.
     Passed 2026-11-13 on build 1.0 (74), checked with the old "/ 2 % 🔒" form; the lock in small is readable.
+    Passed 2026-11-13 on build 1.0 (86).
 
 14. **PW-1.** Add a medium one too (or long-press › the medium size): the top 5, one line each; a lock reads "2,0 % 🔒" in its own column, with no "/"; below them the summed result as a big cyan or orange figure (e.g. "+1.228 €") and the time in readable grey, nothing cut or overlapping the rows.
 
     Passed 2026-11-11 on build 1.0 (43), checked before the bigger footer.
     Passed 2026-11-13 on build 1.0 (81): the bigger total reads well.
+    Passed 2026-11-13 on build 1.0 (86).
 
 15. **PW-3.** Airplane mode on, wait for the next refresh (or change the Schlüssel and back): the positions stay, the footer reads "… · nicht aktualisiert".
 
