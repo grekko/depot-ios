@@ -117,8 +117,8 @@ struct PositionenView: View {
             Message(title: String(localized: "widget.needsKey", defaultValue: "Schlüssel fehlt oder falsch"),
                     detail: String(localized: "widget.needsKey.detail", defaultValue: "Lange drücken › Widget bearbeiten"))
         } else if let summary = entry.summary {
-            let limit = family == .systemSmall ? 3 : 5
-            VStack(alignment: .leading, spacing: family == .systemSmall ? 2 : 3) {
+            let limit = 5
+            VStack(alignment: .leading, spacing: family == .systemSmall ? 5 : 3) {
                 let rows = summary.rows(limit: limit)
                 if rows.isEmpty {
                     Text(String(localized: "widget.empty", defaultValue: "Keine Positionen"))
@@ -126,7 +126,7 @@ struct PositionenView: View {
                 }
                 let locks = rows.contains { $0.order != nil }
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    if family == .systemSmall { SmallRow(row: row) } else { MediumRow(row: row, locks: locks) }
+                    PositionRow(row: row, locks: locks, euros: family != .systemSmall)
                 }
                 Spacer(minLength: 0)
                 Footer(summary: summary, limit: limit, stale: entry.problem == .stale)
@@ -138,84 +138,53 @@ struct PositionenView: View {
     }
 }
 
-/// Two lines, as a row of the Depot's Portfolio tab: ticker and value, then result and percent (with the lock).
-struct SmallRow: View {
+/// One line per position: label, value and result (medium only), percent and, when any shown row has one, a column
+/// for the lock. Never wraps: too wide, a figure shrinks into its column.
+struct PositionRow: View {
     let row: WidgetSummary.Row
+    let locks: Bool
+    let euros: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 4) {
-                PositionLabel(row: row)
-                Spacer(minLength: 2)
-                Text(row.value).font(.system(size: 11))
+        HStack(spacing: euros ? 6 : 4) {
+            PositionLabel(row: row).layoutPriority(1)
+            Spacer(minLength: euros ? 4 : 0)
+            // Fixed widths, so each column's right edge lines up across the rows.
+            if euros {
+                Text(row.value).font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 54, alignment: .trailing)
+                Text(row.result ?? "")
+                    .font(.system(size: 11))
+                    .foregroundStyle(row.resultTone.color)
+                    .frame(width: 54, alignment: .trailing)
             }
-            HStack(spacing: 4) {
-                Text(row.result ?? "").foregroundStyle(row.resultTone.color).layoutPriority(1)
-                Spacer(minLength: 2)
-                PercentText(row: row)
+            Text(row.percent)
+                .font(.system(size: euros ? 12 : 11, weight: .bold))
+                .foregroundStyle(row.percentTone.color)
+                .frame(width: euros ? 52 : 42, alignment: .trailing)
+            if locks {
+                Text(row.order ?? "").font(.system(size: euros ? 11 : 10)).frame(width: euros ? 64 : 46, alignment: .leading)
             }
-            .font(.system(size: 10))
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
     }
 }
 
-/// One line per position: label, value, result, percent and, when any shown row has one, a column for the lock.
-struct MediumRow: View {
-    let row: WidgetSummary.Row
-    let locks: Bool
-
-    var body: some View {
-        HStack(spacing: 6) {
-            PositionLabel(row: row)
-            Spacer(minLength: 4)
-            // Fixed widths, so each column's right edge lines up across the rows.
-            Text(row.value).font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 54, alignment: .trailing)
-            Text(row.result ?? "")
-                .font(.system(size: 11))
-                .foregroundStyle(row.resultTone.color)
-                .frame(width: 54, alignment: .trailing)
-            Text(row.percent)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(row.percentTone.color)
-                .frame(width: 52, alignment: .trailing)
-            if locks {
-                Text(row.order ?? "").font(.system(size: 11)).frame(width: 64, alignment: .leading)
-            }
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-    }
-}
-
-/// "+1,3 % / 2 % 🔒": the percent in its tone, the lock plain, as on the Portfolio tab. Too narrow for one line, the
-/// lock moves under the percent as one piece; text wrapping would split it at the "/" or before the "%".
-struct PercentText: View {
-    let row: WidgetSummary.Row
-
-    var body: some View {
-        let percent = Text(row.percent).bold().foregroundStyle(row.percentTone.color)
-        if let order = row.order {
-            ViewThatFits(in: .horizontal) {
-                Text("\(percent) \(order)")
-                VStack(alignment: .trailing, spacing: 0) { percent; Text(order) }
-            }
-        } else {
-            percent
-        }
-    }
-}
-
 struct PositionLabel: View {
     let row: WidgetSummary.Row
 
+    /// One Text, so label and depot hint shrink together instead of one of them being cut off.
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(row.label).font(.system(size: 12, weight: .bold)).minimumScaleFactor(0.6)
-            if let hint = row.hint { Text(hint).font(.system(size: 8)).foregroundStyle(.secondary) }
+        let label = Text(row.label).font(.system(size: 12, weight: .bold))
+        Group {
+            if let hint = row.hint {
+                Text("\(label) \(Text(hint).font(.system(size: 8)).foregroundStyle(.secondary))")
+            } else {
+                label
+            }
         }
         .lineLimit(1)
+        .minimumScaleFactor(0.6)
     }
 }
 

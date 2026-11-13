@@ -16,7 +16,7 @@ Persona: the Main Operator. Screens: the iOS Home Screen with the Positionen-Wid
 
 ## Acceptance criteria
 
-- **PW-1** Given the Schlüssel is right, then small shows the top 3 positions on two lines each (ticker, else name, and value; result and percent) and the summed result; medium shows the top 5 on one line each (label, value, result, percent). The footer shows the time of `generated_at`.
+- **PW-1** Given the Schlüssel is right, then both sizes show the top 5 positions on one line each and the summed result of those 5: small shows label and percent, medium label, value, result and percent. The footer shows the time of `generated_at`.
 - **PW-2** Given no Schlüssel or a wrong one (401), then the widget shows "Schlüssel fehlt oder falsch" and "Lange drücken › Widget bearbeiten", and no positions. An empty Schlüssel sends no request; spaces and line breaks around a pasted one are dropped.
 - **PW-3** Given the Depot can't be reached (offline, 429, 5xx, or something else than the Depot answers, such as the Access login), then the widget keeps the last good positions and the footer reads "<time> · nicht aktualisiert". Without any earlier answer it shows "Depot nicht erreichbar".
 - **PW-4** Given a position without `price`, then its percent and value show "—", never "0,00 €" or an orange percent, and it adds nothing to the summed result.
@@ -24,7 +24,7 @@ Persona: the Main Operator. Screens: the iOS Home Screen with the Positionen-Wid
 - **PW-6** Given the same security in both depots, then each row carries its depot hint ("ING", "SC"); a unique one carries none.
 - **PW-7** When the Main Operator taps the widget, then the Depot-App opens.
 - **PW-8** Euros show whole, with German thousands separators: "289.50" shows "290 €", "-0.40" shows "0 €" (plain), "197343.49" "197.343 €". The percent keeps one decimal: "+1,3 %", "0,0 %" (no sign at 0).
-- **PW-9** Given a `sell_order_ratio`, then the percent reads "+1,3 % / 2 % 🔒": the order's percent rounded once to one decimal, a trailing ",0" dropped, no plus sign ("0.0230" shows "2,3 %", "-0.0300" "−3 %"), and the lock part in plain text. Medium gives value, result, percent and lock fixed-width columns; small moves the lock under the percent when one line is too narrow. "/ 2 % 🔒" never breaks apart.
+- **PW-9** Given a `sell_order_ratio`, then the percent reads "+1,3 % / 2 % 🔒": the order's percent rounded once to one decimal, a trailing ",0" dropped, no plus sign ("0.0230" shows "2,3 %", "-0.0300" "−3 %"), and the lock part in plain text. Value, result (medium only), percent and lock are fixed-width columns. A row never wraps: a figure too wide for its column shrinks instead (to 70 %), and label and depot hint shrink together.
 
 ## Kit tests
 
@@ -32,4 +32,4 @@ Persona: the Main Operator. Screens: the iOS Home Screen with the Positionen-Wid
 
 ## Checked on the simulator (2026-11-10, iPhone 17, iOS 26.5, `bin/stub-server`; PW-1, PW-8, PW-9 again 2026-11-13, small and medium, light and dark Home Screen)
 
-PW-1 small and medium, on its black background; PW-2 with a wrong Schlüssel; PW-3 with the stub stopped; PW-4, PW-5, PW-6 in the fixture's rows; PW-7. On the iPhone: `manual-checks.md`.
+PW-1 small and medium, on its black background (the 5-row small layout of 2026-11-13 only rendered off the Home Screen with `ImageRenderer` at 164×164 and 350×164 pt: the simulator's widget gallery came up empty); PW-2 with a wrong Schlüssel; PW-3 with the stub stopped; PW-4, PW-5, PW-6 in the fixture's rows; PW-7. On the iPhone: `manual-checks.md`.
