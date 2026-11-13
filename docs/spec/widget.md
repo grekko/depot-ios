@@ -16,7 +16,7 @@ Persona: the Main Operator. Screens: the iOS Home Screen with the Positionen-Wid
 
 ## Acceptance criteria
 
-- **PW-1** Given the Schlüssel is right, then both sizes show the top 5 positions on one line each and the summed result of those 5: small shows label and percent, medium label, value, result and percent. The footer shows the time of `generated_at`.
+- **PW-1** Given the Schlüssel is right, then both sizes show the top 5 positions on one line each and the summed result of those 5: small shows label and percent, medium label, value, result and percent. The footer shows the time of `generated_at` and that summed result (Unrealisiert €, not a sum of the values), toned like a result. Small: both 9 pt. Medium uses the room below its rows: the total 15 pt semibold with tabular digits, the time 11 pt, muted, never shrinking below 10 pt (also "… · nicht aktualisiert").
 - **PW-2** Given no Schlüssel or a wrong one (401), then the widget shows "Schlüssel fehlt oder falsch" and "Lange drücken › Widget bearbeiten", and no positions. An empty Schlüssel sends no request; spaces and line breaks around a pasted one are dropped.
 - **PW-3** Given the Depot can't be reached (offline, 429, 5xx, or something else than the Depot answers, such as the Access login), then the widget keeps the last good positions and the footer reads "<time> · nicht aktualisiert". Without any earlier answer it shows "Depot nicht erreichbar".
 - **PW-4** Given a position without `price`, then its percent and value show "—", never "0,00 €" or an orange percent, and it adds nothing to the summed result.
@@ -32,4 +32,4 @@ Persona: the Main Operator. Screens: the iOS Home Screen with the Positionen-Wid
 
 ## Checked on the simulator (2026-11-10, iPhone 17, iOS 26.5, `bin/stub-server`; PW-1, PW-8, PW-9 again 2026-11-13, small and medium, light and dark Home Screen)
 
-PW-1 small and medium, on its black background (the 5-row small layout of 2026-11-13 also with `docs/spec/payloads/widget-stress.json`: GOOGL in both depots with locks, percents up to "+1.234,6 %", a long name); PW-2 with a wrong Schlüssel; PW-3 with the stub stopped; PW-4, PW-5, PW-6 in the fixture's rows; PW-7. On the iPhone: `manual-checks.md`.
+PW-1 small and medium, on its black background (the bigger medium footer total of 2026-11-13 with the fixture, `widget-stress.json` ("+20.554 €") and stale; the 5-row small layout of 2026-11-13 also with `docs/spec/payloads/widget-stress.json`: GOOGL in both depots with locks, percents up to "+1.234,6 %", a long name); PW-2 with a wrong Schlüssel; PW-3 with the stub stopped; PW-4, PW-5, PW-6 in the fixture's rows; PW-7. On the iPhone: `manual-checks.md`.
