@@ -89,7 +89,7 @@ extension WidgetSummary {
     /// The widget gallery's preview: made-up positions, never real ones.
     static let sample = try? WidgetSummary.decode(Data("""
         {"generated_at":"2026-11-10T09:00:00+01:00","live":true,"positions":[
-        {"isin":"A","ticker":"SAP","depot":"scalable","buy_price":"180.00","price":"201.00","value":"8040.00","unrealized":"840.00","unrealized_ratio":"0.1167"},
+        {"isin":"A","ticker":"SAP","depot":"scalable","buy_price":"180.00","price":"201.00","value":"8040.00","unrealized":"840.00","unrealized_ratio":"0.1167","sell_order_ratio":"0.1500"},
         {"isin":"B","ticker":"AAPL","depot":"ing","buy_price":"215.00","price":"198.00","value":"5940.00","unrealized":"-510.00","unrealized_ratio":"-0.0791"},
         {"isin":"C","ticker":"MSFT","depot":"ing","buy_price":"390.00","price":"412.00","value":"4120.00","unrealized":"220.00","unrealized_ratio":"0.0564"},
         {"isin":"D","ticker":"NVDA","depot":"scalable","buy_price":"120.00","price":"131.00","value":"2620.00","unrealized":"220.00","unrealized_ratio":"0.0917"},
@@ -124,8 +124,9 @@ struct PositionenView: View {
                     Text(String(localized: "widget.empty", defaultValue: "Keine Positionen"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                let locks = rows.contains { $0.order != nil }
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    if family == .systemSmall { SmallRow(row: row) } else { MediumRow(row: row) }
+                    if family == .systemSmall { SmallRow(row: row) } else { MediumRow(row: row, locks: locks) }
                 }
                 Spacer(minLength: 0)
                 Footer(summary: summary, limit: limit, stale: entry.problem == .stale)
@@ -137,7 +138,7 @@ struct PositionenView: View {
     }
 }
 
-/// Three lines as the Scriptable widget: ticker and percent, buy price → price, value and result.
+/// Two lines, as a row of the Depot's Portfolio tab: ticker and value, then result and percent (with the lock).
 struct SmallRow: View {
     let row: WidgetSummary.Row
 
@@ -146,37 +147,54 @@ struct SmallRow: View {
             HStack(spacing: 4) {
                 PositionLabel(row: row)
                 Spacer(minLength: 2)
-                Text(row.percent).font(.system(size: 11, weight: .bold)).foregroundStyle(row.percentTone.color)
+                Text(row.value).font(.system(size: 11))
             }
-            Text(row.prices).font(.system(size: 9)).foregroundStyle(.secondary)
-            HStack {
-                Text(row.value)
+            HStack(spacing: 4) {
+                Text(row.result ?? "").foregroundStyle(row.resultTone.color)
                 Spacer(minLength: 2)
-                if let result = row.result { Text(result).foregroundStyle(row.resultTone.color) }
+                PercentText(row: row)
             }
-            .font(.system(size: 9))
+            .font(.system(size: 10))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+}
+
+/// One line per position: label, value, result, percent and, when any shown row has one, a column for the lock.
+struct MediumRow: View {
+    let row: WidgetSummary.Row
+    let locks: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            PositionLabel(row: row)
+            Spacer(minLength: 4)
+            Text(row.value).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(row.result ?? "")
+                .font(.system(size: 11))
+                .foregroundStyle(row.resultTone.color)
+                .frame(minWidth: 48, alignment: .trailing)
+            Text(row.percent)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(row.percentTone.color)
+                .frame(minWidth: 52, alignment: .trailing)
+            if locks {
+                Text(row.order ?? "").font(.system(size: 11)).frame(minWidth: 52, alignment: .leading)
+            }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
     }
 }
 
-/// One line per position: medium is as tall as small, so five rows get a line each.
-struct MediumRow: View {
+/// "+1,3 % / 2 % 🔒": the percent in its tone, the lock plain, as on the Portfolio tab.
+struct PercentText: View {
     let row: WidgetSummary.Row
 
     var body: some View {
-        HStack(spacing: 6) {
-            PositionLabel(row: row)
-            Spacer(minLength: 4)
-            Text(row.prices).font(.system(size: 11)).foregroundStyle(.secondary)
-            Text(row.percent)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(row.percentTone.color)
-                .frame(minWidth: 58, alignment: .trailing)
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
+        let percent = Text(row.percent).bold().foregroundStyle(row.percentTone.color)
+        if let order = row.order { Text("\(percent) \(order)") } else { percent }
     }
 }
 

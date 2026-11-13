@@ -1,8 +1,8 @@
 import Foundation
 
 /// The payload of the Depot's Widget-API, `GET /api/v1/widget` (Depot ADR 0003): its top positions by value, money
-/// and prices as plain decimal strings, `null` when unknown. Formatting follows the Scriptable widget
-/// (`grekko.scriptable-widgets/widgets/depot.js`) so the two show the same text.
+/// and prices as plain decimal strings, `null` when unknown. Formatting follows the Depot's Portfolio tab
+/// (its `Fmt`), so the two show the same text.
 public struct WidgetSummary: Decodable, Equatable, Sendable {
     public let generatedAt: Date?
     public let live: Bool?
@@ -11,6 +11,8 @@ public struct WidgetSummary: Decodable, Equatable, Sendable {
     public struct Position: Decodable, Equatable, Sendable {
         public let isin, ticker, name, depot: String?
         public let buyPrice, price, priceSource, value, cost, unrealized, unrealizedRatio: String?
+        /// A Scalable position's open limit sell order: its limit × shares against the Einstand (Depot ADR 0011).
+        public let sellOrderRatio: String?
     }
 
     public static func decode(_ data: Data) throws -> WidgetSummary {
@@ -29,8 +31,8 @@ public struct WidgetSummary: Decodable, Equatable, Sendable {
         public let hint: String?
         public let percent: String
         public let percentTone: Tone
-        /// Buy price → price, "—" without a price.
-        public let prices: String
+        /// The sell-order lock after the percent, "/ 2 % 🔒" (no-break spaces: it wraps as one piece); nil without one.
+        public let order: String?
         public let value: String
         /// Value − cost in whole euros; nil without a price.
         public let result: String?
@@ -55,11 +57,11 @@ public struct WidgetSummary: Decodable, Equatable, Sendable {
                 label: position.label,
                 hint: labels.filter { $0 == position.label }.count > 1 ? position.depotHint : nil,
                 percent: ratio.map(Format.percent) ?? Format.missing,
-                percentTone: ratio.map { position.tone(of: $0) } ?? .neutral,
-                prices: hasPrice ? "\(Format.price(position.buyPrice)) → \(Format.price(position.price)) €" : Format.missing,
+                percentTone: ratio.map { position.tone(of: Format.rounded($0 * 100, digits: 1)) } ?? .neutral,
+                order: position.sellOrderRatio.decimal.map { "/\(Format.nbsp)\(Format.orderPercent($0))\(Format.nbsp)🔒" },
                 value: position.value.decimal.map { "\(Format.number($0, digits: 0)) €" } ?? Format.missing,
                 result: result.map(Format.signedEuro),
-                resultTone: result.map { position.tone(of: $0) } ?? .neutral)
+                resultTone: result.map { position.tone(of: Format.rounded($0, digits: 0)) } ?? .neutral)
         }
     }
 
@@ -68,7 +70,7 @@ public struct WidgetSummary: Decodable, Equatable, Sendable {
         let results = shown(limit).compactMap { $0.price.decimal == nil ? nil : $0.unrealized.decimal }
         guard !results.isEmpty else { return nil }
         let sum = results.reduce(0, +)
-        return Total(text: Format.signedEuro(sum), tone: sum >= 0 ? .gain : .loss)
+        return Total(text: Format.signedEuro(sum), tone: Format.tone(of: Format.rounded(sum, digits: 0)))
     }
 
     /// When the Depot answered, "17:04".
@@ -97,40 +99,53 @@ extension WidgetSummary.Position {
         }
     }
 
-    func tone(of result: Decimal) -> WidgetSummary.Tone {
-        if priceSource == "statement" { return .stale }
-        return result >= 0 ? .gain : .loss
+    /// The tone of a figure as shown (already rounded): grey for a Depotauszug price.
+    func tone(of shown: Decimal) -> WidgetSummary.Tone {
+        priceSource == "statement" ? .stale : Format.tone(of: shown)
     }
 }
 
-/// German number formatting as the Scriptable widget's `Intl.NumberFormat("de-DE")`: half away from zero, a real
-/// minus sign, "—" for a missing value.
+/// German number formatting as the Depot's Portfolio tab (its `Fmt`): rounded once, half away from zero; sign and
+/// colour follow the rounded figure, so nothing shows "+0" or "−0"; a real minus sign; "—" for a missing value.
 enum Format {
     static let de = Locale(identifier: "de_DE")
     static let missing = "—"
     static let minus = "\u{2212}"
+    static let nbsp = "\u{00A0}"
+
+    static func rounded(_ value: Decimal, digits: Int) -> Decimal {
+        var value = value, result = Decimal()
+        NSDecimalRound(&result, &value, digits, .plain)  // .plain is half away from zero
+        return result
+    }
 
     static func number(_ value: Decimal, digits: Int) -> String {
-        value.magnitude.formatted(
-            .number.precision(.fractionLength(digits)).rounded(rule: .toNearestOrAwayFromZero).locale(de))
+        rounded(value, digits: digits).magnitude.formatted(.number.precision(.fractionLength(digits)).locale(de))
     }
 
-    static func sign(_ value: Decimal) -> String { value < 0 ? minus : "+" }
+    static func tone(of shown: Decimal) -> WidgetSummary.Tone { shown > 0 ? .gain : shown < 0 ? .loss : .neutral }
 
-    /// "+10,3 %", always signed.
+    /// "+", "−", or nothing when the shown figure is 0.
+    static func sign(of value: Decimal, digits: Int) -> String {
+        let shown = rounded(value, digits: digits)
+        return shown > 0 ? "+" : shown < 0 ? minus : ""
+    }
+
+    /// "+10,3 %", "−8,0 %", "0,0 %".
     static func percent(_ ratio: Decimal) -> String {
-        "\(sign(ratio))\(number(ratio * 100, digits: 1))\u{00A0}%"
+        "\(sign(of: ratio * 100, digits: 1))\(number(ratio * 100, digits: 1))\(nbsp)%"
     }
 
-    /// "182,40"; "—" when missing.
-    static func price(_ value: String?) -> String {
-        value.decimal.map { number($0, digits: 2) } ?? missing
+    /// A sell order's ratio: no plus sign, a trailing ",0" dropped: "2 %", "2,3 %", "−3 %".
+    static func orderPercent(_ ratio: Decimal) -> String {
+        let sign = sign(of: ratio * 100, digits: 1) == minus ? minus : ""
+        let digits = number(ratio * 100, digits: 1)
+        return "\(sign)\(digits.hasSuffix(",0") ? String(digits.dropLast(2)) : digits)\(nbsp)%"
     }
 
-    /// "+750 €", "−518 €", and "0 €" when it rounds to zero.
+    /// "+750 €", "−518 €", "0 €".
     static func signedEuro(_ value: Decimal) -> String {
-        let digits = number(value, digits: 0)
-        return digits == "0" ? "0 €" : "\(sign(value))\(digits) €"
+        "\(sign(of: value, digits: 0))\(number(value, digits: 0)) €"
     }
 }
 
