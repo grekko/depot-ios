@@ -109,6 +109,8 @@ extension WidgetSummary.Tone {
 }
 
 struct PositionenView: View {
+    /// Top positions shown, in both sizes (PW-1).
+    static let limit = 5
     let entry: Entry
     @Environment(\.widgetFamily) private var family
 
@@ -117,19 +119,18 @@ struct PositionenView: View {
             Message(title: String(localized: "widget.needsKey", defaultValue: "Schlüssel fehlt oder falsch"),
                     detail: String(localized: "widget.needsKey.detail", defaultValue: "Lange drücken › Widget bearbeiten"))
         } else if let summary = entry.summary {
-            let limit = 5
             VStack(alignment: .leading, spacing: family == .systemSmall ? 5 : 3) {
-                let rows = summary.rows(limit: limit)
+                let rows = summary.rows(limit: Self.limit)
                 if rows.isEmpty {
                     Text(String(localized: "widget.empty", defaultValue: "Keine Positionen"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 let locks = rows.contains { $0.order != nil }
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    PositionRow(row: row, locks: locks, euros: family != .systemSmall)
+                    PositionRow(row: row, locks: locks)
                 }
                 Spacer(minLength: 0)
-                Footer(summary: summary, limit: limit, stale: entry.problem == .stale)
+                Footer(summary: summary, stale: entry.problem == .stale)
             }
         } else {
             Message(title: String(localized: "widget.offline", defaultValue: "Depot nicht erreichbar"),
@@ -138,17 +139,36 @@ struct PositionenView: View {
     }
 }
 
+/// Sizes of a row, per widget family. Medium keeps its layout from before small went to five rows.
+struct RowMetrics {
+    var spacing: CGFloat, minSpacer: CGFloat
+    var percentSize: CGFloat, percentWidth: CGFloat
+    var lockSize: CGFloat, lockWidth: CGFloat
+    /// The floor a too-wide figure shrinks to; the label has its own, below which the ticker is cut ("GOO…").
+    var rowScale: CGFloat, labelScale: CGFloat
+    var labelPriority: Double
+
+    /// About 131 pt of content: a 46 pt percent column so "−12,3 %" and "+100,0 %" never shrink, the label left of
+    /// it at 70 % or more.
+    static let small = RowMetrics(spacing: 4, minSpacer: 0, percentSize: 12, percentWidth: 46, lockSize: 10,
+                                  lockWidth: 38, rowScale: 0.7, labelScale: 0.7, labelPriority: 1)
+    static let medium = RowMetrics(spacing: 6, minSpacer: 4, percentSize: 12, percentWidth: 52, lockSize: 11,
+                                   lockWidth: 64, rowScale: 0.8, labelScale: 0.6, labelPriority: 0)
+}
+
 /// One line per position: label, value and result (medium only), percent and, when any shown row has one, a column
 /// for the lock. Never wraps: too wide, a figure shrinks into its column.
 struct PositionRow: View {
     let row: WidgetSummary.Row
     let locks: Bool
-    let euros: Bool
+    @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        HStack(spacing: euros ? 6 : 4) {
-            PositionLabel(row: row).layoutPriority(1)
-            Spacer(minLength: euros ? 4 : 0)
+        let euros = family != .systemSmall
+        let m = euros ? RowMetrics.medium : .small
+        HStack(spacing: m.spacing) {
+            PositionLabel(row: row, scale: m.labelScale).layoutPriority(m.labelPriority)
+            Spacer(minLength: m.minSpacer)
             // Fixed widths, so each column's right edge lines up across the rows.
             if euros {
                 Text(row.value).font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 54, alignment: .trailing)
@@ -158,41 +178,36 @@ struct PositionRow: View {
                     .frame(width: 54, alignment: .trailing)
             }
             Text(row.percent)
-                .font(.system(size: euros ? 12 : 11, weight: .bold))
+                .font(.system(size: m.percentSize, weight: .bold))
                 .foregroundStyle(row.percentTone.color)
-                .frame(width: euros ? 52 : 42, alignment: .trailing)
-                .minimumScaleFactor(0.6)  // "+1.234,5 %" still fits small's column
+                .frame(width: m.percentWidth, alignment: .trailing)
             if locks {
-                Text(row.order ?? "").font(.system(size: euros ? 11 : 10)).frame(width: euros ? 64 : 46, alignment: .leading)
+                Text(row.order ?? "").font(.system(size: m.lockSize)).frame(width: m.lockWidth, alignment: .leading)
             }
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .minimumScaleFactor(m.rowScale)
     }
 }
 
+/// The ticker (else name) and, for a security held in both depots, its depot hint. The hint never shrinks or is cut
+/// (PW-6); only the ticker shrinks, then is cut.
 struct PositionLabel: View {
     let row: WidgetSummary.Row
+    let scale: CGFloat
 
-    /// One Text, so label and depot hint shrink together instead of one of them being cut off.
     var body: some View {
-        let label = Text(row.label).font(.system(size: 12, weight: .bold))
-        Group {
-            if let hint = row.hint {
-                Text("\(label) \(Text(hint).font(.system(size: 8)).foregroundStyle(.secondary))")
-            } else {
-                label
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(row.label).font(.system(size: 12, weight: .bold)).minimumScaleFactor(scale)
+            if let hint = row.hint { Text(hint).font(.system(size: 8)).foregroundStyle(.secondary).fixedSize() }
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.5)  // a 5-letter ticker with its hint fits small's room left of the columns
     }
 }
 
 /// When the Depot answered (and "nicht aktualisiert" when that answer is an old one), and the summed result.
 struct Footer: View {
     let summary: WidgetSummary
-    let limit: Int
     let stale: Bool
 
     var body: some View {
@@ -202,7 +217,7 @@ struct Footer: View {
                 .foregroundStyle(stale ? .yellow : .secondary)
                 .minimumScaleFactor(0.7)
             Spacer(minLength: 2)
-            if let total = summary.total(limit: limit) {
+            if let total = summary.total(limit: PositionenView.limit) {
                 Text(total.text).bold().foregroundStyle(total.tone.color)
             }
         }
