@@ -178,12 +178,11 @@ struct WidgetFormatTests {
         #expect(shown.order == "2,3\(nbsp)%\(nbsp)🔒")
     }
 
-    @Test func theLockFollowsTheUnrealizedPercent() throws {
+    @Test func theLockHasNoSlash() throws {
         let shown = try row(ratio: "0.0130", order: "0.0200")
-        #expect("\(shown.percent) \(shown.smallOrder!)" == "+1,3\(nbsp)% /\(nbsp)2,0\(nbsp)%\(nbsp)🔒")
+        #expect(shown.percent == "+1,3\(nbsp)%")
         #expect(shown.order == "2,0\(nbsp)%\(nbsp)🔒")
         #expect(try row(ratio: "0.0130").order == nil)
-        #expect(try row(ratio: "0.0130").smallOrder == nil)
     }
 }
 

@@ -29,11 +29,9 @@ public struct WidgetSummary: Decodable, Equatable, Sendable {
         public let label: String
         public let percent: String
         public let percentTone: Tone
-        /// The sell-order lock, "2,0 % 🔒" as medium shows it in its own column (no-break spaces: it wraps as one piece);
-        /// nil without one.
+        /// The sell-order lock, "2,0 % 🔒", in its own column in both sizes, no "/" (no-break spaces: it wraps as one
+        /// piece); nil without one.
         public let order: String?
-        /// The lock as small shows it next to the percent: "/ 2,0 % 🔒".
-        public var smallOrder: String? { order.map { "/\(Format.nbsp)\($0)" } }
         public let value: String
         /// Value − cost in whole euros; nil without a price.
         public let result: String?

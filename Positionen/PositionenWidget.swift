@@ -141,8 +141,7 @@ struct PositionenView: View {
 
 /// Sizes of a row, per widget family (Depot ADR 0015 rule 6): no figure shrinks below 10 pt; a wider one is cut
 /// ("+1.234,…") instead. Medium's percent column fits "−100,0 %", its lock "123,5 % 🔒". Small's percent fits
-/// "−12,3 %" and its lock "/ 12,5 % 🔒", which leaves its ticker only about 16 pt (open question, Handback
-/// widget-number-formatting-a760).
+/// "−12,3 %" and its lock "12,5 % 🔒" (no "/", Main Operator 2026-11-13), which leaves its ticker about 22 pt.
 struct RowMetrics {
     var spacing: CGFloat
     var percentSize: CGFloat, percentWidth: CGFloat
@@ -152,7 +151,7 @@ struct RowMetrics {
     var labelPriority: Double
 
     static let small = RowMetrics(spacing: 3, percentSize: 12, percentWidth: 48, lockSize: 10,
-                                  lockWidth: 58, rowScale: 0.85, labelScale: 0.7,
+                                  lockWidth: 52, rowScale: 0.85, labelScale: 0.7,
                                   percentScale: 0.85, lockScale: 1, labelPriority: 1)
     static let medium = RowMetrics(spacing: 6, percentSize: 12, percentWidth: 60, lockSize: 11,
                                    lockWidth: 64, rowScale: 10.0 / 11, labelScale: 0.6,
@@ -193,7 +192,7 @@ struct PositionRow: View {
                 .frame(width: m.percentWidth, alignment: .trailing)
                 .minimumScaleFactor(m.percentScale)
             if locks {
-                Text((medium ? row.order : row.smallOrder) ?? "")
+                Text(row.order ?? "")
                     .font(.system(size: m.lockSize).monospacedDigit())
                     .frame(width: m.lockWidth, alignment: .trailing)
                     .minimumScaleFactor(m.lockScale)
