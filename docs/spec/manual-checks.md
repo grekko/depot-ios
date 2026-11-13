@@ -65,6 +65,7 @@ Without it, every page fails in the app. Then:
 13. **PW-1, PW-7.** Install the build from TestFlight. On the Home Screen, long-press › Bearbeiten › Widget hinzufügen › Depot › Positionen, add the small one. It shows "Schlüssel fehlt oder falsch". Long-press it › Widget bearbeiten, paste the Widget-Token from the Scriptable script into Schlüssel, close the sheet: the top 5 positions show, one line each with nothing wrapped, a security held in both depots as two rows with the same ticker and no "SC" / "ING", the same whole-euro figures and percents as the Depot's Portfolio tab, a Scalable position with an open sell order as "+1,3 % / 2 % 🔒" (PW-8, PW-9). Tap it: the Depot-App opens.
 
     Passed 2026-11-11 on build 1.0 (43). The Main Operator found the cyan/orange colours great.
+    Passed 2026-11-13 on build 1.0 (74); the lock in small is readable.
 
 14. **PW-1.** Add a medium one too (or long-press › the medium size): the top 5, one line each.
 

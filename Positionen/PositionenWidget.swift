@@ -193,7 +193,7 @@ struct PositionRow: View {
                 .frame(width: m.percentWidth, alignment: .trailing)
                 .minimumScaleFactor(m.percentScale)
             if locks {
-                Text(row.order ?? "")
+                Text((euros ? row.order : row.smallOrder) ?? "")
                     .font(.system(size: m.lockSize).monospacedDigit())
                     .frame(width: m.lockWidth, alignment: m.lockAlignment)
                     .minimumScaleFactor(m.lockScale)
