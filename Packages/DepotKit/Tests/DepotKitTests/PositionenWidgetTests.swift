@@ -31,7 +31,7 @@ struct WidgetSummaryTests {
 
         #expect(rows[0].percent == "+10,3\(nbsp)%")
         #expect(rows[0].percentTone == .gain)
-        #expect(rows[0].order == "/\(nbsp)2\(nbsp)%\(nbsp)🔒")
+        #expect(rows[0].order == "2\(nbsp)%\(nbsp)🔒")
         #expect(rows[0].value == "8.046 €")
         #expect(rows[0].result == "+750 €")
         #expect(rows[0].resultTone == .gain)
@@ -142,7 +142,7 @@ struct WidgetFormatTests {
         let cases = [("0.0201", "2"), ("0.0230", "2,3"), ("0.0196", "2"), ("0.01949", "1,9"), ("-0.0300", "\(minus)3"),
                      ("-0.0004", "0"), ("0.0000", "0"), ("-0.1530", "\(minus)15,3")]
         for (ratio, shown) in cases {
-            #expect(try row(order: ratio).order == "/\(nbsp)\(shown)\(nbsp)%\(nbsp)🔒", "\(ratio)")
+            #expect(try row(order: ratio).order == "\(shown)\(nbsp)%\(nbsp)🔒", "\(ratio)")
         }
     }
 
@@ -168,19 +168,21 @@ struct WidgetFormatTests {
             #"{"isin":"X","price":"1.00","price_source":"statement","unrealized_ratio":"1.2234","sell_order_ratio":"1.0201"}"#)
             .rows(limit: 1).first)
         #expect(shown.percentTone == .stale)
-        #expect(shown.order == "/\(nbsp)102\(nbsp)%\(nbsp)🔒")
+        #expect(shown.order == "102\(nbsp)%\(nbsp)🔒")
     }
 
     @Test func aRowWithoutAPriceStillShowsItsLock() throws {
         let shown = try #require(summary(#"{"isin":"X","price":null,"sell_order_ratio":"0.0230"}"#).rows(limit: 1).first)
         #expect(shown.percent == "—")
-        #expect(shown.order == "/\(nbsp)2,3\(nbsp)%\(nbsp)🔒")
+        #expect(shown.order == "2,3\(nbsp)%\(nbsp)🔒")
     }
 
     @Test func theLockFollowsTheUnrealizedPercent() throws {
         let shown = try row(ratio: "0.0130", order: "0.0200")
-        #expect("\(shown.percent) \(shown.order!)" == "+1,3\(nbsp)% /\(nbsp)2\(nbsp)%\(nbsp)🔒")
+        #expect("\(shown.percent) \(shown.smallOrder!)" == "+1,3\(nbsp)% /\(nbsp)2\(nbsp)%\(nbsp)🔒")
+        #expect(shown.order == "2\(nbsp)%\(nbsp)🔒")
         #expect(try row(ratio: "0.0130").order == nil)
+        #expect(try row(ratio: "0.0130").smallOrder == nil)
     }
 }
 
