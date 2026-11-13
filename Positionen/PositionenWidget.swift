@@ -224,7 +224,7 @@ struct Footer: View {
                 Text(total.text)
                     .font(medium ? .system(size: 15, weight: .semibold).monospacedDigit() : .system(size: 9, weight: .bold))
                     .foregroundStyle(total.tone.color)
-                    .layoutPriority(1)
+                    .layoutPriority(medium ? 1 : 0)
             }
         }
         .lineLimit(1)
