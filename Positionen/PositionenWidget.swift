@@ -170,18 +170,21 @@ struct MediumRow: View {
         HStack(spacing: 6) {
             PositionLabel(row: row)
             Spacer(minLength: 4)
-            // Fixed widths, so each column's right edge lines up across the rows.
-            Text(row.value).font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 54, alignment: .trailing)
+            // Fixed widths, right-aligned, with tabular digits: each column's digits stack across the rows.
+            Text(row.value)
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 54, alignment: .trailing)
             Text(row.result ?? "")
-                .font(.system(size: 11))
+                .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(row.resultTone.color)
                 .frame(width: 54, alignment: .trailing)
             Text(row.percent)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: 12, weight: .bold).monospacedDigit())
                 .foregroundStyle(row.percentTone.color)
                 .frame(width: 52, alignment: .trailing)
             if locks {
-                Text(row.order ?? "").font(.system(size: 11)).frame(width: 64, alignment: .leading)
+                Text(row.order ?? "").font(.system(size: 11).monospacedDigit()).frame(width: 64, alignment: .trailing)
             }
         }
         .lineLimit(1)
