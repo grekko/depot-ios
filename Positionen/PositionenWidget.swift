@@ -205,22 +205,28 @@ struct PositionRow: View {
 }
 
 /// When the Depot answered (and "nicht aktualisiert" when that answer is an old one), and the summed result.
+/// Medium has room below its rows for a big total and a time that never shrinks under 10 pt; small keeps 9 pt.
 struct Footer: View {
     let summary: WidgetSummary
     let stale: Bool
+    @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        HStack {
+        let medium = family != .systemSmall
+        HStack(alignment: .firstTextBaseline) {
             let time = summary.time() ?? ""
             Text(stale ? String(localized: "widget.stale", defaultValue: "\(time) · nicht aktualisiert") : time)
+                .font(medium ? .system(size: 11).monospacedDigit() : .system(size: 9))
                 .foregroundStyle(stale ? .yellow : .secondary)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(medium ? 10 / 11 : 0.7)
             Spacer(minLength: 2)
             if let total = summary.total(limit: PositionenView.limit) {
-                Text(total.text).bold().foregroundStyle(total.tone.color)
+                Text(total.text)
+                    .font(medium ? .system(size: 15, weight: .semibold).monospacedDigit() : .system(size: 9, weight: .bold))
+                    .foregroundStyle(total.tone.color)
+                    .layoutPriority(1)
             }
         }
-        .font(.system(size: 9))
         .lineLimit(1)
     }
 }

@@ -67,7 +67,7 @@ Without it, every page fails in the app. Then:
     Passed 2026-11-11 on build 1.0 (43). The Main Operator found the cyan/orange colours great.
     Passed 2026-11-13 on build 1.0 (74); the lock in small is readable.
 
-14. **PW-1.** Add a medium one too (or long-press › the medium size): the top 5, one line each.
+14. **PW-1.** Add a medium one too (or long-press › the medium size): the top 5, one line each; below them the summed result as a big cyan or orange figure ("+1.228 €") and the time in readable grey, nothing cut or overlapping the rows.
 
     Passed 2026-11-11 on build 1.0 (43).
 
