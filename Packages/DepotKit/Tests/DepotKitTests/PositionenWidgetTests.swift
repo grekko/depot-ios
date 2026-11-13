@@ -25,7 +25,7 @@ struct WidgetSummaryTests {
         #expect(summary.positions[2].priceSource == "statement")
     }
 
-    @Test func smallShowsTheTopThreeLikeTheScriptableWidget() {
+    @Test func rowsShowValueResultAndPercentLikeThePortfolioTab() {
         let rows = summary.rows(limit: 3)
         #expect(rows.map(\.label) == ["SAP", "AAPL", "SAP"])
         // SAP is held at Scalable and ING: the hint tells the two apart. AAPL is unique: no hint.
@@ -33,14 +33,15 @@ struct WidgetSummaryTests {
 
         #expect(rows[0].percent == "+10,3\(nbsp)%")
         #expect(rows[0].percentTone == .gain)
-        #expect(rows[0].prices == "182,40 → 201,15 €")
+        #expect(rows[0].order == "/\(nbsp)2\(nbsp)%\(nbsp)🔒")
         #expect(rows[0].value == "8.046 €")
         #expect(rows[0].result == "+750 €")
         #expect(rows[0].resultTone == .gain)
 
         #expect(rows[1].percent == "\(minus)8,0\(nbsp)%")
         #expect(rows[1].percentTone == .loss)
-        #expect(rows[1].value == "5.942 €")  // .50 rounds away from zero, as Intl.NumberFormat does
+        #expect(rows[1].order == nil)
+        #expect(rows[1].value == "5.942 €")  // .50 rounds away from zero, as the Portfolio tab's Fmt does
         #expect(rows[1].result == "\(minus)518 €")
         #expect(rows[1].resultTone == .loss)
     }
@@ -57,17 +58,17 @@ struct WidgetSummaryTests {
         #expect(row.label == "iShares Core MSCI World")
         #expect(row.percent == "—")
         #expect(row.percentTone == .neutral)
-        #expect(row.prices == "—")
         #expect(row.value == "—")
         #expect(row.result == nil)
     }
 
-    @Test func zeroCountsAsAGainWithoutASignOnTheEuros() {
+    @Test func zeroIsPlainWithoutASign() {
         let row = summary.rows(limit: 5)[4]
-        #expect(row.percent == "+0,0\(nbsp)%")
-        #expect(row.percentTone == .gain)
+        #expect(row.percent == "0,0\(nbsp)%")
+        #expect(row.percentTone == .neutral)
         #expect(row.result == "0 €")
-        #expect(row.resultTone == .gain)
+        #expect(row.resultTone == .neutral)
+        #expect(row.order == nil)
     }
 
     @Test func totalSumsTheShownResults() {
@@ -91,6 +92,98 @@ struct WidgetSummaryTests {
 
     @Test func footerShowsTheTimeTheDepotAnswered() {
         #expect(summary.time(in: berlin) == "17:04")
+    }
+}
+
+/// One Scalable position with a price, its figures as the server sends them.
+func row(value: String = "1000.00", unrealized: String = "10.00", ratio: String = "0.0100", order: String? = nil) throws
+    -> WidgetSummary.Row {
+    let order = order.map { "\"\($0)\"" } ?? "null"
+    let json = """
+        {"positions":[{"isin":"X","ticker":"X","depot":"scalable","price":"1.00","price_source":"live",\
+        "value":"\(value)","unrealized":"\(unrealized)","unrealized_ratio":"\(ratio)","sell_order_ratio":\(order)}]}
+        """
+    return try #require(WidgetSummary.decode(Data(json.utf8)).rows(limit: 1).first)
+}
+
+/// A payload with these positions (JSON objects).
+func summary(_ positions: String...) throws -> WidgetSummary {
+    try WidgetSummary.decode(Data(#"{"positions":["#.utf8) + Data(positions.joined(separator: ",").utf8) + Data("]}".utf8))
+}
+
+@Suite("Positionen-Widget: whole euros, percentages and the sell-order lock (PW-8, PW-9)")
+struct WidgetFormatTests {
+    @Test func eurosRoundOnceHalfAwayFromZero() throws {
+        #expect(try row(value: "289.50").value == "290 €")
+        #expect(try row(value: "197343.49").value == "197.343 €")
+        #expect(try row(unrealized: "289.50").result == "+290 €")
+        #expect(try row(unrealized: "-289.50").result == "\(minus)290 €")
+    }
+
+    @Test func eurosThatRoundToZeroArePlain() throws {
+        for unrealized in ["-0.40", "0.49", "-0.49", "0.00"] {
+            let shown = try row(unrealized: unrealized)
+            #expect(shown.result == "0 €")
+            #expect(shown.resultTone == .neutral)
+        }
+        #expect(try row(unrealized: "0.50").resultTone == .gain)
+        #expect(try row(unrealized: "-0.50").resultTone == .loss)
+    }
+
+    @Test func unrealizedPercentKeepsOneDecimal() throws {
+        #expect(try row(ratio: "0.0130").percent == "+1,3\(nbsp)%")
+        #expect(try row(ratio: "0.01949").percent == "+1,9\(nbsp)%")  // rounded once, not 1,95 → 2,0
+        #expect(try row(ratio: "0.00049").percent == "0,0\(nbsp)%")
+        #expect(try row(ratio: "0.0005").percent == "+0,1\(nbsp)%")
+        let zero = try row(ratio: "-0.0004")
+        #expect(zero.percent == "0,0\(nbsp)%")
+        #expect(zero.percentTone == .neutral)
+        #expect(try row(ratio: "-0.0005").percent == "\(minus)0,1\(nbsp)%")
+    }
+
+    @Test func orderPercentDropsATrailingZeroAndNeverGetsAPlus() throws {
+        let cases = [("0.0201", "2"), ("0.0230", "2,3"), ("0.0196", "2"), ("0.01949", "1,9"), ("-0.0300", "\(minus)3"),
+                     ("-0.0004", "0"), ("0.0000", "0"), ("-0.1530", "\(minus)15,3")]
+        for (ratio, shown) in cases {
+            #expect(try row(order: ratio).order == "/\(nbsp)\(shown)\(nbsp)%\(nbsp)🔒", "\(ratio)")
+        }
+    }
+
+    @Test func aPercentThatRoundsToZeroIsPlain() throws {
+        #expect(try row(ratio: "0.00049").percentTone == .neutral)
+    }
+
+    @Test func totalAtZeroIsPlainAndBelowZeroALoss() throws {
+        #expect(try summary(#"{"isin":"X","price":"1.00","unrealized":"-0.40","unrealized_ratio":"-0.0004"}"#).total(limit: 3)
+                == .init(text: "0 €", tone: .neutral))
+        #expect(try summary(#"{"isin":"X","price":"1.00","unrealized":"-10.00"}"#, #"{"isin":"Y","price":"1.00","unrealized":"4.00"}"#)
+                .total(limit: 3) == .init(text: "\(minus)6 €", tone: .loss))
+    }
+
+    @Test func aPayloadWithoutTheOrderKeyHasNoLock() throws {
+        let shown = try #require(summary(#"{"isin":"X","price":"1.00","unrealized_ratio":"0.0130"}"#).rows(limit: 1).first)
+        #expect(shown.percent == "+1,3\(nbsp)%")
+        #expect(shown.order == nil)
+    }
+
+    @Test func aDepotauszugRowKeepsItsLock() throws {
+        let shown = try #require(summary(
+            #"{"isin":"X","price":"1.00","price_source":"statement","unrealized_ratio":"1.2234","sell_order_ratio":"1.0201"}"#)
+            .rows(limit: 1).first)
+        #expect(shown.percentTone == .stale)
+        #expect(shown.order == "/\(nbsp)102\(nbsp)%\(nbsp)🔒")
+    }
+
+    @Test func aRowWithoutAPriceStillShowsItsLock() throws {
+        let shown = try #require(summary(#"{"isin":"X","price":null,"sell_order_ratio":"0.0230"}"#).rows(limit: 1).first)
+        #expect(shown.percent == "—")
+        #expect(shown.order == "/\(nbsp)2,3\(nbsp)%\(nbsp)🔒")
+    }
+
+    @Test func theLockFollowsTheUnrealizedPercent() throws {
+        let shown = try row(ratio: "0.0130", order: "0.0200")
+        #expect("\(shown.percent) \(shown.order!)" == "+1,3\(nbsp)% /\(nbsp)2\(nbsp)%\(nbsp)🔒")
+        #expect(try row(ratio: "0.0130").order == nil)
     }
 }
 
