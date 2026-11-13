@@ -143,7 +143,7 @@ struct PositionenView: View {
 struct RowMetrics {
     var spacing: CGFloat, minSpacer: CGFloat
     var percentSize: CGFloat, percentWidth: CGFloat
-    var lockSize: CGFloat, lockWidth: CGFloat
+    var lockSize: CGFloat, lockWidth: CGFloat, lockAlignment: Alignment
     /// The floor a too-wide figure shrinks to; the label has its own, below which the ticker is cut ("GOO…").
     var rowScale: CGFloat, labelScale: CGFloat
     var labelPriority: Double
@@ -151,9 +151,9 @@ struct RowMetrics {
     /// About 131 pt of content: a 46 pt percent column so "−12,3 %" and "+100,0 %" never shrink, the label left of
     /// it at 70 % or more.
     static let small = RowMetrics(spacing: 4, minSpacer: 0, percentSize: 12, percentWidth: 46, lockSize: 10,
-                                  lockWidth: 38, rowScale: 0.7, labelScale: 0.7, labelPriority: 1)
+                                  lockWidth: 38, lockAlignment: .leading, rowScale: 0.7, labelScale: 0.7, labelPriority: 1)
     static let medium = RowMetrics(spacing: 6, minSpacer: 4, percentSize: 12, percentWidth: 52, lockSize: 11,
-                                   lockWidth: 64, rowScale: 0.8, labelScale: 0.6, labelPriority: 0)
+                                   lockWidth: 64, lockAlignment: .trailing, rowScale: 0.8, labelScale: 0.6, labelPriority: 0)
 }
 
 /// One line per position: label, value and result (medium only), percent and, when any shown row has one, a column
@@ -169,20 +169,25 @@ struct PositionRow: View {
         HStack(spacing: m.spacing) {
             PositionLabel(row: row, scale: m.labelScale).layoutPriority(m.labelPriority)
             Spacer(minLength: m.minSpacer)
-            // Fixed widths, so each column's right edge lines up across the rows.
+            // Fixed widths with tabular digits: each column's digits stack across the rows.
             if euros {
-                Text(row.value).font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 54, alignment: .trailing)
+                Text(row.value)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 54, alignment: .trailing)
                 Text(row.result ?? "")
-                    .font(.system(size: 11))
+                    .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(row.resultTone.color)
                     .frame(width: 54, alignment: .trailing)
             }
             Text(row.percent)
-                .font(.system(size: m.percentSize, weight: .bold))
+                .font(.system(size: m.percentSize, weight: .bold).monospacedDigit())
                 .foregroundStyle(row.percentTone.color)
                 .frame(width: m.percentWidth, alignment: .trailing)
             if locks {
-                Text(row.order ?? "").font(.system(size: m.lockSize)).frame(width: m.lockWidth, alignment: .leading)
+                Text(row.order ?? "")
+                    .font(.system(size: m.lockSize).monospacedDigit())
+                    .frame(width: m.lockWidth, alignment: m.lockAlignment)
             }
         }
         .lineLimit(1)

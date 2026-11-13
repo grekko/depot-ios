@@ -24,7 +24,7 @@ Persona: the Main Operator. Screens: the iOS Home Screen with the Positionen-Wid
 - **PW-6** Given the same security in both depots, then each row carries its depot hint ("ING", "SC"); a unique one carries none.
 - **PW-7** When the Main Operator taps the widget, then the Depot-App opens.
 - **PW-8** Euros show whole, with German thousands separators: "289.50" shows "290 €", "-0.40" shows "0 €" (plain), "197343.49" "197.343 €". The percent keeps one decimal: "+1,3 %", "0,0 %" (no sign at 0).
-- **PW-9** Given a `sell_order_ratio`, then the percent reads "+1,3 % / 2 % 🔒": the order's percent rounded once to one decimal, a trailing ",0" dropped, no plus sign ("0.0230" shows "2,3 %", "-0.0300" "−3 %"), and the lock part in plain text. Value, result (medium only), percent and lock are fixed-width columns. A row never wraps: a figure too wide for its column shrinks instead (to 70 %), and label and depot hint shrink together. "/ 2 % 🔒" never breaks apart or shows "…".
+- **PW-9** Given a `sell_order_ratio`, then the percent reads "+1,3 % / 2 % 🔒": the order's percent rounded once to one decimal, a trailing ",0" dropped, no plus sign ("0.0230" shows "2,3 %", "-0.0300" "−3 %"), and the lock part in plain text. Value, result (medium only), percent and lock are fixed-width columns with tabular digits, the lock right-aligned in medium and left-aligned next to the percent in small. A row never wraps: medium shrinks a too-wide figure to 80 % (the label to 60 %); small gives the percent a column wide enough for "+100,0 %", shrinks a too-wide figure to 70 % and the ticker to 70 %, below that cuts the ticker ("GOO…"); the depot hint never shrinks or is cut. "/ 2 % 🔒" never breaks apart or shows "…".
 
 ## Kit tests
 
@@ -32,4 +32,4 @@ Persona: the Main Operator. Screens: the iOS Home Screen with the Positionen-Wid
 
 ## Checked on the simulator (2026-11-10, iPhone 17, iOS 26.5, `bin/stub-server`; PW-1, PW-8, PW-9 again 2026-11-13, small and medium, light and dark Home Screen)
 
-PW-1 small and medium, on its black background (the 5-row small layout of 2026-11-13 only rendered off the Home Screen with `ImageRenderer` at 164×164 and 350×164 pt: the simulator's widget gallery came up empty); PW-2 with a wrong Schlüssel; PW-3 with the stub stopped; PW-4, PW-5, PW-6 in the fixture's rows; PW-7. On the iPhone: `manual-checks.md`.
+PW-1 small and medium, on its black background (the 5-row small layout of 2026-11-13 also with `docs/spec/payloads/widget-stress.json`: GOOGL in both depots with locks, percents up to "+1.234,6 %", a long name); PW-2 with a wrong Schlüssel; PW-3 with the stub stopped; PW-4, PW-5, PW-6 in the fixture's rows; PW-7. On the iPhone: `manual-checks.md`.
