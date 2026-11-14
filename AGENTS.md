@@ -8,7 +8,7 @@ The App follows the `ios-app-pipeline` skill with only these Stages: Specificati
 
 ## Simulators
 
-- Create, boot and shut down simulators only with `bin/simulator` (skill `ios-app-pipeline`, `reference/devices.md`): `create "<device>"`, `boot <udid>` (returns once booted; exit 75: the Mac-wide cap is reached, wait), `down` before `cc done`. Drive them through `bin/mcp.py`: it checks the agent's port before every call and stops on a shared one; when it stops, follow its message.
+- Create, boot and shut down simulators only with `bin/simulator` (skill `ios-app-pipeline`, `reference/devices.md`): `create "<device>"`, `boot <udid>` (returns once booted; exit 75: the Mac-wide cap is reached, wait), `down` before `cc done`. Drive them through `bin/mcp.py`, with a Bash timeout of 600000 ms and no `timeout` wrapper: it caps every call itself, checks the agent's port before every call and stops on a shared one; when it stops, follow its message.
 
 ## Layout
 
