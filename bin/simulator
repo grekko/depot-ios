@@ -62,7 +62,7 @@ def devices():
 def session():
     p = run("git", "rev-parse", "--show-toplevel")
     if p.returncode:
-        sys.exit("bin/simulator runs inside the App's git worktree: the Session is its folder name.")
+        sys.exit("bin/simulator needs a git checkout: the Session is its folder name.")
     return os.path.basename(p.stdout.strip())
 
 
