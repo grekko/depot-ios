@@ -40,7 +40,7 @@ Without it, every page fails in the app. Then:
 
 ## After the Mac sends App-Mitteilungen (#485)
 
-9. **AM-1, AM-4.** Next morning's Täglicher Push (or `bin/push --notify` with a change, or on demand `bin/push --test-notice` in the Depot): an App-Mitteilung "Depot" arrives; tap it: Status opens.
+9. **AM-1, AM-4.** In the Depot checkout, `bin/push --notify` with a change, or on demand `bin/push --test-notice` (there is no scheduled Push since Depot ADR 0017): an App-Mitteilung "Depot" arrives; tap it: Status opens.
 
     Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`). The tap opens Status with a back button.
 
