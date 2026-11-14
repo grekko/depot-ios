@@ -44,7 +44,7 @@ Without it, every page fails in the app. Then:
 
     Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`). The tap opens Status with a back button.
 
-10. **AM-3.** Swipe the app away, wait for one, tap it on the Lock Screen: the app opens on Status.
+10. **AM-3.** Swipe the app away, send one (`bin/push --test-notice` in the Depot checkout), tap it on the Lock Screen: the app opens on Status.
 
     Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`).
 
