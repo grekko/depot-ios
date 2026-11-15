@@ -64,8 +64,12 @@ struct Provider: AppIntentTimelineProvider {
         context.isPreview ? Entry(summary: .sample) : await entry(for: configuration)
     }
 
+    /// A second entry at the next local midnight, so the footer gains its date (PW-10) even when iOS doesn't reload.
     func timeline(for configuration: SchluesselIntent, in context: Context) async -> Timeline<Entry> {
-        Timeline(entries: [await entry(for: configuration)], policy: .after(.now.addingTimeInterval(15 * 60)))
+        let entry = await entry(for: configuration)
+        var midnight = entry
+        midnight.date = WidgetSummary.nextMidnight(after: entry.date)
+        return Timeline(entries: [entry, midnight], policy: .after(.now.addingTimeInterval(15 * 60)))
     }
 
     func entry(for configuration: SchluesselIntent) async -> Entry {
@@ -208,10 +212,7 @@ struct PositionRow: View {
     }
 }
 
-/// When the Depot answered, with the date when not today (PW-10), and the summed result. An old answer adds
-/// "nicht aktualisiert" in yellow (PW-3): medium on the same line, small on a line of its own above, as one 10 pt
-/// line has no room for it and the total. Medium has room below its rows for a big total; tabular digits, and no
-/// text shrinks under 10 pt (Depot ADR 0015). The total is never the one cut.
+/// The answer's time and the summed result; old answers in yellow, small's on a line of its own (PW-3, PW-10).
 struct Footer: View {
     let summary: WidgetSummary
     let stale: Bool

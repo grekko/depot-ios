@@ -82,6 +82,14 @@ public struct WidgetSummary: Decodable, Equatable, Sendable {
         return formatter.string(from: generatedAt)
     }
 
+    /// The next local midnight after `date` in `zone`, when the footer's time must gain its date (PW-10). Calendar
+    /// days, not +86 400 s: a DST day has 23 or 25 hours.
+    public static func nextMidnight(after date: Date, in zone: TimeZone = .current) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date))!
+    }
+
     private func shown(_ limit: Int) -> [Position] {
         Array(positions.filter { $0.isin?.isEmpty == false }.prefix(limit))
     }
