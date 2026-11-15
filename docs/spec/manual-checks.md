@@ -74,6 +74,6 @@ Without it, every page fails in the app. Then:
     Passed 2026-11-13 on build 1.0 (81): the bigger total reads well.
     Passed 2026-11-13 on build 1.0 (86).
 
-15. **PW-3.** Airplane mode on, wait for the next refresh (or change the Schlüssel and back): the positions stay, the footer reads "… · nicht aktualisiert".
+15. **PW-3, PW-10.** With a small and a medium widget: Airplane mode on, wait for the next refresh (or change the Schlüssel and back): the positions stay; medium's footer reads "17:04 · nicht aktualisiert" next to its total, small shows "nicht aktualisiert" in yellow above "17:04" and the total, nothing cut. Leave Airplane mode on overnight: next morning both show the date, "13.11. 17:04". Airplane mode off: the next refresh drops "nicht aktualisiert" and, when the Depot answered today, the date.
 
-    Passed 2026-11-11 on build 1.0 (43).
+    Passed 2026-11-11 on build 1.0 (43), before small's own stale line and PW-10: open again.

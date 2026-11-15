@@ -52,7 +52,8 @@ The plan's 16 decisions (`docs/plan.md`) and ADRs 0001–0003 apply. On top:
 | `widget.key` | Schlüssel | Widget bearbeiten, the token field |
 | `widget.needsKey` | Schlüssel fehlt oder falsch | Widget, no or wrong Schlüssel |
 | `widget.needsKey.detail` | Lange drücken › Widget bearbeiten | Widget, under it |
-| `widget.stale` | %@ · nicht aktualisiert | Widget footer, offline (%@ is the last answer's time) |
+| `widget.stale` | %@ · nicht aktualisiert | Widget footer, medium, offline (%@ is the last answer's time, with the date when not today: "13.11. 17:04") |
+| `widget.stale.small` | nicht aktualisiert | Widget footer, small, offline: a line of its own above time and total |
 | `widget.offline` | Depot nicht erreichbar | Widget, offline and no earlier answer |
 | `widget.offline.detail` | Neuer Versuch in 15 Minuten | Widget, under it |
 | `widget.empty` | Keine Positionen | Widget, the Depot sends none |

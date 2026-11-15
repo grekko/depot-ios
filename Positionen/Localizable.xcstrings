@@ -27,6 +27,9 @@
     },
     "widget.stale" : {
       "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "%@ · nicht aktualisiert" } } }
+    },
+    "widget.stale.small" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "nicht aktualisiert" } } }
     }
   },
   "version" : "1.0"

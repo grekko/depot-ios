@@ -70,13 +70,15 @@ public struct WidgetSummary: Decodable, Equatable, Sendable {
         return Total(text: Format.signedEuro(sum), tone: Format.tone(of: Format.rounded(sum, digits: 0)))
     }
 
-    /// When the Depot answered, "17:04".
-    public func time(in zone: TimeZone = .current) -> String? {
+    /// When the Depot answered: "17:04" when that is `now`'s day in `zone`, else with the date, "13.11. 17:04" (PW-10).
+    public func time(now: Date, in zone: TimeZone = .current) -> String? {
         guard let generatedAt else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
         let formatter = DateFormatter()
         formatter.locale = Format.de
         formatter.timeZone = zone
-        formatter.dateFormat = "HH:mm"
+        formatter.dateFormat = calendar.isDate(generatedAt, inSameDayAs: now) ? "HH:mm" : "dd.MM. HH:mm"
         return formatter.string(from: generatedAt)
     }
 

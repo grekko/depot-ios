@@ -130,7 +130,7 @@ struct PositionenView: View {
                     PositionRow(row: row, locks: locks)
                 }
                 Spacer(minLength: 0)
-                Footer(summary: summary, stale: entry.problem == .stale)
+                Footer(summary: summary, stale: entry.problem == .stale, now: entry.date)
             }
         } else {
             Message(title: String(localized: "widget.offline", defaultValue: "Depot nicht erreichbar"),
@@ -208,28 +208,38 @@ struct PositionRow: View {
     }
 }
 
-/// When the Depot answered (and "nicht aktualisiert" when that answer is an old one), and the summed result.
-/// Medium has room below its rows for a big total; tabular digits, and no text shrinks under 10 pt (Depot ADR 0015).
+/// When the Depot answered, with the date when not today (PW-10), and the summed result. An old answer adds
+/// "nicht aktualisiert" in yellow (PW-3): medium on the same line, small on a line of its own above, as one 10 pt
+/// line has no room for it and the total. Medium has room below its rows for a big total; tabular digits, and no
+/// text shrinks under 10 pt (Depot ADR 0015). The total is never the one cut.
 struct Footer: View {
     let summary: WidgetSummary
     let stale: Bool
+    let now: Date
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
         let medium = family != .systemSmall
-        HStack(alignment: .firstTextBaseline) {
-            let time = summary.time() ?? ""
-            let timeSize: CGFloat = medium ? 11 : 10
-            Text(stale ? String(localized: "widget.stale", defaultValue: "\(time) · nicht aktualisiert") : time)
-                .font(.system(size: timeSize).monospacedDigit())
-                .foregroundStyle(stale ? .yellow : .secondary)
-                .minimumScaleFactor(10 / timeSize)  // never under 10 pt
-            Spacer(minLength: 2)
-            if let total = summary.total(limit: PositionenView.limit) {
-                Text(total.text)
-                    .font(.system(size: medium ? 15 : 10, weight: medium ? .semibold : .bold).monospacedDigit())
-                    .foregroundStyle(total.tone.color)
-                    .layoutPriority(medium ? 1 : 0)
+        let time = summary.time(now: now) ?? ""
+        let timeSize: CGFloat = medium ? 11 : 10
+        VStack(alignment: .leading, spacing: 1) {
+            if stale && !medium {
+                Text(String(localized: "widget.stale.small", defaultValue: "nicht aktualisiert"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.yellow)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(stale && medium ? String(localized: "widget.stale", defaultValue: "\(time) · nicht aktualisiert") : time)
+                    .font(.system(size: timeSize).monospacedDigit())
+                    .foregroundStyle(stale ? .yellow : .secondary)
+                    .minimumScaleFactor(10 / timeSize)  // never under 10 pt
+                Spacer(minLength: 2)
+                if let total = summary.total(limit: PositionenView.limit) {
+                    Text(total.text)
+                        .font(.system(size: medium ? 15 : 10, weight: medium ? .semibold : .bold).monospacedDigit())
+                        .foregroundStyle(total.tone.color)
+                        .layoutPriority(1)
+                }
             }
         }
         .lineLimit(1)
