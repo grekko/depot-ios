@@ -7,6 +7,9 @@ import UIKit
 @MainActor
 final class FilePreview: NSObject, @preconcurrency QLPreviewControllerDataSource, @preconcurrency QLPreviewControllerDelegate {
     private static var current: FilePreview?
+    /// The file whose last download got a login answer; the login (AppRouter) clears it. A second login answer for
+    /// it with no login in between shows `file.failed` instead of reloading again (DF-3).
+    static var lastLoginAnswer: URL?
     private let file: URL
 
     private init(file: URL) { self.file = file }
@@ -18,10 +21,19 @@ final class FilePreview: NSObject, @preconcurrency QLPreviewControllerDataSource
         spinner.startAnimating()
         Task {
             defer { spinner.removeFromSuperview() }
-            guard let (downloaded, response) = await NativeClient.download(url) else {
-                fail(on: presenter)
+            let result = await NativeClient.download(url)
+            guard case .ok(let downloaded, let response) = result else {
+                // A login answer: the page reload runs the missing login step; the next tap opens the file (DF-3).
+                if case .needsLogin = result, lastLoginAnswer != url {
+                    lastLoginAnswer = url
+                    AppRouter.shared.reloadForLogin()
+                } else {
+                    lastLoginAnswer = nil
+                    fail(on: presenter)
+                }
                 return
             }
+            lastLoginAnswer = nil
             let name = FileName.from(contentDisposition: response.value(forHTTPHeaderField: "Content-Disposition"),
                                      url: url, mimeType: response.mimeType)
             let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

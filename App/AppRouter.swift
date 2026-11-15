@@ -29,11 +29,20 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         navigator.route(target.url(base: AppConfig.base))
     }
 
+    /// A file download met a login answer: reload the page as a cold boot, which meets Access (the route handler
+    /// shows its login, which returns to this page) or the Basic challenge (the native sheet) (DF-3). The download's
+    /// Access `Location` would return to the file, which the login view never finishes on.
+    func reloadForLogin() {
+        log.info("login answer: reloading the page as a cold boot")
+        navigator?.reload()
+    }
+
     /// The Access login took over (first launch, or the Access session expired mid-use).
     func showLogin(_ url: URL) {
         guard !(window?.rootViewController is AccessLoginViewController) else { return }
         navigator = nil
         window?.rootViewController = AccessLoginViewController(url: url) { [weak self] landed in
+            FilePreview.lastLoginAnswer = nil
             self?.startNavigator(landedAt: landed)
         }
     }
@@ -95,6 +104,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         log.info("Basic Auth challenge, previous failures \(challenge.previousFailureCount)")
         BasicLoginView.present(on: presenter, user: lastUser, failed: challenge.previousFailureCount > 0) { [weak self] user, password in
             self?.lastUser = user
+            FilePreview.lastLoginAnswer = nil
             completionHandler(.useCredential, URLCredential(user: user, password: password, persistence: .none))
         }
     }
@@ -113,9 +123,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     func visitableDidFailRequest(_ visitable: Visitable, error: HotwireNativeError, retryHandler: RetryBlock?) {
         // A Turbo visit (a fetch) that got 401 never sees the challenge: reload as a cold boot, which does (AB-5).
-        if let status = error.statusCode, Anmeldung.needsBasicLogin(statusCode: status), let navigator {
-            log.info("401 on a visit: reloading as a cold boot")
-            navigator.reload()
+        if let status = error.statusCode, Anmeldung.needsBasicLogin(statusCode: status), navigator != nil {
+            reloadForLogin()
             return
         }
         ConnectionErrorView.present(on: visitable.visitableViewController, retry: retryHandler)

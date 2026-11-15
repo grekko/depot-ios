@@ -33,21 +33,29 @@ enum NativeClient {
         }
     }
 
-    /// A file (PDF, CSV) with the cookies: the response only if the Depot itself answered 200 (spec DF-3).
+    enum Download {
+        case ok(URL, HTTPURLResponse)
+        case needsLogin
+        case failed
+    }
+
+    /// A file (PDF, CSV) with the cookies, classified by DepotKit (spec DF-3). Network errors are `.failed`.
     @MainActor
-    static func download(_ url: URL) async -> (URL, HTTPURLResponse)? {
+    static func download(_ url: URL) async -> Download {
         let request = await withCookies(URLRequest(url: url, timeoutInterval: 60))
         do {
             let (file, response) = try await URLSession.shared.download(for: request, delegate: NoRedirects())
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url?.host() == url.host(),
-                  !(http.mimeType ?? "").contains("html") else {
-                log.error("download \(url.path(), privacy: .public): \((response as? HTTPURLResponse)?.statusCode ?? 0)")
-                return nil
+            guard let http = response as? HTTPURLResponse else { return .failed }
+            let result = AppConfig.api.classifyDownload(http)
+            log.info("download \(url.path(), privacy: .public) → \(String(describing: result), privacy: .public)")
+            switch result {
+            case .ok: return .ok(file, http)
+            case .needsLogin: return .needsLogin
+            case .failed: return .failed
             }
-            return (file, http)
         } catch {
             log.error("download \(url.path(), privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
-            return nil
+            return .failed
         }
     }
 

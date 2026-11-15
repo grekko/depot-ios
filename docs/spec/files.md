@@ -10,9 +10,9 @@ Links to `/dokumente/:id` (PDFs, `target=_blank`) and to `/trades.csv` (the CSV 
 
 - **DF-1** Given Status or Steuern & Gebühren, when the Main Operator taps a document link, then the PDF opens in a native preview inside the app (not Safari), with a share button.
 - **DF-2** Given Trades with a Zeitraum, when they tap „Export“, then `ausfuehrungen-<jahr|alle>.csv` opens in the preview with a share button (e.g. to Files or Numbers).
-- **DF-3** Given a download that fails (network, 404, an Access or Basic login answer instead of the file), then an alert says `file.failed`, and on a login answer the app runs the Anmeldung step that is missing.
+- **DF-3** Given a download that fails (network, 404, 500), then an alert says `file.failed`. Given a login answer instead of the file (a redirect to Access, 401 Basic Auth, 403, an HTML page or another host), then no alert: the app reloads the page, which runs the Anmeldung step that is missing (the Access login, which returns to that page, or the sheet "Bei Depot anmelden"), and the next tap opens the file. A second login answer for the same file with no login in between shows `file.failed` instead of reloading again, so a lasting login answer never loops silently.
 - **DF-4** Given the preview is closed, then the temporary file is gone.
 
 ## Kit tests
 
-`LinkPolicy` sends `/dokumente/<id>` and any `*.csv` path of the Depot host to `.file`; the filename from `Content-Disposition` (`filename*=` and `filename=`) is a pure function with tests.
+`LinkPolicy` sends `/dokumente/<id>` and any `*.csv` path of the Depot host to `.file`; the filename from `Content-Disposition` (`filename*=` and `filename=`) is a pure function with tests. `NativeAPI.classifyDownload` tells the file (a 200 from the Depot, not HTML) from a login answer (another host, 3xx, 401, 403, HTML) and a failure (404, 500, no answer) for DF-3, with tests.
