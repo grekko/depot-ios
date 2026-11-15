@@ -18,7 +18,14 @@ final class FilePreview: NSObject, @preconcurrency QLPreviewControllerDataSource
         spinner.startAnimating()
         Task {
             defer { spinner.removeFromSuperview() }
-            guard let (downloaded, response) = await NativeClient.download(url) else {
+            let downloaded: URL, response: HTTPURLResponse
+            switch await NativeClient.download(url) {
+            case .ok(let file, let http): (downloaded, response) = (file, http)
+            case .needsLogin:
+                // The page reload runs the missing login step; the next tap opens the file (DF-3).
+                AppRouter.shared.reloadForLogin()
+                return
+            case .failed:
                 fail(on: presenter)
                 return
             }

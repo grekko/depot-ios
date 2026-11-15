@@ -105,6 +105,27 @@ struct NativeAPITests {
         #expect(api.classify(response(422, type: "application/json")) == .failed(422))
         #expect(api.classify(nil) == .failed(nil))
     }
+
+    @Test func aDownloadIsTheDepotsOwnFile() {
+        #expect(api.classifyDownload(response(200, type: "application/pdf")) == .ok)
+        #expect(api.classifyDownload(response(200, type: "text/csv; charset=utf-8")) == .ok)
+    }
+
+    @Test func aDownloadAnsweredByALoginStepNeedsLogin() {
+        let access = URL(string: "http://127.0.0.1:3000/cdn-cgi/access/login/localhost?redirect_url=%2Fdokumente%2F1")!
+        #expect(api.classifyDownload(response(302, headers: ["Location": access.absoluteString])) == .needsLogin)
+        #expect(api.classifyDownload(response(301)) == .needsLogin)
+        #expect(api.classifyDownload(response(401, headers: ["WWW-Authenticate": "Basic realm=\"Depot\""])) == .needsLogin)
+        #expect(api.classifyDownload(response(403, type: "text/html")) == .needsLogin)
+        #expect(api.classifyDownload(response(200, type: "text/html; charset=utf-8")) == .needsLogin)
+        #expect(api.classifyDownload(response(200, url: access, type: "application/pdf")) == .needsLogin)
+    }
+
+    @Test func aBrokenDownloadFails() {
+        #expect(api.classifyDownload(response(404, type: "text/html")) == .failed(404))
+        #expect(api.classifyDownload(response(500)) == .failed(500))
+        #expect(api.classifyDownload(nil) == .failed(nil))
+    }
 }
 
 @Suite("Anmeldung (AB-2, AB-3, AB-4, AB-5)")

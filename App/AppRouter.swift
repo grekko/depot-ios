@@ -29,6 +29,14 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         navigator.route(target.url(base: AppConfig.base))
     }
 
+    /// A file download met a login answer: reload the page as a cold boot, which meets Access (the route handler
+    /// shows its login, which returns to this page) or the Basic challenge (the native sheet) (DF-3). The download's
+    /// Access `Location` would return to the file, which the login view never finishes on.
+    func reloadForLogin() {
+        log.info("login answer on a download: reloading the page")
+        navigator?.reload()
+    }
+
     /// The Access login took over (first launch, or the Access session expired mid-use).
     func showLogin(_ url: URL) {
         guard !(window?.rootViewController is AccessLoginViewController) else { return }

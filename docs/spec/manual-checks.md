@@ -78,3 +78,7 @@ Without it, every page fails in the app. Then:
 
     Passed 2026-11-11 on build 1.0 (43), before small's own stale line and PW-10: open again.
     Passed 2026-11-15 on build 1.0 (98); the date after a night offline is not checked yet.
+
+## After a build with DF-3's login answer
+
+16. **DF-3.** In the Cloudflare dashboard, Zero Trust › Users, revoke your sessions. In the app, on Status (still on screen from before), tap a PDF: no "Datei konnte nicht geladen werden.", the Access login shows; after the PIN, Status shows; tap the PDF again: the preview opens. Airplane mode on, tap the PDF: the alert "Datei konnte nicht geladen werden."; Airplane mode off. The Basic Auth case (sheet "Bei Depot anmelden" on Trades › Export) is checked on the simulator only: the iPhone can't drop `depot_auth`.
