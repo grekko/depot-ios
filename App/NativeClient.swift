@@ -45,11 +45,11 @@ enum NativeClient {
         let request = await withCookies(URLRequest(url: url, timeoutInterval: 60))
         do {
             let (file, response) = try await URLSession.shared.download(for: request, delegate: NoRedirects())
-            let http = response as? HTTPURLResponse
+            guard let http = response as? HTTPURLResponse else { return .failed }
             let result = AppConfig.api.classifyDownload(http)
             log.info("download \(url.path(), privacy: .public) → \(String(describing: result), privacy: .public)")
             switch result {
-            case .ok: return http.map { .ok(file, $0) } ?? .failed
+            case .ok: return .ok(file, http)
             case .needsLogin: return .needsLogin
             case .failed: return .failed
             }

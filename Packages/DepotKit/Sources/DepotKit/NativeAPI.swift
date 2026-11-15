@@ -46,12 +46,11 @@ public struct NativeAPI: Sendable {
     public func classifyDownload(_ response: HTTPURLResponse?) -> Result {
         guard let response else { return .failed(nil) }
         if response.url?.host() != base.host() { return .needsLogin }
-        let status = response.statusCode
-        let isHTML = response.value(forHTTPHeaderField: "Content-Type")?.contains("html") ?? false
-        switch status {
-        case 200: return isHTML ? .needsLogin : .ok
-        case 300..<400, 401, 403: return .needsLogin
-        default: return .failed(status)
+        let isHTML = response.value(forHTTPHeaderField: "Content-Type")?.lowercased().contains("html") ?? false
+        switch response.statusCode {
+        case 200 where !isHTML: return .ok
+        case 200, 300..<400, 401, 403: return .needsLogin
+        case let status: return .failed(status)
         }
     }
 }

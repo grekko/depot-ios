@@ -109,6 +109,7 @@ struct NativeAPITests {
     @Test func aDownloadIsTheDepotsOwnFile() {
         #expect(api.classifyDownload(response(200, type: "application/pdf")) == .ok)
         #expect(api.classifyDownload(response(200, type: "text/csv; charset=utf-8")) == .ok)
+        #expect(api.classifyDownload(response(200)) == .ok)
     }
 
     @Test func aDownloadAnsweredByALoginStepNeedsLogin() {
@@ -118,12 +119,14 @@ struct NativeAPITests {
         #expect(api.classifyDownload(response(401, headers: ["WWW-Authenticate": "Basic realm=\"Depot\""])) == .needsLogin)
         #expect(api.classifyDownload(response(403, type: "text/html")) == .needsLogin)
         #expect(api.classifyDownload(response(200, type: "text/html; charset=utf-8")) == .needsLogin)
+        #expect(api.classifyDownload(response(200, type: "Text/HTML; charset=utf-8")) == .needsLogin)
         #expect(api.classifyDownload(response(200, url: access, type: "application/pdf")) == .needsLogin)
     }
 
     @Test func aBrokenDownloadFails() {
         #expect(api.classifyDownload(response(404, type: "text/html")) == .failed(404))
         #expect(api.classifyDownload(response(500)) == .failed(500))
+        #expect(api.classifyDownload(response(204)) == .failed(204))
         #expect(api.classifyDownload(nil) == .failed(nil))
     }
 }
