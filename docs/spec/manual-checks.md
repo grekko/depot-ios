@@ -81,4 +81,6 @@ Without it, every page fails in the app. Then:
 
 ## After a build with DF-3's login answer
 
-16. **DF-3.** In the Cloudflare dashboard, Zero Trust › Users, revoke your sessions. In the app, on Status (still on screen from before), tap a PDF: no "Datei konnte nicht geladen werden.", the Access login shows; after the PIN, Status shows; tap the PDF again: the preview opens. Airplane mode on, tap the PDF: the alert "Datei konnte nicht geladen werden."; Airplane mode off. The Basic Auth case (sheet "Bei Depot anmelden" on Trades › Export) is checked on the simulator only: the iPhone can't drop `depot_auth`.
+16. **DF-3.** Airplane mode on, on Status tap a PDF: the alert "Datei konnte nicht geladen werden."; Airplane mode off, tap it again: the preview opens. The login answer (Access login after an expired Access session, the sheet "Bei Depot anmelden" after `depot_auth` is gone, then the file on the next tap) is simulator-only: on the iPhone, Access lasts 730 h and dropping `depot_auth` means changing the Depot's password.
+
+    Login answer passed on the simulator 2026-11-15 against `bin/stub-server` (`/__logout` then a PDF on Status; `/__basic_logout` then Trades › Export).

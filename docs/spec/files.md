@@ -15,4 +15,4 @@ Links to `/dokumente/:id` (PDFs, `target=_blank`) and to `/trades.csv` (the CSV 
 
 ## Kit tests
 
-`LinkPolicy` sends `/dokumente/<id>` and any `*.csv` path of the Depot host to `.file`; the filename from `Content-Disposition` (`filename*=` and `filename=`) is a pure function with tests.
+`LinkPolicy` sends `/dokumente/<id>` and any `*.csv` path of the Depot host to `.file`; the filename from `Content-Disposition` (`filename*=` and `filename=`) is a pure function with tests. `NativeAPI.classifyDownload` tells the file (a 200 from the Depot, not HTML) from a login answer (another host, 3xx, 401, 403, HTML) and a failure (404, 500, no answer) for DF-3, with tests.
