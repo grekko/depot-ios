@@ -78,7 +78,7 @@ struct WidgetSummaryTests {
         let empty = try WidgetSummary.decode(Data(#"{"generated_at":null,"live":false,"positions":[]}"#.utf8))
         #expect(empty.rows(limit: 3).isEmpty)
         #expect(empty.total(limit: 3) == nil)
-        #expect(empty.time(in: berlin) == nil)
+        #expect(empty.time(now: .now, in: berlin) == nil)
     }
 
     @Test func positionsWithoutAnISINAreDroppedAndTheLabelFallsBack() throws {
@@ -87,8 +87,41 @@ struct WidgetSummaryTests {
         #expect(rows.map(\.label) == ["DE1", "DE1"])
     }
 
-    @Test func footerShowsTheTimeTheDepotAnswered() {
-        #expect(summary.time(in: berlin) == "17:04")
+    /// The fixture's `generated_at` is 2026-11-10 17:04 in Berlin (PW-10).
+    func at(_ iso: String) -> Date { try! Date(iso, strategy: .iso8601) }
+
+    @Test func footerShowsOnlyTheTimeWhenTheAnswerIsFromToday() {
+        #expect(summary.time(now: at("2026-11-10T21:00:00+01:00"), in: berlin) == "17:04")
+    }
+
+    @Test func footerAddsTheDateWhenTheAnswerIsFromAnEarlierDay() {
+        #expect(summary.time(now: at("2026-11-11T08:00:00+01:00"), in: berlin) == "10.11. 17:04")
+    }
+
+    @Test func midnightStartsANewDay() throws {
+        let late = try WidgetSummary.decode(Data(#"{"generated_at":"2026-11-10T23:59:00+01:00","live":true,"positions":[]}"#.utf8))
+        #expect(late.time(now: at("2026-11-10T23:59:30+01:00"), in: berlin) == "23:59")
+        #expect(late.time(now: at("2026-11-11T00:01:00+01:00"), in: berlin) == "10.11. 23:59")
+    }
+
+    @Test func theNextEntryIsAtTheNextLocalMidnight() {
+        #expect(WidgetSummary.nextMidnight(after: at("2026-11-10T17:04:00+01:00"), in: berlin)
+            == at("2026-11-11T00:00:00+01:00"))
+        #expect(WidgetSummary.nextMidnight(after: at("2026-11-10T00:00:00+01:00"), in: berlin)
+            == at("2026-11-11T00:00:00+01:00"))
+    }
+
+    @Test func theNextLocalMidnightKeepsTheDSTDaysTwentyFiveHours() {
+        // 2026-10-25 in Berlin starts at 00:00 +02:00 and has 25 hours: +86 400 s would land at 23:00 +01:00.
+        #expect(WidgetSummary.nextMidnight(after: at("2026-10-25T01:00:00+02:00"), in: berlin)
+            == at("2026-10-26T00:00:00+01:00"))
+    }
+
+    @Test func theDayIsTheZonesDay() {
+        // 17:04 Berlin is 16:04 UTC; 2026-11-11 00:30 Berlin is still 2026-11-10 in UTC.
+        let now = at("2026-11-11T00:30:00+01:00")
+        #expect(summary.time(now: now, in: berlin) == "10.11. 17:04")
+        #expect(summary.time(now: now, in: TimeZone(identifier: "UTC")!) == "16:04")
     }
 }
 
