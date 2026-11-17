@@ -40,7 +40,7 @@ Without it, every page fails in the app. Then:
 
 ## After the Mac sends App-Mitteilungen (#485)
 
-9. **AM-1, AM-4.** In the Depot checkout, `bin/push --notify` with a change, or on demand `bin/push --test-notice` (there is no scheduled Push since Depot ADR 0017): an App-Mitteilung "Depot" arrives; tap it: Status opens.
+9. **AM-1, AM-4.** In the Depot checkout, `bin/push --notify` (or `/sync-depot`, which passes it) with a change, or on demand `bin/push --test-notice` (there is no scheduled Push since Depot ADR 0017): an App-Mitteilung "Depot" arrives; tap it: Status opens.
 
     Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`). The tap opens Status with a back button.
 
@@ -90,3 +90,4 @@ Without it, every page fails in the app. Then:
 16. **DF-3.** Airplane mode on, on Status tap a PDF: the alert "Datei konnte nicht geladen werden."; Airplane mode off, tap it again: the preview opens. The login answer (Access login after an expired Access session, the sheet "Bei Depot anmelden" after `depot_auth` is gone, then the file on the next tap) is simulator-only: on the iPhone, Access lasts 730 h and dropping `depot_auth` means changing the Depot's password.
 
     Login answer passed on the simulator 2026-11-15 against `bin/stub-server` (`/__logout` then a PDF on Status; `/__basic_logout` then Trades › Export).
+    Passed 2026-11-16 on build 1.0 (104).

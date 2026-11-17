@@ -7,7 +7,7 @@ The Main Operator's iPhone app for the Depot: the whole web UI through Hotwire N
 _Avoid_: iOS client, wrapper, Depot (that is one securities account)
 
 **App-Mitteilung**:
-A notification the Depot sends to the Depot-App, from one of two senders: the Mac after a manual Push with `bin/push --notify` (Depot ADR 0017), saying what an Import changed, every red Prüfung, a Konflikt, or a broken run (a tap opens Status); and the NAS as a Kursalarm (Depot ADR 0018; a tap opens Portfolio).
+A notification the Depot sends to the Depot-App, from one of two senders: the Mac after a manual Push with `bin/push --notify` (`/sync-depot` passes it; Depot ADR 0017), saying what an Import changed, every red Prüfung, a Konflikt, or a broken run (a tap opens Status); and the NAS as a Kursalarm (Depot ADR 0018; a tap opens Portfolio).
 _Avoid_: Push (in the Depot that is the Mac→NAS upload), Pushover-Nachricht
 
 **Kursalarm**:
