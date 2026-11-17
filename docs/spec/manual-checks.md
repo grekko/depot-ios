@@ -83,7 +83,7 @@ Without it, every page fails in the app. Then:
 
 17. **AM-6, AM-1.** On Portfolio, wait for (or ask the Depot for) a Kursalarm, tap it: Portfolio stays on screen until the fresh one shows, no back button. On Status, tap one: Portfolio opens with a back button. With the app in the background on Portfolio, and with it closed, tap one: a single Portfolio, no back button.
 
-    Simulator 2026-11-17 against `bin/stub-server` with `PAGE_DELAY=2`, through the Debug open hook: Portfolio fresh after launch, Portfolio after the web nav, the Verlierer sheet open, and Status all pass; the app in the background and closed are iPhone-only (Notification Centre taps don't reach the simulator app).
+    Simulator 2026-11-17 against `bin/stub-server` with `PAGE_DELAY=2`, through the Debug open hook (`docs/simulator-checks.md`): Portfolio fresh after launch (the page stays during the reload, one `GET /`), Portfolio after the web nav, the Verlierer sheet open over either, Status, and an open 2 s into a cold launch all pass. The app in the background and a real tap with the app closed are iPhone-only (Notification Centre taps don't reach the simulator app).
 
 ## After a build with DF-3's login answer
 

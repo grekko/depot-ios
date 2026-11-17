@@ -18,7 +18,7 @@ The Depot-App's one-time two-step login: the Cloudflare Access login in a web vi
 _Avoid_: Login (alone), Sign-in
 
 **Geräte-Token**:
-The APNs device token the Depot-App registers on the Depot server (NAS), which `bin/push --notify` reads to send App-Mitteilungen.
+The APNs device token the Depot-App registers on the Depot server (NAS), which `bin/push --notify` (over the push API) and the Kursalarm (on the NAS itself) read to send App-Mitteilungen.
 _Avoid_: Push-Token (that is the Depot's `push_api.token`)
 
 **Positionen-Widget**:

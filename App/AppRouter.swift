@@ -27,10 +27,11 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             return
         }
         // The page on top already (a Kursalarm on Portfolio): reload it in place as a replace visit, which keeps it on
-        // screen until the fresh one renders (spec AM-6, ADR 0004). Hotwire's own advance would push a second
-        // Portfolio (the start location's path is "", the target's "/") or replace it with a blank screen.
+        // screen until the fresh one renders (spec AM-6, ADR 0004). Hotwire's own advance would replace it with
+        // its own controller, which blanks the screen until the page renders.
         let top = navigator.rootViewController.topViewController as? Visitable
         let onTop = top.map { target.isShown(at: $0.currentVisitableURL, base: AppConfig.base) } ?? false
+        log.info("App-Mitteilung opens \(target.url(base: AppConfig.base).path(), privacy: .public), on top: \(onTop)")
         navigator.route(target.url(base: AppConfig.base), options: VisitOptions(action: onTop ? .replace : .advance))
     }
 
@@ -59,7 +60,10 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     }
 
     private func startNavigator(landedAt landed: URL? = nil) {
-        let navigator = Navigator(configuration: .init(name: "main", startLocation: AppConfig.base), delegate: self)
+        // Portfolio with its "/", as Turbo's links and a Kursalarm name it: Hotwire's own same-page check compares paths,
+        // and with the Verlierer sheet open it pushes any page it doesn't take for the one on top (spec AM-6).
+        let portfolio = PushTarget.page("/").url(base: AppConfig.base)
+        let navigator = Navigator(configuration: .init(name: "main", startLocation: portfolio), delegate: self)
         self.navigator = navigator
         window?.rootViewController = navigator.rootViewController
         navigator.start()
