@@ -21,9 +21,9 @@ extension AppConfig {
 enum DebugOpen {
     static func observe() {
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 let path = UserDefaults.standard.string(forKey: "debugOpenPath")
-                MainActor.assumeIsolated { AppRouter.shared.open(PushTarget(userInfo: ["path": path as Any])) }
+                AppRouter.shared.open(PushTarget(userInfo: ["path": path as Any]))
             }
         }, "de.grekko.depot-ios.debug-open" as CFString, nil, .deliverImmediately)
     }

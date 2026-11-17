@@ -36,12 +36,12 @@ Sent by `bin/push --notify` on the Mac, text from `PushNotice.for_run`; `time-se
 
 ## Acceptance criteria
 
-- **AM-1** Given an App-Mitteilung with `path`, when the Main Operator taps it (app closed, in background or open), then the app shows that page (base URL + `path`) pushed onto the current stack, unless it is already on top (AM-6).
+- **AM-1** Given an App-Mitteilung with `path`, when the Main Operator taps it (app closed, in background or open), then the app shows that page (base URL + `path`) pushed onto the current stack, unless it is already on top or right below it (AM-6).
 - **AM-2** Given a `path` that is not relative (doesn't start with `/`, starts with `//`, or has a scheme), or none, then the app shows Status. A push never loads a foreign site.
 - **AM-3** Given the app was not running, when an App-Mitteilung is tapped, then the app launches and opens its target once the first page is ready, also after an Anmeldung.
 - **AM-4** Given the app is open, when an App-Mitteilung arrives, then it shows as a banner with sound.
 - **AM-5** Given a long body (several red Prüfungen), then the expanded notification shows all its lines.
-- **AM-6** Given an App-Mitteilung whose target is the page on top of the main stack (a Kursalarm on Portfolio), when the Main Operator taps it, then that page reloads in place: the old page stays on screen until the new one renders (as AB-15), no second copy, no back button. An open Verlierer sheet closes first. Portfolio is the same page with or without the trailing `/`; the Navigator starts at Portfolio with the `/`, as Turbo's links and the Kursalarm name it, so Hotwire agrees with the app (with the sheet open, Hotwire pushes any page it doesn't take for the one on top). From any other page the target is pushed as in AM-1, except when it is the page right below the one on top (Status opened by an App-Mitteilung over Portfolio): Hotwire goes back to it and shows Turbo's cached copy without a reload; pull to refresh fetches it.
+- **AM-6** Given an App-Mitteilung whose target is the page on top of the main stack (a Kursalarm on Portfolio), when the Main Operator taps it, then that page reloads in place: the old page stays on screen until the new one renders (as AB-15), no second copy, no back button. An open Verlierer sheet closes first. Portfolio is the same page with or without the trailing `/`; the Navigator starts at Portfolio with the `/`, as Turbo's links and the Kursalarm name it, so Hotwire agrees with the app (with the sheet open, Hotwire pushes any page it doesn't take for the one on top). The same holds when the target is the page right below the one on top (Status opened by an App-Mitteilung over Portfolio): the app goes back to it and reloads it in place, not from Turbo's cache. From any other page the target is pushed as in AM-1.
 
 ## Kit tests
 

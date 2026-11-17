@@ -11,7 +11,7 @@ A notification the Depot sends to the Depot-App, from one of two senders: the Ma
 _Avoid_: Push (in the Depot that is the Mac→NAS upload), Pushover-Nachricht
 
 **Kursalarm**:
-An App-Mitteilung the NAS sends when a held security's Heute reaches a further 2 % step up or down on a Handelstag; defined in the Depot's own `GLOSSARY.md`. Its target is Portfolio (`path: "/"`), the app's start page, so a tap mostly lands on the page already open and reloads it in place.
+An App-Mitteilung the NAS sends when a held security's Heute reaches a further 2 % step up or down on a Handelstag; defined in the Depot's own `GLOSSARY.md`. Its target is Portfolio (`path: "/"`).
 
 **Anmeldung**:
 The Depot-App's one-time two-step login: the Cloudflare Access login in a web view, then a native sheet asking for the Depot's Basic Auth user and password. Afterwards the app holds only the cookies (`CF_Authorization`, `depot_auth`), never the password.
