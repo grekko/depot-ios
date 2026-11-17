@@ -1,0 +1,10 @@
+{
+  "Simulator Target Bundle": "de.grekko.depot-ios",
+  "aps": {
+    "alert": { "title": "Kursalarm", "body": "TSLA −2,3 % heute (178,40 €)" },
+    "sound": "default",
+    "thread-id": "depot",
+    "interruption-level": "active"
+  },
+  "path": "/"
+}

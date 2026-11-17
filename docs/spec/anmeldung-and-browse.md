@@ -9,7 +9,7 @@ The app opens on Portfolio in a Hotwire Native web view. The first time, the Anm
 ## States
 
 - First launch: Access login page, then the Basic Auth sheet, then Portfolio.
-- Signed in: Portfolio, with the page's `<title>` as title. Every visit inside the Depot replaces the page on the same screen (Depot ADR 0008), so there is no back button; only a page the app opens itself (an App-Mitteilung, `AM-1`, or the asked-for page after the Access login) is pushed with one.
+- Signed in: Portfolio, with the page's `<title>` as title. Every visit inside the Depot replaces the page on the same screen (Depot ADR 0008), so there is no back button; only a page the app opens itself (an App-Mitteilung, `AM-1`, unless it names the page already open, `AM-6`, or the asked-for page after the Access login) is pushed with one.
 - Access session expired (730 h): the Access login shows again, then the app returns to the asked-for page; no Basic sheet while `depot_auth` is valid.
 - `depot_auth` gone (Depot password or master key changed): the Basic sheet shows again.
 - Wrong user or password: the sheet stays, with `login.failed`.

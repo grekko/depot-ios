@@ -1,8 +1,10 @@
 # Journey: Open an App-Mitteilung
 
-Persona: the Main Operator. Screens: the iOS Lock Screen and Notification Centre, then Status (`/status`) of depot.grekko.de.
+Persona: the Main Operator. Screens: the iOS Lock Screen and Notification Centre, then the page the App-Mitteilung names: Status (`/status`) after a Push, Portfolio (`/`) for a Kursalarm.
 
-## Payload (contract, `docs/briefs/handoff-depot-native.md`)
+Two senders, both through the Depot's own APNs key: `bin/push --notify` on the Mac after a manual Push, and the Kursalarm on the NAS (Depot ADR 0018, every 15 minutes, 08:00–21:45 on Handelstage).
+
+## Payload after a Push (contract, `docs/briefs/handoff-depot-native.md`)
 
 ```json
 {
@@ -16,16 +18,31 @@ Persona: the Main Operator. Screens: the iOS Lock Screen and Notification Centre
 }
 ```
 
-Sent by `bin/push --notify` on the Mac, the same title and text as its Pushover message (`PushNotice.for_run`); `time-sensitive` for a broken run or a red Prüfung, else `active`. The app has no Time Sensitive Notifications entitlement (skipped 2026-11-11), so iOS delivers a `time-sensitive` one as a normal notification: it doesn't break through Focus.
+Sent by `bin/push --notify` on the Mac, text from `PushNotice.for_run`; `time-sensitive` for a broken run or a red Prüfung, else `active`. The app has no Time Sensitive Notifications entitlement (skipped 2026-11-11), so iOS delivers a `time-sensitive` one as a normal notification: it doesn't break through Focus.
+
+## Kursalarm payload (Depot `AppMitteilung.payload`, `KursalarmJob`)
+
+```json
+{
+  "aps": {
+    "alert": { "title": "Kursalarm", "body": "TSLA −2,3 % heute (178,40 €)" },
+    "sound": "default",
+    "thread-id": "depot",
+    "interruption-level": "active"
+  },
+  "path": "/"
+}
+```
 
 ## Acceptance criteria
 
-- **AM-1** Given an App-Mitteilung with `path`, when the Main Operator taps it (app closed, in background or open), then the app shows that page (base URL + `path`) pushed onto the current stack.
+- **AM-1** Given an App-Mitteilung with `path`, when the Main Operator taps it (app closed, in background or open), then the app shows that page (base URL + `path`) pushed onto the current stack, unless it is already on top or right below it (AM-6).
 - **AM-2** Given a `path` that is not relative (doesn't start with `/`, starts with `//`, or has a scheme), or none, then the app shows Status. A push never loads a foreign site.
 - **AM-3** Given the app was not running, when an App-Mitteilung is tapped, then the app launches and opens its target once the first page is ready, also after an Anmeldung.
 - **AM-4** Given the app is open, when an App-Mitteilung arrives, then it shows as a banner with sound.
 - **AM-5** Given a long body (several red Prüfungen), then the expanded notification shows all its lines.
+- **AM-6** Given an App-Mitteilung whose target is the page on top of the main stack (a Kursalarm on Portfolio), when the Main Operator taps it, then that page reloads in place: the old page stays on screen until the new one renders (as AB-15), no second copy, no back button. An open Verlierer sheet closes first. Portfolio is the same page with or without the trailing `/`; the Navigator starts at Portfolio with the `/`, as Turbo's links and the Kursalarm name it, so Hotwire agrees with the app (with the sheet open, Hotwire pushes any page it doesn't take for the one on top). The same holds when the target is the page right below the one on top (Status opened by an App-Mitteilung over Portfolio): the app goes back to it and reloads it in place, not from Turbo's cache. From any other page the target is pushed as in AM-1.
 
 ## Kit tests
 
-Parsing `userInfo` into a target (`.page(path)`, `.status`) with every case of `AM-1`, `AM-2`, from the payload files in `docs/spec/payloads/`, which also feed `xcrun simctl push`.
+Parsing `userInfo` into a target (`.page(path)`, `.status`) with every case of `AM-1`, `AM-2`, from the payload files in `docs/spec/payloads/` (`kursalarm.apns` among them), which also feed `xcrun simctl push`. AM-6's "page on top" decision (`PushTarget.isShown(at:base:)`): `""` and `/` are both Portfolio, the query counts, another origin never matches.

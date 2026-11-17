@@ -1,4 +1,5 @@
 #if DEBUG
+import DepotKit
 import Foundation
 
 // Debug-only (excluded from Release by EXCLUDED_SOURCE_FILE_NAMES "Debug*.swift"). Read from UserDefaults, so
@@ -11,6 +12,20 @@ extension AppConfig {
     static var debugAccess: URL? {
         guard let base = debugBase, base.host() == "localhost" else { return nil }
         return URL(string: "http://127.0.0.1:\(base.port ?? 80)")
+    }
+}
+
+/// The simulator can't be relied on to tap a banner in time, so a check opens an App-Mitteilung's target the way a tap
+/// does: `xcrun simctl spawn <udid> defaults write de.grekko.depot-ios debugOpenPath /`, then
+/// `xcrun simctl spawn <udid> notifyutil -p de.grekko.depot-ios.debug-open`.
+enum DebugOpen {
+    static func observe() {
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            Task { @MainActor in
+                let path = UserDefaults.standard.string(forKey: "debugOpenPath")
+                AppRouter.shared.open(PushTarget(userInfo: ["path": path as Any]))
+            }
+        }, "de.grekko.depot-ios.debug-open" as CFString, nil, .deliverImmediately)
     }
 }
 #endif

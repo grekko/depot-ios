@@ -26,7 +26,17 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             pending = target
             return
         }
-        navigator.route(target.url(base: AppConfig.base))
+        let url = target.url(base: AppConfig.base)
+        let stack = navigator.rootViewController.viewControllers
+        func shows(_ controller: UIViewController?) -> Bool {
+            (controller as? Visitable).map { target.isShown(at: $0.currentVisitableURL, base: AppConfig.base) } == true
+        }
+        // The target on top or right below it reloads in place, not stacked or from Turbo's cache (spec AM-6).
+        let below = stack.count >= 2 && shows(stack[stack.count - 2])
+        if below { navigator.pop(animated: false) }
+        let inPlace = below || shows(stack.last)
+        log.info("App-Mitteilung opens \(url.path(), privacy: .public), in place: \(inPlace)")
+        navigator.route(url, options: VisitOptions(action: inPlace ? .replace : .advance))
     }
 
     /// A file download met a login answer: reload the page as a cold boot, which meets Access (the route handler
@@ -54,13 +64,15 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     }
 
     private func startNavigator(landedAt landed: URL? = nil) {
-        let navigator = Navigator(configuration: .init(name: "main", startLocation: AppConfig.base), delegate: self)
+        // Portfolio with its "/", as Turbo's links and a Kursalarm name it, so Hotwire's same-page check agrees (spec AM-6).
+        let portfolio = PushTarget.page("/").url(base: AppConfig.base)
+        let navigator = Navigator(configuration: .init(name: "main", startLocation: portfolio), delegate: self)
         self.navigator = navigator
         window?.rootViewController = navigator.rootViewController
         navigator.start()
         // `pending` stays until a page has loaded signed in: if Access takes over first, the next Navigator opens it.
         let target = pending.map { $0.url(base: AppConfig.base) } ?? landed
-        if let target, target.path() != "/" { navigator.route(target) }
+        if let target, !PushTarget.page("/").isShown(at: target, base: AppConfig.base) { navigator.route(target) }
     }
 
     private func topController() -> UIViewController? {
@@ -72,7 +84,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     // MARK: NavigatorDelegate
 
     /// A replace visit on the main stack (every Depot link, Depot ADR 0008) shows the page on screen until the next one
-    /// has rendered (spec AB-15). An advance (an App-Mitteilung's target) and the Verlierer sheet open as before.
+    /// has rendered (spec AB-15, AM-6). An advance (an App-Mitteilung's target) and the Verlierer sheet open as before.
     func handle(proposal: VisitProposal, from navigator: Navigator) -> ProposalResult {
         guard proposal.options.action == .replace, proposal.context == .default,
               let previous = navigator.rootViewController.topViewController else { return .accept }
