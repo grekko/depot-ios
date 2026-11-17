@@ -7,8 +7,11 @@ The Main Operator's iPhone app for the Depot: the whole web UI through Hotwire N
 _Avoid_: iOS client, wrapper, Depot (that is one securities account)
 
 **App-Mitteilung**:
-A notification the Mac sends to the Depot-App after a manual Push with `bin/push --notify` (Depot ADR 0017), with the same content as its Pushover message: what an Import changed, every red Prüfung, a Konflikt, or a broken run. Tapping it opens Status.
+A notification the Depot sends to the Depot-App, from one of two senders: the Mac after a manual Push with `bin/push --notify` (Depot ADR 0017), saying what an Import changed, every red Prüfung, a Konflikt, or a broken run (a tap opens Status); and the NAS as a Kursalarm (Depot ADR 0018; a tap opens Portfolio).
 _Avoid_: Push (in the Depot that is the Mac→NAS upload), Pushover-Nachricht
+
+**Kursalarm**:
+An App-Mitteilung the NAS sends when a held security's Heute reaches a further 2 % step up or down on a Handelstag; defined in the Depot's own `GLOSSARY.md`. Its target is Portfolio (`path: "/"`), the app's start page, so a tap mostly lands on the page already open and reloads it in place.
 
 **Anmeldung**:
 The Depot-App's one-time two-step login: the Cloudflare Access login in a web view, then a native sheet asking for the Depot's Basic Auth user and password. Afterwards the app holds only the cookies (`CF_Authorization`, `depot_auth`), never the password.

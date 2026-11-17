@@ -12,6 +12,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         #if DEBUG
         Hotwire.config.debugLoggingEnabled = true
+        DebugOpen.observe()
         #endif
         // Set before launch finishes, so the tap that launched the app reaches it (spec AM-3).
         UNUserNotificationCenter.current().delegate = self

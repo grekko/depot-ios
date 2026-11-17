@@ -79,6 +79,12 @@ Without it, every page fails in the app. Then:
     Passed 2026-11-11 on build 1.0 (43), before small's own stale line and PW-10: open again.
     Passed 2026-11-15 on build 1.0 (98); the date after a night offline is not checked yet.
 
+## After a build with AM-6 (Kursalarm on Portfolio)
+
+17. **AM-6, AM-1.** On Portfolio, wait for (or ask the Depot for) a Kursalarm, tap it: Portfolio stays on screen until the fresh one shows, no back button. On Status, tap one: Portfolio opens with a back button. With the app in the background on Portfolio, and with it closed, tap one: a single Portfolio, no back button.
+
+    Simulator 2026-11-17 against `bin/stub-server` with `PAGE_DELAY=2`, through the Debug open hook: Portfolio fresh after launch, Portfolio after the web nav, the Verlierer sheet open, and Status all pass; the app in the background and closed are iPhone-only (Notification Centre taps don't reach the simulator app).
+
 ## After a build with DF-3's login answer
 
 16. **DF-3.** Airplane mode on, on Status tap a PDF: the alert "Datei konnte nicht geladen werden."; Airplane mode off, tap it again: the preview opens. The login answer (Access login after an expired Access session, the sheet "Bei Depot anmelden" after `depot_auth` is gone, then the file on the next tap) is simulator-only: on the iPhone, Access lasts 730 h and dropping `depot_auth` means changing the Depot's password.

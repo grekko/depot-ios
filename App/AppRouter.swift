@@ -26,7 +26,12 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             pending = target
             return
         }
-        navigator.route(target.url(base: AppConfig.base))
+        // The page on top already (a Kursalarm on Portfolio): reload it in place as a replace visit, which keeps it on
+        // screen until the fresh one renders (spec AM-6, ADR 0004). Hotwire's own advance would push a second
+        // Portfolio (the start location's path is "", the target's "/") or replace it with a blank screen.
+        let top = navigator.rootViewController.topViewController as? Visitable
+        let onTop = top.map { target.isShown(at: $0.currentVisitableURL, base: AppConfig.base) } ?? false
+        navigator.route(target.url(base: AppConfig.base), options: VisitOptions(action: onTop ? .replace : .advance))
     }
 
     /// A file download met a login answer: reload the page as a cold boot, which meets Access (the route handler
@@ -72,7 +77,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     // MARK: NavigatorDelegate
 
     /// A replace visit on the main stack (every Depot link, Depot ADR 0008) shows the page on screen until the next one
-    /// has rendered (spec AB-15). An advance (an App-Mitteilung's target) and the Verlierer sheet open as before.
+    /// has rendered (spec AB-15), also an App-Mitteilung's target that is already on top (AM-6). An advance (any other
+    /// App-Mitteilung's target) and the Verlierer sheet open as before.
     func handle(proposal: VisitProposal, from navigator: Navigator) -> ProposalResult {
         guard proposal.options.action == .replace, proposal.context == .default,
               let previous = navigator.rootViewController.topViewController else { return .accept }
