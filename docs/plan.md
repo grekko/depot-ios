@@ -6,7 +6,7 @@ Agreed with the Main Operator on 2026-11-08 ("yes all" to the 16 questions below
 
 1. **The whole Depot web UI** (depot.grekko.de) through Hotwire Native: Portfolio, Trades, Status, Übersicht, Wertpapiere, Steuern & Gebühren, with native navigation, pull to refresh and a native spinner during form submits. Verkaufsvormerkung swipe and the Zeitreise date field stay web; checked on the device.
 2. **Anmeldung** once: Cloudflare Access in a web view, then a native Basic Auth sheet (ADR 0002).
-3. **App-Mitteilungen** after a manual `bin/push --notify` (no scheduled Push since 14.11.2026, Depot ADR 0017), same content as the Pushover message; a tap opens Status (ADR 0003). Pushover in parallel 7 days, then off.
+3. **App-Mitteilungen** after a manual `bin/push --notify` (`/sync-depot` passes it; no scheduled Push since 14.11.2026, Depot ADR 0017), same content as the Pushover message; a tap opens Status (ADR 0003). Pushover in parallel 7 days, then off.
 4. **PDFs and the CSV export** download with the app's cookies and open in a native preview (QuickLook) with the share sheet.
 5. **Path configuration** served by the Depot from a controller at `/native/path_configuration/ios.json`; a bundled fallback copy in the app, kept equal by a Kit test.
 
