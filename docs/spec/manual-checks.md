@@ -40,7 +40,7 @@ Without it, every page fails in the app. Then:
 
 ## App-Mitteilungen from the NAS (#485)
 
-9. **AM-1, AM-4.** Send a test App-Mitteilung (`docker exec depot bin/rails app_mitteilung:test` on the NAS) or tap „Sync“ on Status: an App-Mitteilung "Depot" arrives; tap it: Status opens.
+9. **AM-1, AM-4.** Send a test App-Mitteilung (`docker exec depot bin/rails app_mitteilung:test` on the NAS) or tap „Sync“ on Status (it sends one only when the run changed something, found a Konflikt or failed): an App-Mitteilung "Depot" arrives; tap it: Status opens.
 
     Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`). The tap opens Status with a back button.
 
@@ -95,4 +95,4 @@ Without it, every page fails in the app. Then:
 
 ## After the Sync runs on the NAS (Depot ADR 0022)
 
-18. **Sync from the app, AM-6, AM-1.** On Status, tap „Sync“: a spinner, then „Sync läuft seit …“ updating every few seconds with no white flash, no stacked screens, no back button. When „Freigabe in der Scalable-App ausstehend“ shows, switch to the Scalable app, approve and come back: within seconds Status shows the next step. When the run ends, an App-Mitteilung arrives; tap it: Status reloads in place (AM-6). An Analysten-Mitteilung, when one comes: its tap opens the Wertpapier page (one security) or Wertpapiere, with a back button.
+18. **Sync from the app, AM-6, AM-1.** On Status, tap „Sync“: a spinner, then „Sync läuft seit …“ updating every few seconds with no white flash, no stacked screens, no back button. When „Freigabe in der Scalable-App ausstehend“ shows, switch to the Scalable app, approve and come back: within seconds Status shows the next step. When the run ends and it changed something (a Sync with nothing new sends none), an App-Mitteilung arrives; tap it: Status reloads in place (AM-6). An Analysten-Mitteilung, when one comes: its tap opens the Wertpapier page (one security) or Wertpapiere, with a back button.

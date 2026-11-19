@@ -35,7 +35,7 @@ Coding agents write all code here. The glossary and the ADRs are how a human ste
 
 ### Domain language: `GLOSSARY.md`
 
-- Read it before naming anything. Terms of the Depot itself (Depot, Sync, Import, Prüfung, …) mean what its own `GLOSSARY.md` says.
+- Read it before naming anything. Terms of the Depot itself (Depot, Sync, Push, Import, Prüfung, …) mean what its own `GLOSSARY.md` says.
 - Add a new term in the same change that introduces the concept. Keep the glossary to definitions only.
 
 ### Language
