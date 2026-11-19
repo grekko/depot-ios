@@ -1,0 +1,10 @@
+{
+  "Simulator Target Bundle": "de.grekko.depot-ios",
+  "aps": {
+    "alert": { "title": "Analysten", "body": "NVDA Buy 57→58, Hold 15→14" },
+    "sound": "default",
+    "thread-id": "depot",
+    "interruption-level": "active"
+  },
+  "path": "/wertpapiere/US67066G1040"
+}

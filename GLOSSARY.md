@@ -1,14 +1,14 @@
 # Glossary
 
-Terms of the Depot iOS app. Terms of the Depot itself (Depot, Push, Täglicher Push, Import, Prüfung, Status, Verkaufsvormerkung, …) are defined in the Depot's `GLOSSARY.md` (`~/scm/grekko.depot`) and mean the same here. Terms are German like the Depot's; definitions English.
+Terms of the Depot iOS app. Terms of the Depot itself (Depot, Sync, Import, Prüfung, Status, Verkaufsvormerkung, …) are defined in the Depot's `GLOSSARY.md` (`~/scm/grekko.depot`) and mean the same here. Terms are German like the Depot's; definitions English.
 
 **Depot-App**:
 The Main Operator's iPhone app for the Depot: the whole web UI through Hotwire Native, plus App-Mitteilungen. Used by the Main Operator alone, installed through TestFlight.
 _Avoid_: iOS client, wrapper, Depot (that is one securities account)
 
 **App-Mitteilung**:
-A notification the Depot sends to the Depot-App, from one of two senders: the Mac after a manual Push with `bin/push --notify` (`/sync-depot` passes it; Depot ADR 0017), saying what an Import changed, every red Prüfung, a Konflikt, or a broken run (a tap opens Status); and the NAS as a Kursalarm (Depot ADR 0018; a tap opens Portfolio).
-_Avoid_: Push (in the Depot that is the Mac→NAS upload), Pushover-Nachricht
+A notification the Depot sends to the Depot-App, all sent from the NAS (Depot ADR 0022): after a Sync, saying what an Import changed, every red Prüfung, a Konflikt, or a broken run (a tap opens Status); a Kursalarm (Depot ADR 0018; a tap opens Portfolio); and „Analysten“ when an Analysteneinstufung changed (Depot ADR 0020; a tap opens the Wertpapier page when one security changed, else Wertpapiere).
+_Avoid_: Push (in the Depot that is the retired Mac→NAS upload), Pushover-Nachricht
 
 **Kursalarm**:
 An App-Mitteilung the NAS sends when a held security's Heute reaches a further 2 % step up or down on a Handelstag; defined in the Depot's own `GLOSSARY.md`. Its target is Portfolio (`path: "/"`).
@@ -18,7 +18,7 @@ The Depot-App's one-time two-step login: the Cloudflare Access login in a web vi
 _Avoid_: Login (alone), Sign-in
 
 **Geräte-Token**:
-The APNs device token the Depot-App registers on the Depot server (NAS), which `bin/push --notify` (over the push API) and the Kursalarm (on the NAS itself) read to send App-Mitteilungen.
+The APNs device token the Depot-App registers on the Depot server (NAS), which only the NAS reads to send App-Mitteilungen.
 _Avoid_: Push-Token (that is the Depot's `push_api.token`)
 
 **Positionen-Widget**:
