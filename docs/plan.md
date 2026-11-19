@@ -6,7 +6,7 @@ Agreed with the Main Operator on 2026-11-08 ("yes all" to the 16 questions below
 
 1. **The whole Depot web UI** (depot.grekko.de) through Hotwire Native: Portfolio, Trades, Status, Übersicht, Wertpapiere, Steuern & Gebühren, with native navigation, pull to refresh and a native spinner during form submits. Verkaufsvormerkung swipe and the Zeitreise date field stay web; checked on the device.
 2. **Anmeldung** once: Cloudflare Access in a web view, then a native Basic Auth sheet (ADR 0002).
-3. **App-Mitteilungen** from the NAS (Sync, Kursalarm, Analysten; Depot ADR 0022, ADR 0003). After a Sync a tap opens Status, after a Kursalarm Portfolio, after Analysten the Wertpapier page or Wertpapiere. Pushover was removed on 14.11.2026 (Depot ADR 0006 note).
+3. **App-Mitteilungen** from the NAS (Sync, Kursalarm, Analysten; Depot ADR 0022, ADR 0003). Pushover was removed on 14.11.2026 (Depot ADR 0006 note).
 4. **PDFs and the CSV export** download with the app's cookies and open in a native preview (QuickLook) with the share sheet.
 5. **Path configuration** served by the Depot from a controller at `/native/path_configuration/ios.json`; a bundled fallback copy in the app, kept equal by a Kit test.
 
@@ -33,7 +33,7 @@ Not in v1: printing the Jahresbericht, any write over a native API beyond device
 
 ## Server side: Handoff to "Depot"
 
-`docs/briefs/handoff-depot-native.md`: Turbo Drive on every page, fast and idempotent form submits, `/native/path_configuration/ios.json`, `/native/devices` (Geräte-Token registration, behind Access and Basic Auth like every page), a push-API read of the Geräte-Tokens for `bin/push`, App-Mitteilungen from `bin/push --notify` over APNs. (As handed over on 2026-11-08; since Depot ADR 0022 the NAS sends them and that read is gone.)
+`docs/briefs/handoff-depot-native.md`: Turbo Drive on every page, fast and idempotent form submits, `/native/path_configuration/ios.json`, `/native/devices` (Geräte-Token registration, behind Access and Basic Auth like every page), App-Mitteilungen from the NAS over APNs (Depot ADR 0022).
 
 ## Access
 
@@ -41,7 +41,7 @@ Not in v1: printing the Jahresbericht, any write over a native API beyond device
 |---|---|---|
 | App Store Connect API key | `~/.appstoreconnect/` (`access` skill) | exists |
 | Apple Distribution certificate | Mac keychain | exists |
-| APNs key `2KDWVWC8JA`, Sandbox & Production | `~/.apns/depot/AuthKey_2KDWVWC8JA.p8`, mode 600 | done 2026-11-08; since 19.11.2026 the NAS sends with it (Depot ADR 0022), nothing on the Mac uses it |
+| APNs key `2KDWVWC8JA`, Sandbox & Production | `~/.apns/depot/AuthKey_2KDWVWC8JA.p8`, mode 600 | done 2026-11-08; used by the NAS since 19.11.2026 (Depot ADR 0022) |
 | App record "Depot iOS", Apple ID `6832317499` | App Store Connect | done 2026-11-08 |
 | App ID, Push capability, App Store profile, TestFlight group, uploads | `bin/asc`, `bin/testflight`; auto mode refuses these writes for Workers | one batch approved by the Main Operator in chat (`todo.md`) |
 | Cloudflare Access for depot.grekko.de: 730 h session (policy `466653d3`), One-time PIN only | Cloudflare | holds already, checked 2026-11-08 |

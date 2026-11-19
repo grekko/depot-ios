@@ -86,8 +86,6 @@ struct PushTargetTests {
     @Test func analystenOpensTheWertpapierPage() throws {
         let target = PushTarget(userInfo: try payload("analysten"))
         #expect(target == .page("/wertpapiere/US67066G1040"))
-        #expect(!target.isShown(at: URL(string: "https://depot.grekko.de/wertpapiere")!, base: base))
-        #expect(target.isShown(at: URL(string: "https://depot.grekko.de/wertpapiere/US67066G1040")!, base: base))
     }
 
     /// AM-6: a target already on top reloads in place. The Navigator starts at the base (path `""`), Turbo's own
@@ -101,6 +99,8 @@ struct PushTargetTests {
         #expect(!shown(.page("/"), "https://depot.grekko.de/status"))
         #expect(!shown(.page("/trades?jahr=alle"), "https://depot.grekko.de/trades"))
         #expect(!shown(.page("/"), "http://localhost:3000/"))
+        #expect(shown(.page("/wertpapiere/US67066G1040"), "https://depot.grekko.de/wertpapiere/US67066G1040"))
+        #expect(!shown(.page("/wertpapiere/US67066G1040"), "https://depot.grekko.de/wertpapiere"))
     }
 
     @Test func pageURLKeepsTheQuery() {

@@ -4,7 +4,7 @@ Persona: the Main Operator. Screens: the iOS Lock Screen and Notification Centre
 
 Three senders, all on the NAS with the Depot's own APNs key (Depot ADR 0022): the Sync, the Kursalarm (Depot ADR 0018, every 15 minutes, 08:00–21:45 on Handelstage) and the Analysteneinstufung (Depot ADR 0020, 07:30 on weekdays). A test one: `docker exec depot bin/rails app_mitteilung:test`.
 
-## Payload after a Sync (contract, `docs/briefs/handoff-depot-native.md`)
+## Payload after a Sync (Depot `AppMitteilung.payload`, `Sync.run`)
 
 ```json
 {
@@ -18,7 +18,7 @@ Three senders, all on the NAS with the Depot's own APNs key (Depot ADR 0022): th
 }
 ```
 
-Sent by `Sync.run` → `AppMitteilung.deliver_here` at the end of every Sync, started from „Sync“ on Status, by `ScheduledSyncJob` at 08:00 on weekdays („Sync (geplant)“), or by `/sync-depot` over `POST /api/v1/sync`. Text from `PushNotice.for_run`; `time-sensitive` for a broken run or a red Prüfung, else `active`. The app has no Time Sensitive Notifications entitlement (skipped 2026-11-11), so iOS delivers a `time-sensitive` one as a normal notification: it doesn't break through Focus.
+Sent by `Sync.run` → `AppMitteilung.deliver_here` at the end of a Sync that changed something, found a Konflikt or failed, started from „Sync“ on Status, by `ScheduledSyncJob` at 08:00 on weekdays („Sync (geplant)“), or by `/sync-depot` over `POST /api/v1/sync`. Text from `PushNotice.for_run`; `time-sensitive` for a broken run or a red Prüfung, else `active`. The app has no Time Sensitive Notifications entitlement (skipped 2026-11-11), so iOS delivers a `time-sensitive` one as a normal notification: it doesn't break through Focus.
 
 ## Kursalarm payload (Depot `AppMitteilung.payload`, `KursalarmJob`)
 
