@@ -83,6 +83,11 @@ struct PushTargetTests {
         #expect(target.url(base: base).absoluteString == "https://depot.grekko.de/")
     }
 
+    @Test func analystenOpensTheWertpapierPage() throws {
+        let target = PushTarget(userInfo: try payload("analysten"))
+        #expect(target == .page("/wertpapiere/US67066G1040"))
+    }
+
     /// AM-6: a target already on top reloads in place. The Navigator starts at the base (path `""`), Turbo's own
     /// Portfolio URL has `/`: both are Portfolio. The query counts, as in Hotwire's default comparison.
     @Test func samePageAsTheOneOnTop() {
@@ -94,6 +99,8 @@ struct PushTargetTests {
         #expect(!shown(.page("/"), "https://depot.grekko.de/status"))
         #expect(!shown(.page("/trades?jahr=alle"), "https://depot.grekko.de/trades"))
         #expect(!shown(.page("/"), "http://localhost:3000/"))
+        #expect(shown(.page("/wertpapiere/US67066G1040"), "https://depot.grekko.de/wertpapiere/US67066G1040"))
+        #expect(!shown(.page("/wertpapiere/US67066G1040"), "https://depot.grekko.de/wertpapiere"))
     }
 
     @Test func pageURLKeepsTheQuery() {

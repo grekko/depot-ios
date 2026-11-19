@@ -1,5 +1,7 @@
 Depot: server side for the Depot-App (iPhone, Hotwire Native): Turbo Drive, /native endpoints, App-Mitteilungen from bin/push
 
+Note, 19.11.2026: the Mac sender, `bin/push` and the push-API device reads below are retired; the NAS sends every App-Mitteilung (Depot ADR 0022). Kept as handed over.
+
 Why: the Main Operator agreed v1 of an iPhone app for the Depot on 2026-11-08 (repo `grekko/depot-ios`, Project "Depot iOS"). It shows the Depot's web UI through Hotwire Native and replaces the Täglicher Push's Pushover message with App-Mitteilungen. The app is built in parallel against the contract below.
 
 ## Agreed with the Main Operator (do not reopen)

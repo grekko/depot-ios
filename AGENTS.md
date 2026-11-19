@@ -4,7 +4,7 @@ This repo builds the iPhone App Depot iOS (display name "Depot"): the Depot-App 
 
 The App follows the `ios-app-pipeline` skill with only these Stages: Specification, Implementation, TestFlight (Audit, Design System, Journeys and Mockups are skipped: it shows the existing web UI). The current Stage is the `Stage:` line in `README.md`. The agreed v1 plan: `docs/plan.md`.
 
-- The server side (Turbo on its pages, `/native/*` endpoints, path configuration, sending App-Mitteilungen from `bin/push`) belongs to the Depot Project; never edit `~/scm/grekko.depot` from here. Hand it over as a Handoff to "Depot"; its contract lives in `docs/briefs/`.
+- The server side (Turbo on its pages, `/native/*` endpoints, path configuration, sending App-Mitteilungen from the NAS: Sync, Kursalarm, Analysten, Depot ADR 0022) belongs to the Depot Project; never edit `~/scm/grekko.depot` from here. Hand it over as a Handoff to "Depot"; its contract lives in `docs/briefs/`.
 
 ## Simulators
 
@@ -35,7 +35,7 @@ Coding agents write all code here. The glossary and the ADRs are how a human ste
 
 ### Domain language: `GLOSSARY.md`
 
-- Read it before naming anything. Terms of the Depot itself (Depot, Täglicher Push, Push, Import, Prüfung, …) mean what its own `GLOSSARY.md` says.
+- Read it before naming anything. Terms of the Depot itself (Depot, Sync, Push, Import, Prüfung, …) mean what its own `GLOSSARY.md` says.
 - Add a new term in the same change that introduces the concept. Keep the glossary to definitions only.
 
 ### Language

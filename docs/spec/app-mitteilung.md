@@ -1,10 +1,10 @@
 # Journey: Open an App-Mitteilung
 
-Persona: the Main Operator. Screens: the iOS Lock Screen and Notification Centre, then the page the App-Mitteilung names: Status (`/status`) after a Push, Portfolio (`/`) for a Kursalarm.
+Persona: the Main Operator. Screens: the iOS Lock Screen and Notification Centre, then the page the App-Mitteilung names: Status (`/status`) after a Sync, Portfolio (`/`) for a Kursalarm, the Wertpapier page (`/wertpapiere/<ISIN>`) or Wertpapiere (`/wertpapiere`) for Analysten.
 
-Two senders, both through the Depot's own APNs key: `bin/push --notify` on the Mac after a manual Push, and the Kursalarm on the NAS (Depot ADR 0018, every 15 minutes, 08:00–21:45 on Handelstage).
+Three senders, all on the NAS with the Depot's own APNs key (Depot ADR 0022): the Sync, the Kursalarm (Depot ADR 0018, every 15 minutes, 08:00–21:45 on Handelstage) and the Analysteneinstufung (Depot ADR 0020, 07:30 on weekdays). A test one: `docker exec depot bin/rails app_mitteilung:test`.
 
-## Payload after a Push (contract, `docs/briefs/handoff-depot-native.md`)
+## Payload after a Sync (Depot `AppMitteilung.payload`, `Sync.run`)
 
 ```json
 {
@@ -18,7 +18,7 @@ Two senders, both through the Depot's own APNs key: `bin/push --notify` on the M
 }
 ```
 
-Sent by `bin/push --notify` on the Mac, text from `PushNotice.for_run`; `time-sensitive` for a broken run or a red Prüfung, else `active`. The app has no Time Sensitive Notifications entitlement (skipped 2026-11-11), so iOS delivers a `time-sensitive` one as a normal notification: it doesn't break through Focus.
+Sent by `Sync.run` → `AppMitteilung.deliver_here` at the end of a Sync that changed something, found a Konflikt or failed, started from „Sync“ on Status, by `ScheduledSyncJob` at 08:00 on weekdays („Sync (geplant)“), or by `/sync-depot` over `POST /api/v1/sync`. Text from `PushNotice.for_run`; `time-sensitive` for a broken run or a red Prüfung, else `active`. The app has no Time Sensitive Notifications entitlement (skipped 2026-11-11), so iOS delivers a `time-sensitive` one as a normal notification: it doesn't break through Focus.
 
 ## Kursalarm payload (Depot `AppMitteilung.payload`, `KursalarmJob`)
 
@@ -34,6 +34,22 @@ Sent by `bin/push --notify` on the Mac, text from `PushNotice.for_run`; `time-se
 }
 ```
 
+## Analysten payload (Depot `AnalysteneinstufungJob`, ADR 0020)
+
+```json
+{
+  "aps": {
+    "alert": { "title": "Analysten", "body": "NVDA Buy 57→58, Hold 15→14" },
+    "sound": "default",
+    "thread-id": "depot",
+    "interruption-level": "active"
+  },
+  "path": "/wertpapiere/US67066G1040"
+}
+```
+
+One line per changed security. `path` is `/wertpapiere/<ISIN>` when one security changed, else `/wertpapiere`.
+
 ## Acceptance criteria
 
 - **AM-1** Given an App-Mitteilung with `path`, when the Main Operator taps it (app closed, in background or open), then the app shows that page (base URL + `path`) pushed onto the current stack, unless it is already on top or right below it (AM-6).
@@ -45,4 +61,4 @@ Sent by `bin/push --notify` on the Mac, text from `PushNotice.for_run`; `time-se
 
 ## Kit tests
 
-Parsing `userInfo` into a target (`.page(path)`, `.status`) with every case of `AM-1`, `AM-2`, from the payload files in `docs/spec/payloads/` (`kursalarm.apns` among them), which also feed `xcrun simctl push`. AM-6's "page on top" decision (`PushTarget.isShown(at:base:)`): `""` and `/` are both Portfolio, the query counts, another origin never matches.
+Parsing `userInfo` into a target (`.page(path)`, `.status`) with every case of `AM-1`, `AM-2`, from the payload files in `docs/spec/payloads/` (`kursalarm.apns` and `analysten.apns` among them), which also feed `xcrun simctl push`. AM-6's "page on top" decision (`PushTarget.isShown(at:base:)`): `""` and `/` are both Portfolio, the query counts, another origin never matches.

@@ -38,13 +38,13 @@ Without it, every page fails in the app. Then:
 
     Passed 2026-11-12 on build 1.0 (43).
 
-## After the Mac sends App-Mitteilungen (#485)
+## App-Mitteilungen from the NAS (#485)
 
-9. **AM-1, AM-4.** In the Depot checkout, `bin/push --notify` (or `/sync-depot`, which passes it) with a change, or on demand `bin/push --test-notice` (there is no scheduled Push since Depot ADR 0017): an App-Mitteilung "Depot" arrives; tap it: Status opens.
+9. **AM-1, AM-4.** Send a test App-Mitteilung (`docker exec depot bin/rails app_mitteilung:test` on the NAS) or tap „Sync“ on Status (it sends one only when the run changed something, found a Konflikt or failed): an App-Mitteilung "Depot" arrives; tap it: Status opens.
 
     Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`). The tap opens Status with a back button.
 
-10. **AM-3.** Swipe the app away, send one (`bin/push --test-notice` in the Depot checkout), tap it on the Lock Screen: the app opens on Status.
+10. **AM-3.** Swipe the app away, send one (`docker exec depot bin/rails app_mitteilung:test` on the NAS), tap it on the Lock Screen: the app opens on Status.
 
     Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`).
 
@@ -92,3 +92,7 @@ Without it, every page fails in the app. Then:
 
     Login answer passed on the simulator 2026-11-15 against `bin/stub-server` (`/__logout` then a PDF on Status; `/__basic_logout` then Trades › Export).
     Passed 2026-11-16 on build 1.0 (104).
+
+## After the Sync runs on the NAS (Depot ADR 0022)
+
+18. **Sync from the app, AM-6, AM-1.** On Status, tap „Sync“: a spinner, then „Sync läuft seit …“ updating every few seconds with no white flash, no stacked screens, no back button. When „Freigabe in der Scalable-App ausstehend“ shows, switch to the Scalable app, approve and come back: within seconds Status shows the next step. When the run ends and it changed something (a Sync with nothing new sends none), an App-Mitteilung arrives; tap it: Status reloads in place (AM-6). An App-Mitteilung „Analysten“, when one comes: its tap opens the Wertpapier page (one security) or Wertpapiere, with a back button.
