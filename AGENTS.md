@@ -27,7 +27,7 @@ Run, stub and drive the App on a simulator: `docs/simulator-checks.md`.
 
 ## TestFlight
 
-`bin/testflight` from a clean checkout.
+`bin/testflight` from a clean checkout. It runs `bin/release-gate` on the archive and stops before the upload if a check fails. A new Debug-only hook needs a line in `bin/release-gate-list.txt` in the same commit.
 
 ## Ground rules
 
