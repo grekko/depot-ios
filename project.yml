@@ -70,7 +70,7 @@ targets:
         Release:
           APS_ENVIRONMENT: production
           # The Debug test hooks never reach a TestFlight build.
-          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+          EXCLUDED_SOURCE_FILE_NAMES: "Debug*.swift"
           CODE_SIGN_STYLE: Manual
           CODE_SIGN_IDENTITY: Apple Distribution
           PROVISIONING_PROFILE_SPECIFIER: Depot iOS App Store
