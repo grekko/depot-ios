@@ -5,7 +5,7 @@ import UIKit
 /// Downloads a PDF or the CSV export with the app's cookies and shows it in QuickLook with the share button
 /// (spec DF-1…4). The temporary file goes when the preview closes.
 @MainActor
-final class FilePreview: NSObject, @preconcurrency QLPreviewControllerDataSource, @preconcurrency QLPreviewControllerDelegate {
+final class FilePreview: NSObject, QLPreviewControllerDataSource, @preconcurrency QLPreviewControllerDelegate {
     private static var current: FilePreview?
     /// The file whose last download got a login answer; the login (AppRouter) clears it. A second login answer for
     /// it with no login in between shows `file.failed` instead of reloading again (DF-3).

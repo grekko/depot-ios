@@ -7,14 +7,67 @@
 # The distribution certificate is the team's, in the keychain made for Elternmonate. Run it from a clean worktree.
 #   bin/testflight            archive and upload
 #   bin/testflight --export   archive and export the .ipa to build/testflight/ only, no upload
+#   bin/testflight --self-test  runs it in a temp repo against fake xcodegen, xcodebuild, security and bin/release-gate
+# Between archive and export, bin/release-gate checks the archive (testflight.md step 2): a failure stops the upload.
 set -euo pipefail
+
+self_test() {
+  local script t fail=0
+  script=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+  t=$(mktemp -d)
+  trap "rm -rf '$t'" EXIT
+  mkdir -p "$t/repo/bin" "$t/repo/App" "$t/shims" "$t/home/.appstoreconnect"
+  cp "$script" "$t/repo/bin/testflight"
+  printf 'targets: {}\nsettings:\n  MARKETING_VERSION: "1.2"\n' > "$t/repo/project.yml"
+  echo 'struct App {}' > "$t/repo/App/App.swift"
+  # Each fake logs its call; the gate fails when $t/gate-fails exists.
+  for tool in xcodegen xcodebuild security; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n' "$tool" "$t" > "$t/shims/$tool"
+  done
+  printf '#!/bin/sh\necho "release-gate $*" >> "%s/calls"\n[ ! -e "%s/gate-fails" ]\n' "$t" "$t" > "$t/repo/bin/release-gate"
+  : > "$t/repo/bin/release-gate-list.txt"
+  chmod +x "$t/shims/"* "$t/repo/bin/release-gate"
+  printf 'ASC_KEY_ID=KEY\nASC_ISSUER_ID=ISSUER\nASC_KEYCHAIN_PASSWORD=pw\n' > "$t/home/.appstoreconnect/config"
+  git -C "$t/repo" init -q
+  git -C "$t/repo" add -A
+  git -C "$t/repo" -c user.name=t -c user.email=t@example.com commit -qm one
+  git -C "$t/repo" -c user.name=t -c user.email=t@example.com commit -qm two --allow-empty
+  check() { if eval "$2"; then echo "ok  $1"; else echo "FAILED  $1"; sed 's/^/    /' "$t/calls" 2>/dev/null; fail=1; fi; }
+  tf() { rm -f "$t/calls"; (cd "$t/repo" && HOME="$t/home" PATH="$t/shims:$PATH" bin/testflight "$@") > "$t/out" 2>&1; }
+
+  tf && code=0 || code=$?
+  check "upload exits 0" '[ $code -eq 0 ]'
+  check "build number is the commit count (2)" 'grep -q "CURRENT_PROJECT_VERSION=2 archive" "$t/calls"'
+  check "ExportOptions says upload" 'grep -q "<string>upload</string>" "$t/repo/build/testflight/ExportOptions.plist"'
+  steps() { sed -En 's/^xcodebuild .* archive$/archive/p; s/^xcodebuild .*-exportArchive.*/export/p; s/^release-gate /gate /p' "$t/calls" | tr '\n' '|'; }
+  check "archive, then the gate on that archive, then export" '[ "$(steps)" = "archive|gate build/testflight/Depot.xcarchive|export|" ]'
+  check "keychain unlocked with the config's password" 'grep -q "^security unlock-keychain -p pw " "$t/calls"'
+  tf --export || true
+  check "--export: ExportOptions says export" 'grep -q "<string>export</string>" "$t/repo/build/testflight/ExportOptions.plist"'
+  : > "$t/gate-fails"
+  tf && code=0 || code=$?
+  check "a failing gate fails the run" '[ $code -ne 0 ]'
+  check "a failing gate stops before export" '[ "$(steps)" = "archive|gate build/testflight/Depot.xcarchive|" ]'
+  rm "$t/gate-fails"
+  echo 'struct App { let x = 1 }' > "$t/repo/App/App.swift"
+  tf && code=0 || code=$?
+  check "a dirty App/ is refused before building" '[ $code -eq 1 ] && [ ! -e "$t/calls" ] && grep -q "commit first" "$t/out"'
+  git -C "$t/repo" checkout -q -- App
+  echo 'debug-only An uncommitted entry' > "$t/repo/bin/release-gate-list.txt"
+  tf && code=0 || code=$?
+  check "a dirty gate list is refused before building" '[ $code -eq 1 ] && [ ! -e "$t/calls" ] && grep -q "commit first" "$t/out"'
+  [ $fail -eq 0 ] || exit 1
+  echo "self-test OK"
+}
+if [ "${1:-}" = --self-test ]; then self_test; exit; fi
+
 cd "$(dirname "$0")/.."
 
-ziel=upload
-[ "${1:-}" = "--export" ] && ziel=export
+target=upload
+[ "${1:-}" = "--export" ] && target=export
 
-if [ -n "$(git status --porcelain -- App Packages project.yml)" ]; then
-  echo "Uncommitted changes in App, Packages or project.yml: commit first, so the build matches a commit." >&2
+if [ -n "$(git status --porcelain -- App Positionen Packages project.yml bin/release-gate bin/release-gate-list.txt)" ]; then
+  echo "Uncommitted changes in App, Positionen, Packages, project.yml or the Release gate: commit first, so the build matches a commit." >&2
   exit 1
 fi
 
@@ -24,16 +77,16 @@ build=$(git rev-list --count HEAD)
 version=$(sed -n 's/^ *MARKETING_VERSION: "\(.*\)"/\1/p' project.yml)
 echo "Depot iOS $version ($build), commit $(git rev-parse --short HEAD)"
 
-ordner=build/testflight
-rm -rf "$ordner"
-mkdir -p "$ordner"
-cat > "$ordner/ExportOptions.plist" <<EOF
+out_dir=build/testflight
+rm -rf "$out_dir"
+mkdir -p "$out_dir"
+cat > "$out_dir/ExportOptions.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>method</key><string>app-store-connect</string>
-  <key>destination</key><string>$ziel</string>
+  <key>destination</key><string>$target</string>
   <key>teamID</key><string>G42DG8HWAK</string>
   <key>signingStyle</key><string>manual</string>
   <key>signingCertificate</key><string>Apple Distribution</string>
@@ -53,11 +106,11 @@ if [ -z "${ASC_KEY_ID:-}" ] && [ -f "$HOME/.appstoreconnect/config" ]; then
   ASC_KEY_ID=$(sed -n 's/^ASC_KEY_ID=//p' "$HOME/.appstoreconnect/config")
   ASC_ISSUER_ID=$(sed -n 's/^ASC_ISSUER_ID=//p' "$HOME/.appstoreconnect/config")
 fi
-# The distribution certificate's own keychain (docs/testflight.md, "Signing"): the App Manager key cannot use
-# Apple's cloud-managed certificate, so the export signs with the profile "Depot iOS App Store".
-schluesselbund="$HOME/.appstoreconnect/signing/elternmonate.keychain-db"
-passwort=$(sed -n 's/^ASC_KEYCHAIN_PASSWORD=//p' "$HOME/.appstoreconnect/config" 2>/dev/null || true)
-if [ -n "$passwort" ]; then security unlock-keychain -p "$passwort" "$schluesselbund"; fi
+# The distribution certificate's own keychain (the access skill, app-store-connect.md, "Distribution signing"): the
+# App Manager key cannot use Apple's cloud-managed certificate, so the export signs with the profile "Depot iOS App Store".
+keychain="$HOME/.appstoreconnect/signing/elternmonate.keychain-db"
+password=$(sed -n 's/^ASC_KEYCHAIN_PASSWORD=//p' "$HOME/.appstoreconnect/config" 2>/dev/null || true)
+if [ -n "$password" ]; then security unlock-keychain -p "$password" "$keychain"; fi
 auth=()
 if [ -n "${ASC_KEY_ID:-}" ]; then
   auth=(-authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
@@ -67,13 +120,14 @@ fi
 xcodegen generate --quiet
 xcodebuild -quiet -project 'Depot.xcodeproj' -scheme 'Depot' -configuration Release \
   -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
-  -destination 'generic/platform=iOS' -archivePath "$ordner/Depot.xcarchive" \
+  -destination 'generic/platform=iOS' -archivePath "$out_dir/Depot.xcarchive" \
   -allowProvisioningUpdates ${auth[@]+"${auth[@]}"} CURRENT_PROJECT_VERSION="$build" archive
-xcodebuild -quiet -exportArchive -archivePath "$ordner/Depot.xcarchive" \
-  -exportOptionsPlist "$ordner/ExportOptions.plist" -exportPath "$ordner" -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
+bin/release-gate "$out_dir/Depot.xcarchive"
+xcodebuild -quiet -exportArchive -archivePath "$out_dir/Depot.xcarchive" \
+  -exportOptionsPlist "$out_dir/ExportOptions.plist" -exportPath "$out_dir" -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
 
-if [ "$ziel" = upload ]; then
+if [ "$target" = upload ]; then
   echo "Uploaded $version ($build). It shows in App Store Connect › TestFlight once processing finishes (5–30 minutes)."
 else
-  echo "Exported to $ordner/Depot.ipa, not uploaded."
+  echo "Exported to $out_dir/Depot.ipa, not uploaded."
 fi
