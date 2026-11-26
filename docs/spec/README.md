@@ -31,7 +31,7 @@ The plan's 16 decisions (`docs/plan.md`) and ADRs 0001–0003 apply. On top:
 2. **Badge on the app icon** (e.g. red Prüfungen)? Not in v1.
 3. **App-Mitteilungen while the app is open:** shown as banners all the same.
 4. **The web page's own nav bar** (Portfolio · Trades · ☰) stays; the native bar shows the page title, and no back button since every visit replaces (Depot ADR 0008). Hiding the web bar for the app is a later Depot change.
-5. **Leaving the app:** links to other hosts open in Safari (`UIApplication.open`).
+5. **Other sites:** links to other hosts open in a Safari sheet inside the app (`SFSafariViewController`, AB-8); the Main Operator asked to stay in the app (2026-11-26). The Access login's own outside links (Cloudflare's footer) still open in Safari: no share links live there, and the login screen is the window's root, so leaving it for Safari loses nothing.
 
 ## Copy awaiting approval
 

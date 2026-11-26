@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where a link opens (spec AB-1, AB-8, DF-1, DF-2): Depot pages in Hotwire, its Cloudflare Access login in the
-/// app's own web view, PDFs and the CSV export in a native preview, every other site outside the app.
+/// app's own web view, PDFs and the CSV export in a native preview, every other site in a Safari sheet inside the app.
 public enum LinkPolicy {
     public enum Destination: Equatable, Sendable {
         case app
@@ -9,6 +9,7 @@ public enum LinkPolicy {
         case accessLogin
         /// A file the app downloads with its cookies and previews (`/dokumente/:id`, `*.csv`).
         case file
+        /// Another site: http(s) in a Safari sheet over the current page, `mailto:` and `tel:` in their system app.
         case external
     }
 

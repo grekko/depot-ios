@@ -1,5 +1,6 @@
 import DepotKit
 @preconcurrency import HotwireNative
+import SafariServices
 import UIKit
 
 /// Owns the window's root: the Hotwire Navigator, or the Access login before it. Answers the Depot's Basic Auth
@@ -61,6 +62,16 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     func openFile(_ url: URL) {
         guard let presenter = topController() else { return }
         FilePreview.open(url, from: presenter)
+    }
+
+    /// Another site's page (onvista, ING) in a Safari sheet over the current page, so the Main Operator stays in the
+    /// app; swiping it down or its close button returns to the same page (spec AB-8). Not Hotwire's Safari handler: it first
+    /// tries the URL as a universal link, which would open the site's own app.
+    func openExternal(_ url: URL) {
+        guard let presenter = topController() else { return }
+        let safari = SFSafariViewController(url: url)
+        safari.modalPresentationStyle = .pageSheet
+        presenter.present(safari, animated: true)
     }
 
     private func startNavigator(landedAt landed: URL? = nil) {
@@ -160,8 +171,10 @@ struct LinkPolicyRouteHandler: RouteDecisionHandler {
         case .file:
             MainActor.assumeIsolated { AppRouter.shared.openFile(url) }
         case .external:
-            if ["https", "http", "mailto", "tel"].contains(url.scheme ?? "") {
-                MainActor.assumeIsolated { UIApplication.shared.open(url) }
+            switch url.scheme {
+            case "https", "http": MainActor.assumeIsolated { AppRouter.shared.openExternal(url) }
+            case "mailto", "tel": MainActor.assumeIsolated { UIApplication.shared.open(url) }
+            default: break
             }
         }
         return .cancel
