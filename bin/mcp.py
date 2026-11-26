@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-MOBILE_MCP = "@mobilenext/mobile-mcp@1.0.17"
-MOBILECLI = "mobilecli@1.0.23"  # the version MOBILE_MCP bundles (devices.md, "mobile-mcp on a simulator")
+MOBILE_MCP = "@mobilenext/mobile-mcp@1.0.20"
+MOBILECLI = "mobilecli@1.0.24"  # the version MOBILE_MCP bundles (devices.md, "mobile-mcp on a simulator")
 __doc__ = """Call mobile-mcp tools from the shell, in order, in one server process.
 
     MCP_DEVICE=<udid> python3 mcp.py TOOL '{"arg": 1}' [TOOL '{"arg": 2}' ...]
@@ -13,26 +13,32 @@ Port guard: on a simulator, it checks `simulator port <udid>` (the script next t
 $SIMULATOR_BIN overrides it) before every tool, and stops on a shared port. When no agent runs yet, it sends
 mobile_list_elements_on_screen as a warm-up (retried once on a failure, which is usually a timeout: G-SIM-1), runs no
 tool and exits 4: the warm-up leaves the App behind the Home Screen, so relaunch it (`xcrun simctl launch <udid>
-<bundle id>`) and run the same command again. A real iPhone skips the guard.
+<bundle id>`) and run the same command again. Before the warm-up, it waits up to $MCP_TIMEOUT for an `agent install`
+for this device that an earlier call left running, and stops if it still runs, rather than start a second one.
+A real iPhone skips the guard.
 Timeouts: every answer from the server waits at most $MCP_TIMEOUT seconds (default 60; the warm-up's two tries share
 one budget), so no outer `timeout` is needed. When the warm-up fails or times out, it runs `npx -y {mobilecli}
 agent install --device <udid>` (capped at 60 s or $MCP_TIMEOUT, the lower) and prints its answer. Then the agent
-is up: exit 4 as above; or it isn't: exit 1, follow devices.md, "Agent won't start". Each port check is capped at
-$MCP_TIMEOUT too. When everything hangs, the first tool takes up to 5 x $MCP_TIMEOUT + 10 s and each further one
-2 x $MCP_TIMEOUT: give the Bash call a timeout of 600000 ms (5.5 minutes with the default and one tool). SIGTERM
-or SIGINT (a Bash timeout, Ctrl-C) stops the server and the install too.
+is up: exit 4 as above; or it isn't: exit 1, follow G-SIM-12. Each port check is capped at
+$MCP_TIMEOUT too. The whole run is capped at $MCP_DEADLINE seconds (default and maximum 540): what is left then
+stops with exit 1 and runs no further tool, so split long tool lists across calls. With cleanup it stays under 600 s,
+so a Bash timeout of 600000 ms always covers it (a Bash call past its timeout gets SIGTERM, or may be moved to the
+background). SIGTERM or SIGINT (TaskStop, `kill -TERM`, Ctrl-C) SIGKILLs the server and the install at once.
 Exits: 0 ok; 1 a tool returned an error or gave no answer in time, the server died (usually the Bash sandbox: npx
 needs the network, the device its sockets), a bad argument, the agent won't start, or the guard stopped (its message
-says what to do); 4 the agent just started (above); 130/143 stopped by SIGINT/SIGTERM.
+says what to do), an earlier call's agent install still runs, or the run ran out of $MCP_DEADLINE; 4 the agent
+just started (above); 130/143 stopped by SIGINT/SIGTERM.
 Needs the Bash sandbox off. Commit it to the App repo's bin/: the scratchpad is wiped on reboot.
 Tools: mobile_list_elements_on_screen, mobile_click_on_screen_at_coordinates, mobile_type_keys,
-mobile_swipe_on_screen, mobile_launch_app, mobile_take_screenshot. On a simulator, screenshots are more reliable
+mobile_swipe_on_screen, mobile_double_tap_on_screen, mobile_drag_on_screen (x1, y1, x2, y2),
+mobile_launch_app, mobile_take_screenshot. On a simulator, screenshots are more reliable
 with `xcrun simctl io <udid> screenshot f.png`.
 """.replace("MOBILE_MCP", MOBILE_MCP).replace("{mobilecli}", MOBILECLI)
 import json, os, queue, shlex, signal, subprocess, sys, tempfile, threading, time
 
 WARM_UP = "mobile_list_elements_on_screen"
 INSTALL_TIMEOUT = 60  # a first install took 25-45 s on an idle Mac
+DEADLINE = 540  # the whole run; what may follow it (port check floor, kill graces) takes about 15 s, so the Bash call's 600 s always suffice
 
 FAKE_SERVER = r'''
 import json, os, sys
@@ -68,7 +74,7 @@ for line in sys.stdin:
 '''
 
 # `agent install`: prints $FAKE_INSTALL and exits $FAKE_INSTALL_CODE; "hang" waits until SIGTERM, then prints
-# what mobilecli prints then
+# what mobilecli prints then; "deaf" ignores SIGTERM; "slow" answers 3 s after mcp.py's first port check
 FAKE_MOBILECLI = r'''
 import os, signal, sys, time
 d = os.environ["FAKE_DIR"]
@@ -78,18 +84,30 @@ if out == "hang":
     open(d + "/pids", "a").write(f"{os.getpid()}\n")
     signal.signal(signal.SIGTERM, lambda *_: (print('{"status":"error","error":"context canceled"}', flush=True), sys.exit(1)))
     time.sleep(600)
+if out == "slow":  # still runs when mcp.py looks, however slowly it starts (a loaded Mac)
+    end = time.monotonic() + 30
+    while not os.path.exists(d + "/ports") and time.monotonic() < end:
+        time.sleep(0.05)
+    time.sleep(3)
+if out == "deaf":
+    open(d + "/pids", "a").write(f"{os.getpid()}\n")
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    time.sleep(600)
 print(out)
 sys.exit(int(os.environ.get("FAKE_INSTALL_CODE", "0")))
 '''
 
-# answers `port` with the next code of $FAKE_PORT (comma separated; the last one repeats)
+# answers `port` with the next code of $FAKE_PORT after the next of $FAKE_PORT_SLEEP s (comma separated; the last
+# one repeats)
 FAKE_SIMULATOR = r'''#!%s
-import os, sys
+import os, sys, time
 d = os.environ["FAKE_DIR"]
 n = len(open(d + "/ports").read().splitlines()) if os.path.exists(d + "/ports") else 0
 open(d + "/ports", "a").write(" ".join(sys.argv[1:]) + "\n")
 codes = os.environ["FAKE_PORT"].split(",")
 code = int(codes[min(n, len(codes) - 1)])
+sleeps = os.environ.get("FAKE_PORT_SLEEP", "0").split(",")
+time.sleep(float(sleeps[min(n, len(sleeps) - 1)]))
 print({0: "port 13005, not shared", 1: "Port 13005 is shared: tap nothing. Terminate your own agent", 3: "No simulator",
        4: "No devicekit agent runs"}[code], file=sys.stdout if code == 0 else sys.stderr)
 sys.exit(code)
@@ -98,6 +116,7 @@ sys.exit(code)
 
 def self_test():
     with tempfile.TemporaryDirectory() as tmp:
+        dev = f"SIM{os.getpid()}"  # its own: installs() looks Mac-wide, other Sessions run this test too
         fake = os.path.join(tmp, "fake.py")
         with open(fake, "w") as f:
             f.write(FAKE_SERVER)
@@ -115,21 +134,27 @@ def self_test():
             path = os.path.join(tmp, name)
             return open(path).read().splitlines() if os.path.exists(path) else []
 
-        def run(*args, server=fake_cmd, **env):
+        def clear():
             for name in ("started", "tools", "ports", "mobilecli", "pids"):
                 if os.path.exists(os.path.join(tmp, name)):
                     os.remove(os.path.join(tmp, name))
-            env = {**os.environ, "MCP_SERVER": server, "MCP_DEVICE": "SIM", "FAKE_DIR": tmp, "SIMULATOR_BIN": sim,
+
+        def env_for(**extra):
+            env = {**os.environ, "MCP_SERVER": fake_cmd, "MCP_DEVICE": dev, "FAKE_DIR": tmp, "SIMULATOR_BIN": sim,
                    "FAKE_PORT": "0",
-                   "MCP_MOBILECLI": f"{shlex.quote(sys.executable)} {shlex.quote(cli)}", **env}
-            env = {k: v for k, v in env.items() if v is not None}
-            r = subprocess.run([sys.executable, __file__, *args], env=env, capture_output=True, text=True, timeout=30)
+                   "MCP_MOBILECLI": f"{shlex.quote(sys.executable)} {shlex.quote(cli)}", **extra}
+            return {k: v for k, v in env.items() if v is not None}
+
+        def run(*args, server=fake_cmd, **env):
+            clear()
+            r = subprocess.run([sys.executable, __file__, *args], env=env_for(MCP_SERVER=server, **env),
+                               capture_output=True, text=True, timeout=30)
             assert "Traceback" not in r.stderr + r.stdout, r
             return r
 
         click = "mobile_click_on_screen_at_coordinates"
         r = run("ok", '{"x": 1}')
-        assert r.returncode == 0 and r.stdout == '[ok] {"device": "SIM", "x": 1}\n' and read("ports") == ["port SIM"], r
+        assert r.returncode == 0 and r.stdout == f'[ok] {{"device": "{dev}", "x": 1}}\n' and read("ports") == [f"port {dev}"], r
         r = run("ok", "{}", FAKE_PORT="4")  # a read-only first call starts the agent too
         assert r.returncode == 4 and read("tools") == [WARM_UP] and "[warm-up]" in r.stdout, r
         r = run("ok", "{}", "bad", "{}")
@@ -152,7 +177,7 @@ def self_test():
         # port guard: checked before every tool
         r = run("ok", "{}", click, '{"x": 1}', "ok", "{}", click, "{}")
         assert r.returncode == 0 and read("tools") == ["ok", click, "ok", click], r
-        assert read("ports") == ["port SIM"] * 4, read("ports")
+        assert read("ports") == [f"port {dev}"] * 4, read("ports")
         r = run("ok", "{}", "ok", "{}", FAKE_PORT="0,1")  # a tool mobile-mcp may add later is guarded too
         assert r.returncode == 1 and read("tools") == ["ok"] and "copy both blueprint scripts again" in r.stderr, r
         r = run(click, "{}", FAKE_PORT="1")
@@ -161,15 +186,15 @@ def self_test():
         assert r.returncode == 1 and "Terminate your own agent" in r.stderr and read("tools") == ["ok"], r
         r = run(click, "{}", FAKE_PORT="4")
         assert r.returncode == 4 and read("tools") == [WARM_UP] and "[warm-up]" in r.stdout, r
-        assert "xcrun simctl launch SIM" in r.stderr, r
+        assert f"xcrun simctl launch {dev}" in r.stderr, r
         r = run(click, "{}", FAKE_PORT="4", FAKE_WARMUP_FAILS="1")
         assert r.returncode == 4 and read("tools") == [WARM_UP, WARM_UP], r
         r = run(click, "{}", FAKE_PORT="4", FAKE_WARMUP_FAILS="2")  # the agent won't start: mobilecli says why
         assert r.returncode == 1 and read("tools") == [WARM_UP, WARM_UP] and "Agent won't start" in r.stderr, r
-        assert read("mobilecli") == ["agent install --device SIM"] and '{"status":"ok"}' in r.stderr, r
-        assert read("ports") == ["port SIM", "port SIM"], r  # still no agent after the install
+        assert read("mobilecli") == [f"agent install --device {dev}"] and '{"status":"ok"}' in r.stderr, r
+        assert read("ports") == [f"port {dev}", f"port {dev}"], r  # still no agent after the install
         r = run(click, "{}", FAKE_PORT="4,0", FAKE_WARMUP_FAILS="2")  # the install brought it up
-        assert r.returncode == 4 and "xcrun simctl launch SIM" in r.stderr and read("mobilecli"), r
+        assert r.returncode == 4 and f"xcrun simctl launch {dev}" in r.stderr and read("mobilecli"), r
         r = run(click, "{}", FAKE_PORT="4,1", FAKE_WARMUP_FAILS="2")  # up after the install, but on a shared port
         assert r.returncode == 1 and "Terminate your own agent" in r.stderr and "won't start" not in r.stderr, r
         r = run(click, "{}", MCP_TIMEOUT="soon")
@@ -190,41 +215,80 @@ def self_test():
             return r
 
         # timeouts: a hang ends in time, and kills the server's whole process group
-        r = timed("ok", "{}", "hang", "{}", "ok", "{}", MCP_TIMEOUT="1", cap=8, server=wrapped)
-        assert r.returncode == 1 and "[hang] no answer within 1 s" in r.stdout and read("tools") == ["ok", "hang"], r
-        r = timed(click, "{}", FAKE_PORT="4", FAKE_WARMUP_HANG="1", MCP_TIMEOUT="1", cap=8, server=wrapped)
+        r = timed("ok", "{}", "hang", "{}", "ok", "{}", MCP_TIMEOUT="2", cap=10, server=wrapped)
+        assert r.returncode == 1 and "[hang] no answer within 2 s" in r.stdout and read("tools") == ["ok", "hang"], r
+        r = timed(click, "{}", FAKE_PORT="4", FAKE_WARMUP_HANG="1", MCP_TIMEOUT="2", cap=10, server=wrapped)
         assert r.returncode == 1 and read("tools") == [WARM_UP] and read("mobilecli"), r  # no retry after a timeout
-        assert "[warm-up] no answer within 1 s" in r.stdout and "Agent won't start" in r.stderr, r
+        assert "[warm-up] no answer within 2 s" in r.stdout and "Agent won't start" in r.stderr, r
         r = run(click, "{}", FAKE_PORT="4", FAKE_WARMUP_FAILS="2", FAKE_INSTALL='{"status":"error"}',
                 FAKE_INSTALL_CODE="1")
         assert r.returncode == 1 and 'exited 1:\n  {"status":"error"}' in r.stderr, r
-        r = timed(click, "{}", FAKE_PORT="4", FAKE_WARMUP_HANG="1", FAKE_INSTALL="hang", MCP_TIMEOUT="1",
-                  cap=12)  # SIGTERM lets mobilecli print its error
-        assert r.returncode == 1 and "no answer within 1 s, so mcp.py stopped it" in r.stderr, r
+        r = timed(click, "{}", FAKE_PORT="4", FAKE_WARMUP_HANG="1", FAKE_INSTALL="hang", MCP_TIMEOUT="2",
+                  cap=14)  # SIGTERM lets mobilecli print its error
+        assert r.returncode == 1 and "no answer within 2 s, so mcp.py stopped it" in r.stderr, r
         assert '"error":"context canceled"' in r.stderr and "mcp.py stopped it" in r.stderr, r
-        r = timed("ok", "{}", FAKE_INIT_HANG="1", MCP_TIMEOUT="1", cap=8, server=wrapped)
-        assert r.returncode == 1 and "didn't answer initialize within 1 s" in r.stderr and read("tools") == [], r
-        # a signal to mcp.py (a Bash timeout, Ctrl-C) stops the server's process group too
-        for sig, code in ((signal.SIGTERM, 143), (signal.SIGINT, 130)):
-            run(click, "{}")  # clears the files
-            env = {**os.environ, "MCP_SERVER": wrapped, "MCP_DEVICE": "SIM", "FAKE_DIR": tmp, "SIMULATOR_BIN": sim,
-                   "FAKE_PORT": "0"}
-            p = subprocess.Popen([sys.executable, __file__, "hang", "{}"], env=env, stdout=subprocess.PIPE,
-                                 stderr=subprocess.PIPE, text=True)
+        r = timed("ok", "{}", FAKE_INIT_HANG="1", MCP_TIMEOUT="2", cap=10, server=wrapped)
+        assert r.returncode == 1 and "didn't answer initialize within 2 s" in r.stderr and read("tools") == [], r
+        # a signal to mcp.py (TaskStop, Ctrl-C) stops the server's process group, and an install that ignores SIGTERM
+        installing = {"FAKE_PORT": "4", "FAKE_WARMUP_HANG": "1", "MCP_TIMEOUT": "2", "FAKE_INSTALL": "deaf",
+                      "MCP_MOBILECLI": f"sh -c {shlex.quote(shlex.quote(sys.executable) + ' ' + shlex.quote(cli) + ' \"$@\"; exit $?')} sh"}
+        for sig, code, extra, n in ((signal.SIGTERM, 143, installing, 2), (signal.SIGINT, 130, {}, 1),
+                                    (signal.SIGTERM, 143, {}, 1)):
+            clear()
+            p = subprocess.Popen([sys.executable, __file__, "hang", "{}"], env=env_for(MCP_SERVER=wrapped, **extra),
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             deadline = time.monotonic() + 10
-            while not read("pids") and time.monotonic() < deadline:
+            while len(read("pids")) < n and time.monotonic() < deadline:  # the server (the warm-up's), the install
                 time.sleep(0.05)
             p.send_signal(sig)
             out, err = p.communicate(timeout=10)
-            assert p.returncode == code and "Traceback" not in err and read("pids"), (sig, p.returncode, err)
-            assert not any(alive(int(pid)) for pid in read("pids")), (sig, read("pids"))
+            left = [int(pid) for pid in read("pids") if alive(int(pid))]
+            for pid in left:
+                os.kill(pid, signal.SIGKILL)  # a deaf one would linger: don't leave it behind
+            assert p.returncode == code and "Traceback" not in err and len(read("pids")) == n, (sig, p.returncode, err)
+            assert not left, (sig, left)
+        # the run's cap: no tool starts after it, and a hang ends at it
+        r = timed("ok", "{}", "hang", "{}", "ok", "{}", MCP_TIMEOUT="30", MCP_DEADLINE="3", cap=9, server=wrapped)
+        assert r.returncode == 1 and "the run's 3 s ran out during hang" in r.stderr and read("tools") == ["ok", "hang"], r
+        # the 2nd port check ends late; 2.5 s stays under port()'s 5 s floor
+        r = run("ok", "{}", "ok", "{}", FAKE_PORT_SLEEP="0,2.5", MCP_DEADLINE="2.5")
+        assert r.returncode == 1 and "ran out before ok" in r.stderr and read("tools") == ["ok"], r
+        r = run(click, "{}", FAKE_PORT_SLEEP="8", MCP_DEADLINE="1")
+        assert r.returncode == 1 and "ran out during the port check" in r.stderr and read("tools") == [], r
+        r = timed(click, "{}", FAKE_PORT="4", FAKE_WARMUP_HANG="1", MCP_TIMEOUT="30", MCP_DEADLINE="3", cap=9,
+                  server=wrapped)
+        assert r.returncode == 1 and "ran out during the warm-up" in r.stderr and read("mobilecli") == [], r
+        r = timed(click, "{}", FAKE_PORT="4", FAKE_WARMUP_FAILS="2", FAKE_INSTALL="hang", MCP_TIMEOUT="30",
+                  MCP_DEADLINE="3", cap=12)  # the install gets what is left of the run
+        assert r.returncode == 1 and "mcp.py stopped it" in r.stderr and "within 30 s" not in r.stderr, r
+        for bad in ("soon", "0", "-5"):
+            r = run(click, "{}", MCP_DEADLINE=bad)
+            assert r.returncode == 1 and "MCP_DEADLINE" in r.stderr and read("started") == [], r
+        # an earlier call's install still runs for this device: wait for it, start no second one
+        def earlier_install(mode):
+            clear()
+            q = subprocess.Popen([sys.executable, cli, "agent", "install", "--device", dev],
+                                 env={**os.environ, "FAKE_DIR": tmp, "FAKE_INSTALL": mode}, stdout=subprocess.DEVNULL)
+            deadline = time.monotonic() + 10
+            while not read("mobilecli") and time.monotonic() < deadline:
+                time.sleep(0.05)
+            return q
+        q = earlier_install("hang")
+        r = run(click, "{}", FAKE_PORT="4", MCP_TIMEOUT="2")
+        q.terminate(), q.wait()
+        assert r.returncode == 1 and "still runs" in r.stderr and read("tools") == [], r
+        assert read("mobilecli") == [], r  # run() cleared the earlier one's line: no second install
+        q = earlier_install("slow")
+        r = run(click, "{}", FAKE_PORT="4,0", MCP_TIMEOUT="15")
+        q.wait()
+        assert r.returncode == 0 and read("tools") == [click] and read("ports") == [f"port {dev}"] * 2, r
         r = run(click, "{}", click, "{}", FAKE_PORT="3")
-        assert r.returncode == 0 and read("tools") == [click, click] and read("ports") == ["port SIM"], r
+        assert r.returncode == 0 and read("tools") == [click, click] and read("ports") == [f"port {dev}"], r
         plain = os.path.join(tmp, "simulator-644")  # a copy that lost its executable bit
         with open(plain, "w") as f:
             f.write(FAKE_SIMULATOR % sys.executable)
         r = run(click, "{}", SIMULATOR_BIN=plain)
-        assert r.returncode == 0 and read("tools") == [click] and read("ports") == ["port SIM"], r
+        assert r.returncode == 0 and read("tools") == [click] and read("ports") == [f"port {dev}"], r
         r = run(click, "{}", SIMULATOR_BIN=os.path.join(tmp, "missing"))
         assert r.returncode == 1 and "missing" in r.stderr and read("tools") == [], r
     print("self-test OK")
@@ -250,6 +314,24 @@ def main():
         limit = float(os.environ.get("MCP_TIMEOUT") or 60)
     except ValueError:
         sys.exit(f"mcp.py: $MCP_TIMEOUT must be a number of seconds, not {os.environ['MCP_TIMEOUT']!r}. Nothing was run.")
+    try:
+        total = min(DEADLINE, float(os.environ.get("MCP_DEADLINE") or DEADLINE))
+    except ValueError:
+        total = 0
+    if total <= 0:
+        sys.exit(f"mcp.py: $MCP_DEADLINE must be a positive number of seconds, not {os.environ['MCP_DEADLINE']!r}. "
+                 f"Nothing was run.")
+    end = time.monotonic() + total
+
+    def until(seconds):
+        """The deadline for a wait of seconds, within the run's cap."""
+        return min(time.monotonic() + seconds, end)
+
+    def over():
+        return time.monotonic() >= end
+
+    def ran_out(when):
+        stop(1, f"mcp.py: the run's {total:g} s ran out {when}: ran no further tool. Split the tools across calls.")
 
     server = shlex.split(os.environ.get("MCP_SERVER", f"npx -y {MOBILE_MCP}"))
     log = tempfile.TemporaryFile("w+")
@@ -267,34 +349,43 @@ def main():
     threading.Thread(target=pump, daemon=True).start()
     installing = []  # the mobilecli install, while it runs: a signal stops it too
 
+    def killpg(p, sig):
+        """Returns whether p's process group was still there."""
+        try:
+            os.killpg(p.pid, sig)
+            return True
+        except (ProcessLookupError, PermissionError):
+            return False
+
     def on_signal(sig, _):
-        for p in installing:
-            kill(p, 2)
-        stop(128 + sig, f"mcp.py: stopped by {signal.Signals(sig).name}: stopped the server too.")
+        # SIGKILL at once, no grace: TaskStop SIGKILLs this script about 1.5 s after its SIGTERM (G-SRV-5)
+        for p in [proc, *installing]:
+            killpg(p, signal.SIGKILL)
+        sys.stdout.flush()
+        print(f"mcp.py: stopped by {signal.Signals(sig).name}: killed the server and any agent install too.",
+              file=sys.stderr)
+        sys.exit(128 + sig)
 
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
 
     def kill(p, grace):
         """SIGTERM to p's process group, SIGKILL after grace seconds."""
-        try:
-            os.killpg(p.pid, signal.SIGTERM)
-        except (ProcessLookupError, PermissionError):  # the group is gone: p may still need reaping
-            pass
+        killpg(p, signal.SIGTERM)  # the group may be gone: p may still need reaping
         try:
             p.wait(timeout=grace)
         except subprocess.TimeoutExpired:
-            try:
-                os.killpg(p.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                p.kill()
+            killpg(p, signal.SIGKILL) or p.kill()
             p.wait()
 
-    def shutdown():
+    def close_stdin():
         try:
             proc.stdin.close()
         except OSError:  # BrokenPipeError from flushing what a dead server never read
             pass
+
+    def shutdown():
+        close_stdin()
         kill(proc, 2)
 
     def stop(code, *lines):
@@ -304,10 +395,7 @@ def main():
         sys.exit(code)
 
     def died(what):
-        try:
-            proc.stdin.close()
-        except OSError:
-            pass
+        close_stdin()
         try:
             proc.wait(timeout=5)  # sets the exit code this message names
         except subprocess.TimeoutExpired:
@@ -360,7 +448,7 @@ def main():
         shutdown()
         cli = shlex.split(os.environ.get("MCP_MOBILECLI", f"npx -y {MOBILECLI}")) + ["agent", "install", "--device", device]
         out = tempfile.TemporaryFile("w+")
-        install_limit = min(INSTALL_TIMEOUT, limit)
+        install_limit = round(max(1, min(INSTALL_TIMEOUT, limit, end - time.monotonic())), 1)
         p = subprocess.Popen(cli, stdout=out, stderr=subprocess.STDOUT, text=True, start_new_session=True)
         installing.append(p)
         try:
@@ -382,7 +470,7 @@ def main():
                 agent_started()
             if q.returncode != 4:
                 port_failed(q)
-        stop(1, "mcp.py: the agent won't start. Next: devices.md, \"Agent won't start\" (skill ios-app-pipeline).")
+        stop(1, "mcp.py: the agent won't start. Next: G-SIM-12, \"Agent won't start\" (skill ios-app-pipeline, reference/gotchas-simulator.md).")
 
     def agent_started():
         stop(4, f"mcp.py: the agent is up now, and its start left the App behind the Home Screen (G-SIM-1): "
@@ -392,14 +480,21 @@ def main():
     def port():
         try:  # through the interpreter: a copy that lost its executable bit still runs
             return subprocess.run([sys.executable, simulator, "port", device], capture_output=True, text=True,
-                                  timeout=limit)
+                                  timeout=max(5, until(limit) - time.monotonic()))  # 5: it takes < 1 s
         except subprocess.TimeoutExpired:
+            if over():
+                ran_out("during the port check")
             stop(1, f"mcp.py: `{simulator} port {device}` took over {limit:g} s: tapped nothing, ran no further tool.")
 
     def port_failed(p):
         stop(1, p.stderr.strip() or p.stdout.strip(), f"mcp.py: `{simulator} port {device}` exited {p.returncode}: "
                                                       f"tapped nothing, ran no further tool. If your bin/simulator predates "
                                                       f"exit 4, copy both blueprint scripts again (devices.md, Simulators).")
+
+    def installs():
+        """PIDs of an `agent install` for this device (mobile-mcp's or an earlier mcp.py's) still running."""
+        return subprocess.run(["pgrep", "-f", f"agent install --device {device}( |$)"], capture_output=True,
+                              text=True).stdout.split()
 
     def check_port():
         """Returns False on a real device (no more checks needed); stops on anything but a clear port."""
@@ -411,11 +506,22 @@ def main():
             return True
         if p.returncode == 3:
             return False
+        if p.returncode == 4 and installs():
+            deadline = until(limit)
+            while installs() and time.monotonic() < deadline:
+                time.sleep(0.5)
+            if pids := installs():
+                stop(1, f"mcp.py: an `agent install` for {device} that an earlier call left running (pid "
+                        f"{', '.join(pids)}) still runs: tapped nothing, started no second one. Run this command "
+                        f"again once it has ended.")
+            return check_port()
         if p.returncode == 4:
-            deadline = time.monotonic() + limit  # both tries share it
+            deadline = until(limit)  # both tries share it
             result = tool_call(WARM_UP, {}, "warm-up", deadline)
             if result is True:  # an error answer gets one retry; a timeout (None) does not
                 result = tool_call(WARM_UP, {}, "warm-up", deadline)
+            if result is None and over():
+                ran_out("during the warm-up")
             if result is not False:  # still failing, or no answer in time
                 agent_wont_start()
             agent_started()
@@ -423,7 +529,7 @@ def main():
 
     if call(0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                               "clientInfo": {"name": "mcp.py", "version": "0"}}, "initialize",
-            time.monotonic() + limit) is None:
+            until(limit)) is None:
         stop(1, f"mcp.py: the server didn't answer initialize within {limit:g} s: ran no tool.")
     try:
         proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
@@ -435,7 +541,11 @@ def main():
         # before every tool: whatever call starts the agent hides the App (G-SIM-1), and any tool may tap
         if guard:
             guard = check_port()
-        result = tool_call(tool, args, tool, time.monotonic() + limit)
+        if over():
+            ran_out(f"before {tool}")
+        result = tool_call(tool, args, tool, until(limit))
+        if result is None and over():
+            ran_out(f"during {tool}")
         if result is None:
             stop(1, f"mcp.py: {tool} gave no answer within {limit:g} s: ran no further tool. Raise $MCP_TIMEOUT "
                     f"only for a tool that is slow by nature.")
