@@ -8,7 +8,7 @@
   redirects back), Trades `/trades` (an "Export" link to `/trades.csv`), Status `/status` (a slow "Neu aufbauen",
   REBUILD_DELAY seconds, default 3, then a redirect with a flash notice; a PDF link `/dokumente/1` with
   target=_blank; a "Kaputt" link to `/kaputt`, which answers 500 on every other request, to fail a visit and then
-  heal it with "Erneut versuchen"), Verlierer `/verlierer` ("Heute" / "1 Woche" links; a sheet in the app), a Tradegate link,
+  heal it with "Erneut versuchen"), Verlierer `/verlierer` ("Heute" / "1 Woche" links), a Tradegate link,
   share links to other sites with target=_blank as in the Depot (ING on Verlierer, onvista on Dividenden `/dividenden`
   and on a Wertpapier page `/wertpapiere/<isin>`), and the
   /native/* endpoints of the Handoff contract (204, 415 without JSON). Every link and form visit replaces, as in the
