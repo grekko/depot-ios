@@ -48,11 +48,11 @@ Without it, every page fails in the app. Then:
 
     Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`).
 
-## After the Depot serves the Verlierer rule (`docs/briefs/handoff-depot-verlierer-sheet.md`) and a build with #2
+## After a build without the Verlierer sheet
 
-11. **Verlierer sheet.** Tap Verlierer in the web nav: it opens as a sheet with "Fertig". Tap "1 Woche": the sheet shows the week, no back button. Tap Fertig: the sheet closes.
+11. **Verlierer as a page.** Tap Verlierer in the web nav: it opens like Dividenden, on the main screen with the bar, no sheet, no "Fertig". Tap "1 Woche": the week shows, no back button. Pull down: the page refreshes.
 
-    Passed 2026-11-12 on build 1.0 (43).
+    The sheet version passed 2026-11-12 on build 1.0 (43); the page version is open.
 
 ## After a build with ADR 0004
 

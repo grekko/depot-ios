@@ -1,5 +1,7 @@
 Depot: Verlierer opens as a native sheet in the Depot-App (one path configuration rule)
 
+Superseded 2026-11-26: the Main Operator dropped the sheet; Verlierer opens as a normal page (`docs/spec/path-configuration.md`).
+
 Why: the Main Operator asked that the new "Verlierer" menu item open in a native modal in the Depot-App. The app decides that from the path configuration, and the copy the Depot serves at `GET /native/path_configuration/ios.json` replaces the app's bundled copy once the app is signed in. So without this change the app keeps pushing Verlierer like every other page. The app side (bundled copy, Done button) is grekko/depot-ios#2.
 
 ## Work
