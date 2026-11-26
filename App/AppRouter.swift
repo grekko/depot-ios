@@ -65,7 +65,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     }
 
     /// Another site's page (onvista, ING) in a Safari sheet over the current page, so the Main Operator stays in the
-    /// app; swiping it down or „Fertig“ returns to the same page (spec AB-8). Not Hotwire's Safari handler: it first
+    /// app; swiping it down or its close button returns to the same page (spec AB-8). Not Hotwire's Safari handler: it first
     /// tries the URL as a universal link, which would open the site's own app.
     func openExternal(_ url: URL) {
         guard let presenter = topController() else { return }
