@@ -22,7 +22,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             #endif
             return webView
         }
-        Hotwire.config.showDoneButtonOnModals = true // the Verlierer sheet (spec path-configuration.md)
         Hotwire.registerRouteDecisionHandlers([LinkPolicyRouteHandler()])
         loadPathConfiguration()
     }

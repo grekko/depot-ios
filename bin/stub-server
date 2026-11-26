@@ -8,7 +8,7 @@
   redirects back), Trades `/trades` (an "Export" link to `/trades.csv`), Status `/status` (a slow "Neu aufbauen",
   REBUILD_DELAY seconds, default 3, then a redirect with a flash notice; a PDF link `/dokumente/1` with
   target=_blank; a "Kaputt" link to `/kaputt`, which answers 500 on every other request, to fail a visit and then
-  heal it with "Erneut versuchen"), Verlierer `/verlierer` ("Heute" / "1 Woche" links; a sheet in the app), a Tradegate link, and the
+  heal it with "Erneut versuchen"), Verlierer `/verlierer` ("Heute" / "1 Woche" links), a Tradegate link, and the
   /native/* endpoints of the Handoff contract (204, 415 without JSON). Every link and form visit replaces, as in the
   Depot's layout. PAGE_DELAY (seconds, default 0) slows every page, to watch what shows while one loads.
 - Behind Access, HTTP Basic Auth (user `depot`, password `stub`, or STUB_USER / STUB_PASSWORD) as in the Depot's
