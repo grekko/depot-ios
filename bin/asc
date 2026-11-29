@@ -4,65 +4,211 @@
     bin/asc GET  '/v1/apps?filter[bundleId]=<BUNDLE_ID>'
     bin/asc PATCH /v1/appInfoLocalizations/<id> body.json
     bin/asc POST  /v1/inAppPurchases body.json
+    bin/asc --self-test   checks the signature conversion with a throwaway key, and call() against a stubbed
+                          urlopen; no real key, no network
+
+The App's other helpers load this file (runpy.run_path) and use call(method, path, body) instead of the CLI,
+and fake(fixtures) and run_main() in their self-tests.
 
 The key never enters the repo. ASC_KEY_ID and ASC_ISSUER_ID come from the environment or from
 ~/.appstoreconnect/config (lines KEY=VALUE); the key itself is ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8.
 Prints the JSON response; exits 1 on an HTTP error. Standard library and openssl only.
 """
-import base64, json, os, subprocess, sys, time, urllib.error, urllib.request
+import base64, contextlib, io, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
-ORDNER = os.path.expanduser("~/.appstoreconnect")
+CONFIG_DIR = os.path.expanduser("~/.appstoreconnect")
 
 
-def einstellung(name):
+def setting(name):
     if os.environ.get(name):
         return os.environ[name]
     try:
-        for zeile in open(os.path.join(ORDNER, "config")):
-            k, _, v = zeile.strip().partition("=")
+        for line in open(os.path.join(CONFIG_DIR, "config")):
+            k, _, v = line.strip().partition("=")
             if k == name:
                 return v
     except FileNotFoundError:
         pass
-    sys.exit(f"{name} missing: set it in the environment or in {ORDNER}/config")
+    sys.exit(f"{name} missing: set it in the environment or in {CONFIG_DIR}/config")
 
 
-def b64(daten):
-    return base64.urlsafe_b64encode(daten).rstrip(b"=").decode()
+def b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
 def token():
-    key_id, issuer = einstellung("ASC_KEY_ID"), einstellung("ASC_ISSUER_ID")
-    kopf = b64(json.dumps({"alg": "ES256", "kid": key_id, "typ": "JWT"}).encode())
-    jetzt = int(time.time())
-    inhalt = b64(json.dumps({"iss": issuer, "iat": jetzt, "exp": jetzt + 1200, "aud": "appstoreconnect-v1"}).encode())
-    signiert = f"{kopf}.{inhalt}".encode()
-    der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", f"{ORDNER}/private_keys/AuthKey_{key_id}.p8"],
-                         input=signiert, capture_output=True, check=True).stdout
-    # openssl writes an ASN.1 SEQUENCE of two INTEGERs; JWT wants r and s as 32 bytes each.
+    key_id, issuer = setting("ASC_KEY_ID"), setting("ASC_ISSUER_ID")
+    header = b64(json.dumps({"alg": "ES256", "kid": key_id, "typ": "JWT"}).encode())
+    now = int(time.time())
+    payload = b64(json.dumps({"iss": issuer, "iat": now, "exp": now + 1200, "aud": "appstoreconnect-v1"}).encode())
+    signing_input = f"{header}.{payload}".encode()
+    der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", f"{CONFIG_DIR}/private_keys/AuthKey_{key_id}.p8"],
+                         input=signing_input, capture_output=True, check=True).stdout
+    return f"{header}.{payload}.{b64(der_to_raw(der))}"
+
+
+def der_to_raw(der):
+    """openssl writes an ASN.1 SEQUENCE of two INTEGERs; JWT wants r and s as 32 bytes each."""
     def integer(i):
         n = der[i + 1]
         return int.from_bytes(der[i + 2:i + 2 + n], "big"), i + 2 + n
     r, i = integer(2 + (1 if der[1] & 0x80 else 0))
     s, _ = integer(i)
-    return f"{kopf}.{inhalt}.{b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}"
+    return r.to_bytes(32, "big") + s.to_bytes(32, "big")
+
+
+def call(method, path, body=None):
+    """One request. body is a Python object, sent as UTF-8 JSON (umlauts kept). Returns the parsed JSON response,
+    None when it is empty; exits with the response body on an HTTP error."""
+    method = method.upper()
+    url = path if path.startswith("http") else "https://api.appstoreconnect.apple.com" + path
+    data = None if body is None else json.dumps(body, ensure_ascii=False).encode()
+    request = urllib.request.Request(url, data=data, method=method, headers={
+        "Authorization": f"Bearer {token()}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request) as response:
+            text = response.read().decode()
+    except urllib.error.HTTPError as error:
+        sys.exit(f"bin/asc {method} {path} failed:\n{error.read().decode().strip()}")
+    return json.loads(text) if text.strip() else None
+
+
+def fake(fixtures):
+    """For the helpers' self-tests: a stand-in for call() answering `METHOD path` from fixtures (key -> response
+    body, or a list of bodies answered in turn, the last one repeating), and the list it logs [method, path, body] to."""
+    log, counts = [], {}
+
+    def stub(method, path, body=None):
+        log.append([method, path, json.loads(json.dumps(body))])
+        key = f"{method} {path}"
+        if key not in fixtures:
+            sys.exit(f"fake asc: no fixture for {key}")
+        answers = fixtures[key] if isinstance(fixtures[key], list) else [fixtures[key]]
+        counts[key] = counts.get(key, 0) + 1
+        return answers[min(counts[key], len(answers)) - 1]
+    return stub, log
+
+
+def run_main(module, fx, main, *args):
+    """For the helpers' self-tests: main(*args) in-process with module["asc"] swapped for fake(fx).
+    Returns (exit code, printed output, logged calls)."""
+    real = module["asc"]
+    module["asc"], calls = fake(fx)
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            code = main(*args)
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else (print(e.code, file=out) or 1)
+    finally:
+        module["asc"] = real
+    return code or 0, out.getvalue(), calls
+
+
+def self_test():
+    def der_int(raw):  # minimal DER INTEGER, written apart from der_to_raw so the check isn't circular
+        raw = raw.lstrip(b"\0") or b"\0"
+        raw = b"\0" + raw if raw[0] & 0x80 else raw
+        return bytes([2, len(raw)]) + raw
+    with tempfile.TemporaryDirectory() as tmp:
+        key, pub, sig = (os.path.join(tmp, n) for n in ("k.pem", "pub.pem", "sig.der"))
+        subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", key], check=True)
+        subprocess.run(["openssl", "ec", "-in", key, "-pubout", "-out", pub], check=True, capture_output=True)
+        for n in range(20):  # 20 signatures: some r or s have a high bit (33-byte INTEGER) or a short value
+            data = f"self-test {n}".encode()
+            der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key], input=data,
+                                 capture_output=True, check=True).stdout
+            raw = der_to_raw(der)
+            assert len(raw) == 64, len(raw)
+            body = der_int(raw[:32]) + der_int(raw[32:])
+            with open(sig, "wb") as f:
+                f.write(bytes([0x30, len(body)]) + body)
+            verify = subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub, "-signature", sig],
+                                    input=data, capture_output=True)
+            assert verify.returncode == 0, f"signature {n} does not verify after conversion: {verify.stdout + verify.stderr}"
+    test_call()
+    print("self-test OK")
+
+
+def test_call():
+    global token
+    sent, answers = [], []
+
+    def urlopen(request):
+        sent.append(request)
+        answer = answers.pop(0)
+        if isinstance(answer, int):
+            raise urllib.error.HTTPError(request.full_url, answer, "", {}, io.BytesIO(b'{"errors": "nope"}'))
+        return io.BytesIO(answer.encode())
+
+    real = token, urllib.request.urlopen
+    token, urllib.request.urlopen = (lambda: "T"), urlopen
+    try:
+        answers[:] = ['{"data": {"id": "1"}}', "", 409, "{}"]
+        assert call("patch", "/v1/x", {"name": "Grüße"}) == {"data": {"id": "1"}}
+        r = sent[0]
+        assert (r.get_method(), r.full_url) == ("PATCH", "https://api.appstoreconnect.apple.com/v1/x"), r.full_url
+        assert r.data == '{"name": "Grüße"}'.encode(), r.data  # UTF-8, not \u escapes
+        assert r.get_header("Authorization") == "Bearer T"
+        assert call("DELETE", "/v1/y") is None and sent[1].data is None
+        try:
+            call("POST", "/v1/z", {})
+            raise AssertionError("an HTTP error did not exit")
+        except SystemExit as e:
+            assert str(e.code) == 'bin/asc POST /v1/z failed:\n{"errors": "nope"}', e.code
+        assert call("GET", "https://api.appstoreconnect.apple.com/v1/n?cursor=2") == {}  # a links.next URL
+        assert sent[3].full_url == "https://api.appstoreconnect.apple.com/v1/n?cursor=2", sent[3].full_url
+        test_main(sent, answers)
+    finally:
+        token, urllib.request.urlopen = real
+    stub, log = fake({"GET /a": [1, 2]})
+    assert [stub("GET", "/a"), stub("GET", "/a"), stub("GET", "/a")] == [1, 2, 2] and log[0] == ["GET", "/a", None]
+
+
+def test_main(sent, answers):
+    """The CLI, with urlopen and token already stubbed by test_call: (exit code or message, stdout) per argv."""
+    def cli(*argv):
+        real, out = sys.argv, io.StringIO()
+        sys.argv = ["asc", *argv]
+        try:
+            with contextlib.redirect_stdout(out):
+                main()
+            code = 0
+        except SystemExit as e:
+            code = e.code
+        finally:
+            sys.argv = real
+        return code, out.getvalue()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        good, bad = os.path.join(tmp, "good.json"), os.path.join(tmp, "bad.json")
+        with open(good, "w", encoding="utf-8") as f:
+            f.write('{"name": "Grüße"}')
+        with open(bad, "w") as f:
+            f.write("not json")
+        del sent[:]
+        answers[:] = ['{"name": "Grüße"}', "", 404]
+        assert cli("PATCH", "/v1/x", good) == (0, '{\n "name": "Grüße"\n}\n'), "umlaut body"
+        assert sent[0].data == '{"name": "Grüße"}'.encode(), sent[0].data
+        assert cli("DELETE", "/v1/y") == (0, "\n"), "empty response"
+        assert cli("GET", "/v1/z") == ('bin/asc GET /v1/z failed:\n{"errors": "nope"}', ""), "HTTP error"
+        code, out = cli("POST", "/v1/w", bad)
+        assert str(code).startswith(f"{bad}: not JSON: ") and len(sent) == 3, code
 
 
 def main():
+    if sys.argv[1:] == ["--self-test"]:
+        return self_test()
     if len(sys.argv) < 3:
         sys.exit(__doc__)
-    methode, pfad = sys.argv[1].upper(), sys.argv[2]
-    body = open(sys.argv[3], "rb").read() if len(sys.argv) > 3 else None
-    url = pfad if pfad.startswith("http") else "https://api.appstoreconnect.apple.com" + pfad
-    anfrage = urllib.request.Request(url, data=body, method=methode, headers={
-        "Authorization": f"Bearer {token()}", "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(anfrage) as antwort:
-            text = antwort.read().decode()
-    except urllib.error.HTTPError as fehler:
-        print(fehler.read().decode(), file=sys.stderr)
-        sys.exit(1)
-    print(json.dumps(json.loads(text), indent=1, ensure_ascii=False) if text else "")
+    body = None
+    if len(sys.argv) > 3:
+        try:
+            body = json.load(open(sys.argv[3], encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            sys.exit(f"{sys.argv[3]}: not JSON: {e}")
+    result = call(sys.argv[1], sys.argv[2], body)
+    print("" if result is None else json.dumps(result, indent=1, ensure_ascii=False))
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ __doc__ = """Call mobile-mcp tools from the shell, in order, in one server proce
 Prints each tool's text result. `device` defaults to $MCP_DEVICE (a simulator or iPhone UDID). $MCP_SERVER overrides
 the server command (default: npx -y MOBILE_MCP). Bump the version only when every session on this Mac moves to it,
 or give the odd one its own `MOBILECLI_HOME` (G-SIM-8).
+Sets DO_NOT_TRACK=1 for the server and mobilecli: it turns mobile-mcp's telemetry off (since 1.0.18).
 Port guard: on a simulator, it checks `simulator port <udid>` (the script next to this one, the App's bin/;
 $SIMULATOR_BIN overrides it) before every tool, and stops on a shared port. When no agent runs yet, it sends
 mobile_list_elements_on_screen as a warm-up (retried once on a failure, which is usually a timeout: G-SIM-1), runs no
@@ -38,11 +39,13 @@ import json, os, queue, shlex, signal, subprocess, sys, tempfile, threading, tim
 
 WARM_UP = "mobile_list_elements_on_screen"
 INSTALL_TIMEOUT = 60  # a first install took 25-45 s on an idle Mac
+ENV = {**os.environ, "DO_NOT_TRACK": "1"}  # mobile-mcp's telemetry off, whoever calls
 DEADLINE = 540  # the whole run; what may follow it (port check floor, kill graces) takes about 15 s, so the Bash call's 600 s always suffice
 
 FAKE_SERVER = r'''
 import json, os, sys
 open(os.environ["FAKE_DIR"] + "/started", "w").close()
+open(os.environ["FAKE_DIR"] + "/env", "a").write(f"{os.environ.get('DO_NOT_TRACK')}\n")
 print("noise: not JSON", flush=True)
 warmups = 0
 for line in sys.stdin:
@@ -79,6 +82,7 @@ FAKE_MOBILECLI = r'''
 import os, signal, sys, time
 d = os.environ["FAKE_DIR"]
 open(d + "/mobilecli", "a").write(" ".join(sys.argv[1:]) + "\n")
+open(d + "/env", "a").write(f"{os.environ.get('DO_NOT_TRACK')}\n")
 out = os.environ.get("FAKE_INSTALL", '{"status":"ok"}')
 if out == "hang":
     open(d + "/pids", "a").write(f"{os.getpid()}\n")
@@ -135,7 +139,7 @@ def self_test():
             return open(path).read().splitlines() if os.path.exists(path) else []
 
         def clear():
-            for name in ("started", "tools", "ports", "mobilecli", "pids"):
+            for name in ("started", "tools", "ports", "mobilecli", "pids", "env"):
                 if os.path.exists(os.path.join(tmp, name)):
                     os.remove(os.path.join(tmp, name))
 
@@ -153,7 +157,8 @@ def self_test():
             return r
 
         click = "mobile_click_on_screen_at_coordinates"
-        r = run("ok", '{"x": 1}')
+        r = run("ok", '{"x": 1}', DO_NOT_TRACK=None)  # set for the server even when the caller's env lacks it
+        assert read("env") == ["1"], read("env")
         assert r.returncode == 0 and r.stdout == f'[ok] {{"device": "{dev}", "x": 1}}\n' and read("ports") == [f"port {dev}"], r
         r = run("ok", "{}", FAKE_PORT="4")  # a read-only first call starts the agent too
         assert r.returncode == 4 and read("tools") == [WARM_UP] and "[warm-up]" in r.stdout, r
@@ -189,7 +194,8 @@ def self_test():
         assert f"xcrun simctl launch {dev}" in r.stderr, r
         r = run(click, "{}", FAKE_PORT="4", FAKE_WARMUP_FAILS="1")
         assert r.returncode == 4 and read("tools") == [WARM_UP, WARM_UP], r
-        r = run(click, "{}", FAKE_PORT="4", FAKE_WARMUP_FAILS="2")  # the agent won't start: mobilecli says why
+        r = run(click, "{}", FAKE_PORT="4", FAKE_WARMUP_FAILS="2", DO_NOT_TRACK=None)  # the agent won't start: mobilecli says why
+        assert read("env") == ["1", "1"], read("env")  # the server's, then mobilecli's
         assert r.returncode == 1 and read("tools") == [WARM_UP, WARM_UP] and "Agent won't start" in r.stderr, r
         assert read("mobilecli") == [f"agent install --device {dev}"] and '{"status":"ok"}' in r.stderr, r
         assert read("ports") == [f"port {dev}", f"port {dev}"], r  # still no agent after the install
@@ -338,7 +344,7 @@ def main():
     # own process group: npx leaves mobile-mcp (node) behind otherwise, its agent start still in flight
     # (mobilecli's shared daemon runs in a session of its own, so it survives)
     proc = subprocess.Popen(server, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True,
-                            start_new_session=True)
+                            start_new_session=True, env=ENV)
     lines = queue.Queue()  # the server's stdout, read on a thread so every wait can time out; None at EOF
 
     def pump():
@@ -449,7 +455,7 @@ def main():
         cli = shlex.split(os.environ.get("MCP_MOBILECLI", f"npx -y {MOBILECLI}")) + ["agent", "install", "--device", device]
         out = tempfile.TemporaryFile("w+")
         install_limit = round(max(1, min(INSTALL_TIMEOUT, limit, end - time.monotonic())), 1)
-        p = subprocess.Popen(cli, stdout=out, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        p = subprocess.Popen(cli, stdout=out, stderr=subprocess.STDOUT, text=True, start_new_session=True, env=ENV)
         installing.append(p)
         try:
             p.wait(timeout=install_limit)

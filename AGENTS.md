@@ -12,7 +12,10 @@ The App follows the `ios-app-pipeline` skill with only these Stages: Specificati
 
 ## Layout
 
-`docs/plan.md`, `docs/spec/`, `docs/adr/`, `docs/briefs/`, `bin/` (helpers), `Packages/DepotKit`, `App/`, `Positionen/` (the Positionen-Widget extension), `project.yml` (`xcodegen generate`; the `.xcodeproj` is git-ignored).
+`docs/plan.md`, `docs/spec/`, `docs/adr/`, `docs/briefs/`, `bin/` (helpers), `Packages/DepotKit`, `App/`, `Positionen/` (the Positionen-Widget extension), `project.yml`.
+
+- A Markdown file over about 50 KB comes back cut short from a plain Read: split it at its headings into parts that lie flat beside it, the core listing its parts at the end (a spec: `docs/spec/README.md` "Files"). `bin/md-size` refuses one on every commit; a finished file that is only grepped can be exempted in `bin/md-size-exempt.txt`.
+- `Depot.xcodeproj` is git-ignored and generated from `project.yml`. `bin/git-hooks/` regenerates it after every merge, commit and checkout (setup: the header of `bin/git-hooks/xcodegen`). Without the hooks, run `xcodegen generate` yourself.
 
 ## Where code goes
 
@@ -28,6 +31,8 @@ Run, stub and drive the App on a simulator: `docs/simulator-checks.md`.
 ## TestFlight
 
 `bin/testflight` from a clean checkout. It runs `bin/release-gate` on the archive and stops before the upload if a check fails. A new Debug-only hook needs a line in `bin/release-gate-list.txt` in the same commit.
+
+After `bin/testflight`, run `bin/testflight-wait --build <number>` in the background. Omit `--attach` for this TestFlight-only app.
 
 ## Ground rules
 
