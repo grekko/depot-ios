@@ -1,52 +1,124 @@
-#!/bin/bash
-# Creates the App Store provisioning profiles bin/testflight signs with, and installs them on this Mac.
-# An App Store Connect write: auto mode refuses it for Sessions, so it needs the Main Operator's approval.
-#   Depot iOS App Store             de.grekko.depot-ios              (bundle id 6M669V7RF2, made 2026-11-08)
-#   Depot iOS Positionen App Store  de.grekko.depot-ios.Positionen   (the Positionen-Widget; bundle id made here)
-# Safe to run again: a bundle id or profile that exists already is left alone (an existing profile is not
-# reinstalled; Xcode's -allowProvisioningUpdates or the developer portal fetches it).
-# Uses the team's Apple Distribution certificate 2S8KFH6D3N (expires 2027-10-29), the one in the signing keychain.
-# No Time Sensitive Notifications (skipped 2026-11-11 by the Main Operator); the API can't turn them on anyway.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-mkdir -p tmp
-python3 - <<'PY'
-import base64, json, os, subprocess
+#!/usr/bin/env python3
+"""Creates the App Store provisioning profiles bin/testflight signs with, and installs them on this Mac.
+
+    bin/make-profiles               for each PROFILES row: find or create the bundle ID, create the profile, install it
+    bin/make-profiles --self-test   runs against a fake bin/asc call and a temporary HOME; no network
+
+An App Store Connect write: auto mode refuses it for Sessions, so it needs the Main Operator's approval.
+Safe to run again: a bundle ID or profile that exists is left alone (an existing profile is not reinstalled;
+Xcode's -allowProvisioningUpdates or the developer portal fetches it). Delete a profile to remake it, e.g. after
+turning on a portal-only capability (Time Sensitive Notifications), which a profile made earlier lacks.
+Uses the team's Apple Distribution certificate 2S8KFH6D3N from the signing keychain (expires 2027-10-29).
+The Main Operator skipped Time Sensitive Notifications on 2026-11-11.
+Loads the App's bin/asc.
+"""
+import base64, os, runpy, shutil, sys, tempfile
 from urllib.parse import quote
 
 CERTIFICATE = "2S8KFH6D3N"
-PROFILES = [  # (profile name, bundle identifier, bundle id name)
+PROFILES = [  # (profile name, bundle identifier, bundle ID name)
     ("Depot iOS App Store", "de.grekko.depot-ios", "Depot iOS"),
     ("Depot iOS Positionen App Store", "de.grekko.depot-ios.Positionen", "Depot iOS Positionen"),
 ]
+FOLDERS = ("~/Library/MobileDevice/Provisioning Profiles", "~/Library/Developer/Xcode/UserData/Provisioning Profiles")
+ASC = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "asc"), run_name="asc")  # the App's bin/asc
+asc = ASC.get("call") or sys.exit("bin/asc is older than this script: copy files/bin/asc again")
 
-def asc(method, path, body=None):
-    args = ["bin/asc", method, path]
-    if body is not None:
-        json.dump(body, open("tmp/asc-body.json", "w"))
-        args.append("tmp/asc-body.json")
-    return json.loads(subprocess.run(args, check=True, capture_output=True, text=True).stdout)
 
-for name, identifier, label in PROFILES:
-    if asc("GET", f"/v1/profiles?filter[name]={quote(name)}")["data"]:
-        print(f"{name}: exists, left alone")
-        continue
-    found = [b for b in asc("GET", f"/v1/bundleIds?filter[identifier]={identifier}")["data"]
-             if b["attributes"]["identifier"] == identifier]  # the filter matches prefixes too
-    if found:
-        bundle = found[0]["id"]
-    else:
-        bundle = asc("POST", "/v1/bundleIds", {"data": {"type": "bundleIds", "attributes": {
-            "identifier": identifier, "name": label, "platform": "IOS"}}})["data"]["id"]
-        print(f"{identifier}: bundle id {bundle} created")
-    data = asc("POST", "/v1/profiles", {"data": {"type": "profiles",
-        "attributes": {"name": name, "profileType": "IOS_APP_STORE"},
-        "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle}},
-                          "certificates": {"data": [{"type": "certificates", "id": CERTIFICATE}]}}}})["data"]["attributes"]
-    content = base64.b64decode(data["profileContent"])
-    for folder in ("~/Library/MobileDevice/Provisioning Profiles", "~/Library/Developer/Xcode/UserData/Provisioning Profiles"):
-        folder = os.path.expanduser(folder)
-        os.makedirs(folder, exist_ok=True)
-        open(os.path.join(folder, data["uuid"] + ".mobileprovision"), "wb").write(content)
-    print(f'{data["name"]}: {data["uuid"]}, expires {data["expirationDate"]}')
-PY
+def main():
+    for name, identifier, label in PROFILES:
+        if any(p["attributes"]["name"] == name for p in asc("GET", f"/v1/profiles?filter[name]={quote(name)}")["data"]):
+            print(f"{name}: exists, left alone")
+            continue
+        found = [b for b in asc("GET", f"/v1/bundleIds?filter[identifier]={quote(identifier)}")["data"]
+                 if b["attributes"]["identifier"] == identifier]  # the filter matches prefixes too
+        if found:
+            bundle = found[0]["id"]
+        else:
+            bundle = asc("POST", "/v1/bundleIds", {"data": {"type": "bundleIds", "attributes": {
+                "identifier": identifier, "name": label, "platform": "IOS"}}})["data"]["id"]
+            print(f"{identifier}: bundle ID {bundle} created")
+        data = asc("POST", "/v1/profiles", {"data": {"type": "profiles",
+            "attributes": {"name": name, "profileType": "IOS_APP_STORE"},
+            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle}},
+                              "certificates": {"data": [{"type": "certificates", "id": CERTIFICATE}]}}}})["data"]["attributes"]
+        content = base64.b64decode(data["profileContent"])
+        for folder in FOLDERS:
+            folder = os.path.expanduser(folder)
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, data["uuid"] + ".mobileprovision"), "wb") as f:
+                f.write(content)
+        print(f'{data["name"]}: created {data["uuid"]}, expires {data["expirationDate"]}')
+    return 0
+
+
+def self_test():
+    failures = []
+    name, identifier, label = PROFILES[0]
+    get_profiles = "GET /v1/profiles?filter[name]=" + quote(name)
+    get_bundles = "GET /v1/bundleIds?filter[identifier]=" + quote(identifier)
+    created = {"data": {"id": "p1", "attributes": {"name": name, "uuid": "UUID-1",
+               "expirationDate": "2027-01-01", "profileContent": base64.b64encode(b"profile bytes").decode()}}}
+
+    def case(test, fx, expect=()):
+        home = tempfile.mkdtemp(dir=T)
+        # the cases test the first row; any further row (an extension) exists, so it is skipped
+        fx = dict({"GET /v1/profiles?filter[name]=" + quote(n): {"data": [{"id": "px", "attributes": {"name": n}}]}
+                   for n, _, _ in PROFILES[1:]}, **fx)
+        os.environ["HOME"] = home
+        code, out, calls = ASC["run_main"](globals(), fx, main)
+        errs = ["exit %d" % code] if code else []
+        errs += ["output lacks %r" % e for e in expect if e not in out]
+        if errs:
+            failures.append("%s: %s\n%s" % (test, "; ".join(errs), out))
+        return calls, home
+
+    T, real_home = tempfile.mkdtemp(prefix="make-profiles-test."), os.environ.get("HOME")
+    try:
+        calls, home = case("nothing exists yet", {get_profiles: {"data": []}, get_bundles: {"data": []},
+                                                  "POST /v1/bundleIds": {"data": {"id": "B1"}},
+                                                  "POST /v1/profiles": created},
+                           expect=["bundle ID B1 created", "created UUID-1, expires 2027-01-01"])
+        for folder in FOLDERS:
+            path = os.path.join(home, folder[2:], "UUID-1.mobileprovision")
+            if not os.path.exists(path) or open(path, "rb").read() != b"profile bytes":
+                failures.append("nothing exists yet: profile not written to %s" % path)
+        posts = [c for c in calls if c[0] == "POST" and c[1] == "/v1/profiles"]
+        rel = posts[0][2]["data"]["relationships"] if posts else {}
+        if rel.get("bundleId", {}).get("data", {}).get("id") != "B1" or rel["certificates"]["data"][0]["id"] != CERTIFICATE:
+            failures.append("nothing exists yet: profile POST lacks the new bundle ID or the certificate: %s" % posts)
+
+        calls, _ = case("profile exists", {get_profiles: {"data": [{"id": "p0", "attributes": {"name": name}}]}},
+                        expect=["exists, left alone"])
+        if any(c[0] != "GET" for c in calls):
+            failures.append("profile exists: unexpected write %s" % calls)
+
+        calls, _ = case("prefix-only bundle ID match", {
+            get_profiles: {"data": [{"id": "p9", "attributes": {"name": name + " Old"}}]},
+            get_bundles: {"data": [{"id": "BX", "attributes": {"identifier": identifier + ".Widget"}}]},
+            "POST /v1/bundleIds": {"data": {"id": "B2"}}, "POST /v1/profiles": created},
+            expect=["bundle ID B2 created"])
+        if not any(c[:2] == ["POST", "/v1/bundleIds"] for c in calls):
+            failures.append("prefix-only match: the bundle ID was not created")
+
+        calls, _ = case("bundle ID exists", {get_profiles: {"data": []},
+                                             get_bundles: {"data": [{"id": "B3", "attributes": {"identifier": identifier}}]},
+                                             "POST /v1/profiles": created}, expect=["created UUID-1"])
+        if any(c[:2] == ["POST", "/v1/bundleIds"] for c in calls):
+            failures.append("bundle ID exists: created it again")
+    finally:
+        if real_home is None:
+            os.environ.pop("HOME", None)
+        else:
+            os.environ["HOME"] = real_home
+        shutil.rmtree(T, ignore_errors=True)
+
+    if failures:
+        print("\n".join("FAIL " + f for f in failures))
+        return 1
+    print("self-test OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(self_test() if sys.argv[1:] == ["--self-test"] else main())

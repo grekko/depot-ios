@@ -27,7 +27,8 @@ Rules:
   127.0.0.1 bind); mobile-mcp then reads and taps the other simulator. Terminate only your own agent.
 - A runtime can be listed as available and still fail `simctl create` ("runtime path not found"): create tries the
   next runtime, and reuses an existing simulator only when its runtime is available (and is SIMULATOR_RUNTIME, when
-  set). An App whose tap coordinates were measured on one runtime pins it with SIMULATOR_RUNTIME.
+  set). An App whose tap coordinates were measured on one runtime pins it with SIMULATOR_RUNTIME (a newly installed
+  runtime moves every check onto it).
 Exits: 0 ok, 1 failure or refusal, 2 usage, 3 port: the UDID is no simulator on this Mac (a real device),
 4 port: no agent runs yet (mobile-mcp's first call starts it), 75 cap reached (try again later). Python 3.9 compatible.
 """
