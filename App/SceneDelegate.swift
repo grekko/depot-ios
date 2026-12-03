@@ -26,6 +26,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             #endif
             return webView
         }
+        Hotwire.config.defaultViewController = { url in MainActor.assumeIsolated { DepotWebViewController(url: url) } }
         Hotwire.registerRouteDecisionHandlers([LinkPolicyRouteHandler()])
         loadPathConfiguration()
     }

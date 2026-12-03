@@ -6,8 +6,8 @@ import WebKit
 
 /// Owns the window's root: the tab bar with one Hotwire Navigator per tab (ADR 0006), or the Access login before it.
 /// Sends a page to its tab, answers the Depot's Basic Auth challenge with the native sheet (ADR 0002), opens PDFs and
-/// the CSV export natively, holds an App-Mitteilung's target until a page has loaded signed in (spec AM-3), and keeps
-/// each tab's ☰ menu as its page reports it.
+/// the CSV export natively, holds an App-Mitteilung's target until a page has loaded signed in (spec AM-3) or the Basic
+/// sheet is answered, and keeps each tab's ☰ menu as its page reports it.
 @MainActor
 final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     static let shared = AppRouter()
@@ -17,13 +17,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     private var pending: PushTarget?
     private var submitting: Visitable?
     private var lastUser = ""
-    /// Challenges that came while the Basic sheet was up: one answer covers every tab's web view.
-    private var basicWaiting: [(URLSession.AuthChallengeDisposition, URLCredential?) -> Void] = []
-    /// Each tab's ☰ menu, as its own page last reported it: the ticked item belongs to that page.
-    private var menus: [DepotTab: DepotMenu] = [:]
-    /// The newest page's problem dot, on every tab's button; and the items that carried it (Status).
-    private var problems = false
-    private var dotPaths: Set<String> = []
+    private var basicSheetUp = false
+    private var menus = DepotMenus()
     private var pathConfigurationReloaded = false
 
     func attach(_ window: UIWindow) {
@@ -32,9 +27,10 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     }
 
     /// An App-Mitteilung's target replaces the page in its tab, or in the current tab when it is no tab's page; the
-    /// page already there reloads in place (spec AM-1, AM-6).
+    /// page already there reloads in place (spec AM-1, AM-6). Held while the Access login or the Basic sheet is up: a
+    /// route would take the sheet away unanswered and leave every tab waiting for it (AB-21).
     func open(_ target: PushTarget) {
-        guard tabBar != nil else {
+        guard tabBar != nil, !basicSheetUp else {
             pending = target
             return
         }
@@ -47,9 +43,14 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// (spec AB-17, AB-19, AM-1). A tab not shown yet starts at `url` instead of its own page.
     func show(_ url: URL) {
         guard let tabBar else { return }
+        // Hotwire pushes a visit while its stack has something presented (the PDF preview, a Safari sheet): close it.
+        if tabBar.presentedViewController != nil {
+            tabBar.dismiss(animated: false) { [weak self] in self?.show(url) }
+            return
+        }
         let tab = DepotTab(url: url, base: AppConfig.base) ?? tabBar.current
-        tabBar.select(tab)
         tabBar.navigators[tab]!.route(url, options: VisitOptions(action: .replace))
+        tabBar.select(tab)  // after the route, so the tab's first show finds its page and doesn't load its own first
     }
 
     /// A file download met a login answer: reload the page as a cold boot, which meets Access (the route handler
@@ -64,7 +65,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     func showLogin(_ url: URL) {
         guard !(window?.rootViewController is AccessLoginViewController) else { return }
         tabBar = nil
-        menus = [:]
+        basicSheetUp = false  // the login replaced the window's root, the sheet with it
+        menus = DepotMenus()
         window?.rootViewController = AccessLoginViewController(url: url) { [weak self] landed in
             FilePreview.lastLoginAnswer = nil
             self?.startTabs(landedAt: landed)
@@ -94,20 +96,15 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         window?.rootViewController = tabBar
         // `pending` stays until a page has loaded signed in: if Access takes over first, the next tab bar opens it.
         if let target = pending.map({ $0.url(base: AppConfig.base) }) ?? landed { show(target) }
-        tabBar.activeNavigator.start()  // Portfolio, unless the target already gave its tab a page
+        tabBar.startSelected()  // Portfolio, unless the target already gave its tab a page
     }
 
     /// The page script's `depotMenu` message from one tab's web view (spec AB-17, AB-18).
     func menuArrived(_ body: Any, from webView: WKWebView?) {
         guard let tabBar, let tab = DepotTab.allCases.first(where: { tabBar.navigators[$0]!.session.webView === webView })
         else { return }
-        let menu = DepotMenu(message: body, base: AppConfig.base)
-        menus[tab] = menu
-        if let menu {
-            problems = menu.problems
-            dotPaths.formUnion(menu.items.filter(\.dot).map { $0.url.path() })
-        }
-        DepotTab.allCases.forEach(updateMenuButton)
+        // Only the buttons that change: a new one would close the ☰ while the page reloads itself (Portfolio).
+        menus.take(DepotMenu(message: body, base: AppConfig.base), from: tab).forEach(updateMenuButton)
     }
 
     private func updateMenuButton(_ tab: DepotTab) {
@@ -116,7 +113,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     /// A new button each time: one bar button item can't sit in two navigation items, the old page's and the new one's.
     private func menuButton(_ tab: DepotTab) -> UIBarButtonItem? {
-        menus[tab].map { MenuButton.make($0, problems: problems, dotPaths: dotPaths) { [weak self] url in self?.show(url) } }
+        menus.menus[tab].map { MenuButton.make($0, in: menus) { [weak self] url in self?.show(url) } }
     }
 
     private func topController() -> UIViewController? {
@@ -148,16 +145,21 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     private func switchTab(to tab: DepotTab, url: URL) {
         guard let tabBar else { return }
         let top = tabBar.navigators[tab]!.rootViewController.topViewController as? Visitable
-        if top?.currentVisitableURL.absoluteString == url.absoluteString {
+        if DepotTab.isShown(url, top: top?.currentVisitableURL) {
             tabBar.select(tab)
         } else {
             show(url)
         }
     }
 
+    /// Hotwire reports a cancelled or failed visit as finished too. The cold boot that Access cancelled reports from
+    /// the tab bar the login has just replaced, which UIKit lets go a moment later: not a signed-in page (spec AB-9).
     func requestDidFinish(at url: URL) {
-        guard AppConfig.destination(of: url) == .app else { return }
-        if let pending, url == pending.url(base: AppConfig.base) { self.pending = nil }
+        guard tabBar != nil, AppConfig.destination(of: url) == .app else { return }
+        if let target = pending?.url(base: AppConfig.base) {
+            pending = nil
+            if target != url { show(target) }  // held while the Basic sheet was up
+        }
         // The first load of the Depot's path configuration ran before any login, so it got a redirect; the cookies
         // are in place now (spec path-configuration.md).
         if !pathConfigurationReloaded {
@@ -178,16 +180,12 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             return
         }
         log.info("Basic Auth challenge, previous failures \(challenge.previousFailureCount)")
-        basicWaiting.append(completionHandler)
-        guard basicWaiting.count == 1 else { return }  // the sheet is up already: its answer covers this one too
+        basicSheetUp = true
         BasicLoginView.present(on: presenter, user: lastUser, failed: challenge.previousFailureCount > 0) { [weak self] user, password in
-            guard let self else { return }
-            lastUser = user
+            self?.basicSheetUp = false
+            self?.lastUser = user
             FilePreview.lastLoginAnswer = nil
-            let credential = URLCredential(user: user, password: password, persistence: .none)
-            let waiting = basicWaiting
-            basicWaiting = []
-            waiting.forEach { $0(.useCredential, credential) }
+            completionHandler(.useCredential, URLCredential(user: user, password: password, persistence: .none))
         }
     }
 

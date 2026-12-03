@@ -2,17 +2,19 @@
 import UIKit
 import WebKit
 
-/// A Depot page that replaces the one on screen keeps showing that page until it has rendered (spec AB-15, ADR 0004).
-/// Hotwire Native 1.3.1 builds a new controller for every replace visit; on it, the visit starts by covering the web
-/// view with a screenshot it never took, so the screen went blank until the next page rendered.
+/// Every Depot page. One that replaces the page on screen keeps showing that page until it has rendered (spec AB-15,
+/// ADR 0004): Hotwire Native 1.3.1 builds a new controller for every replace visit; on it, the visit starts by covering
+/// the web view with a screenshot it never took, so the screen went blank until the next page rendered. On iPad the tab
+/// bar takes the bar's centre, so the title goes to the leading edge (spec AB-6).
 final class DepotWebViewController: HotwireWebViewController {
     private var previousPage: UIView?
 
     /// Takes the page and the title of `previous`, the controller this one replaces, before the web view leaves it.
-    init(url: URL, replacing previous: UIViewController) {
-        previousPage = previous.view.snapshotView(afterScreenUpdates: false)
+    init(url: URL, replacing previous: UIViewController? = nil) {
+        previousPage = previous?.view.snapshotView(afterScreenUpdates: false)
         super.init(url: url)
-        navigationItem.title = previous.navigationItem.title
+        navigationItem.title = previous?.navigationItem.title
+        if UIDevice.current.userInterfaceIdiom == .pad { navigationItem.style = .editor }
     }
 
     @available(*, unavailable)

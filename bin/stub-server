@@ -18,7 +18,8 @@
   `native-nav` body class when the user agent has the Depot-App's token (handoff-depot-native-nav.md). Status has a
   "Prüfung rot/grün" button that toggles the problem dot (`.alert-dot`) on ☰ and Status. Charts `/charts` links one
   chart `/charts/<isin>`; Trades links back to Portfolio; Wertpapiere `/wertpapiere` and Steuern `/steuern` switch the
-  Jahr.
+  Jahr. The page's `<h1>` shows only without the token: the Depot's pages have none, the app's bar shows the title.
+  Portfolio reloads itself every RELOAD_IN seconds (default 60) with the Depot's `data-reload-in` timer, a morph.
 - Behind Access, HTTP Basic Auth (user `depot`, password `stub`, or STUB_USER / STUB_PASSWORD) as in the Depot's
   ApplicationController: a success sets the `depot_auth` cookie, which then replaces the header.
 - http://127.0.0.1:<port> plays Cloudflare Access: without a valid CF_Authorization cookie the Depot redirects
@@ -79,6 +80,20 @@ def nav():
             + f'</div></details></nav><div class="subbar">Jahr {jahr}</div></header>')
 
 
+# The Depot's self-reloading page (layouts/_head.html.slim): a page with data-reload-in loads itself again.
+RELOAD = """<script>let reloadTimer
+const scheduleReload = () => {
+  clearTimeout(reloadTimer)
+  const seconds = document.querySelector("[data-reload-in]")?.dataset.reloadIn
+  if (seconds) reloadTimer = setTimeout(function reload() {
+    if (document.hidden) return reloadTimer = setTimeout(reload, 5000)
+    window.Turbo ? Turbo.visit(location.href, { action: "replace" }) : location.reload()
+  }, seconds * 1000)
+}
+document.addEventListener("turbo:load", scheduleReload)
+document.addEventListener("turbo:visit", () => clearTimeout(reloadTimer))</script>"""
+
+
 def page(title, body):
     time.sleep(float(os.environ.get("PAGE_DELAY", 0)))
     notices = "".join(f'<p class="flash">{n}</p>' for n in flash)
@@ -98,7 +113,7 @@ display: flex; flex-direction: column; background: Canvas; border: 1px solid #cc
 body.native-nav nav.main {{ display: none }}</style></head>
 <body class="{"native-nav" if native else ""}" style="font-family:-apple-system;margin:0;padding:0 16px 16px">
 {nav() if hasattr(ctx, "path") else ""}
-<h1>{title}</h1>{notices}{body}</body></html>"""
+{"" if native else f"<h1>{title}</h1>"}{notices}{body}{RELOAD}</body></html>"""
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -190,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
                 f'<tr><td>{isin}</td><td><form method="post" action="/vormerkungen/ing/{isin}">'
                 + ('<input type="hidden" name="_method" value="delete"><button>↩︎</button>' if isin in earmarks else '<button>💰</button>')
                 + "</form></td></tr>" for isin in ("DE0007164600", "US0378331005"))
-            body = (f"<p>Depotwert 12.345,67 €</p><table>{rows}</table>"
+            body = (f'<p data-reload-in="{os.environ.get("RELOAD_IN", 60)}">Depotwert 12.345,67 € · {time.strftime("%H:%M:%S")}</p><table>{rows}</table>'
                     '<p><input type="date" name="datum"></p><p><a href="https://www.tradegate.de/">Tradegate</a></p>'
                     + "<p>Zeile</p>" * 30)
             return self.send(200, page("Portfolio", body).encode(), headers=headers)

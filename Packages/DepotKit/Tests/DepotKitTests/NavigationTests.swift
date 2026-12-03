@@ -101,3 +101,94 @@ struct DepotMenuTests {
         for body in bodies { #expect(DepotMenu(message: body, base: base) == nil) }
     }
 }
+
+extension DepotTabTests {
+    /// A fragment is no other page; a trailing slash is a path the Depot doesn't link to, so it stays in the current tab.
+    @Test func fragmentAndTrailingSlash() {
+        #expect(tab("https://depot.grekko.de/#top") == .portfolio)
+        #expect(tab("https://depot.grekko.de/charts#top") == .charts)
+        #expect(tab("https://depot.grekko.de/charts/") == nil)
+    }
+
+    /// AB-20: tapping the selected tab brings its own page back only when another page replaced it.
+    @Test func ownPage() {
+        let url = { (s: String) in URL(string: "https://depot.grekko.de\(s)")! }
+        #expect(DepotTab.charts.isOwnPage(url("/charts"), base: base))
+        #expect(DepotTab.verlierer.isOwnPage(url("/verlierer?zeitraum=woche"), base: base))
+        #expect(!DepotTab.charts.isOwnPage(url("/trades?jahr=2024"), base: base))
+        #expect(!DepotTab.charts.isOwnPage(url("/verlierer"), base: base))
+        #expect(!DepotTab.charts.isOwnPage(nil, base: base))
+    }
+
+    /// AB-19: a link to a tab's page only selects the tab when the tab shows that very page, query included.
+    @Test func shownAlready() {
+        let url = { (s: String) in URL(string: "https://depot.grekko.de\(s)")! }
+        #expect(DepotTab.isShown(url("/"), top: url("/")))
+        #expect(DepotTab.isShown(url("/verlierer?zeitraum=woche"), top: url("/verlierer?zeitraum=woche")))
+        #expect(!DepotTab.isShown(url("/verlierer?zeitraum=woche"), top: url("/verlierer")))
+        #expect(!DepotTab.isShown(url("/"), top: url("/trades")))
+        #expect(!DepotTab.isShown(url("/"), top: nil))
+    }
+}
+
+extension DepotMenuTests {
+    /// The page script always sends both; a message without them reads as "no".
+    @Test func missingFlagsAreFalse() throws {
+        let message: [String: Any] = ["items": [["title": "Status", "href": "https://depot.grekko.de/status"]]]
+        let menu = try #require(DepotMenu(message: message, base: base))
+        #expect(menu.problems == false)
+        #expect(menu.items[0].active == false)
+        #expect(menu.items[0].dot == false)
+    }
+}
+
+@Suite("Every tab's ☰ and the shared problem dot (AB-17, AB-18)")
+struct DepotMenusTests {
+    func menu(active: String = "/trades", dot: Bool) -> DepotMenu {
+        let item = { (title: String, path: String) -> [String: Any] in
+            ["title": title, "href": "https://depot.grekko.de\(path)", "active": path == active, "dot": dot && path == "/status"]
+        }
+        return DepotMenu(message: ["items": [item("Trades", "/trades"), item("Status", "/status")], "problems": dot],
+                         base: base)!
+    }
+
+    /// The newest page knows the Prüfungen: its dot shows on every tab's button and on Status in every tab's menu.
+    @Test func theNewestPageSetsTheDotForEveryTab() {
+        var menus = DepotMenus()
+        #expect(menus.take(menu(dot: false), from: .portfolio) == [.portfolio])
+        #expect(menus.take(menu(active: "/status", dot: true), from: .charts) == DepotTab.allCases)
+        #expect(menus.problems)
+        let status = menus.menus[.portfolio]!.items[1]
+        #expect(menus.dot(status))
+        #expect(!menus.dot(menus.menus[.portfolio]!.items[0]))
+        #expect(menus.take(menu(dot: false), from: .verlierer) == DepotTab.allCases)
+        #expect(!menus.problems)
+        #expect(!menus.dot(status))
+    }
+
+    /// A page that reloads itself (Portfolio every 60 s) sends the same menu again: no button is rebuilt, so an open ☰
+    /// stays open.
+    @Test func theSameMenuChangesNothing() {
+        var menus = DepotMenus()
+        _ = menus.take(menu(dot: true), from: .portfolio)
+        #expect(menus.take(menu(dot: true), from: .portfolio) == [])
+    }
+
+    /// Another page in one tab changes only that tab's ☰ (its ticked item).
+    @Test func anotherPageChangesOnlyItsTab() {
+        var menus = DepotMenus()
+        _ = menus.take(menu(dot: false), from: .portfolio)
+        _ = menus.take(menu(dot: false), from: .charts)
+        #expect(menus.take(menu(active: "/status", dot: false), from: .charts) == [.charts])
+    }
+
+    /// A page without the Depot's nav takes that tab's ☰ away and leaves the dot as it was.
+    @Test func aPageWithoutTheNav() {
+        var menus = DepotMenus()
+        _ = menus.take(menu(dot: true), from: .portfolio)
+        #expect(menus.take(nil, from: .portfolio) == [.portfolio])
+        #expect(menus.menus[.portfolio] == nil)
+        #expect(menus.problems)
+        #expect(menus.take(nil, from: .charts) == [])
+    }
+}

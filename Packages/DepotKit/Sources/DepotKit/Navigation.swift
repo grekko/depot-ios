@@ -25,6 +25,18 @@ public enum DepotTab: String, CaseIterable, Sendable {
     public func url(base: URL) -> URL {
         URL(string: path, relativeTo: base)!.absoluteURL
     }
+
+    /// Whether `top`, the page on the tab's stack, is the tab's own page (any query). Tapping the selected tab brings
+    /// the own page back only when it is not (spec AB-20).
+    public func isOwnPage(_ top: URL?, base: URL) -> Bool {
+        top.flatMap { DepotTab(url: $0, base: base) } == self
+    }
+
+    /// Whether a tab whose page is `top` shows `url` already, query included: a link to it only selects the tab, which
+    /// keeps the page as it is (spec AB-19).
+    public static func isShown(_ url: URL, top: URL?) -> Bool {
+        top?.absoluteString == url.absoluteString
+    }
 }
 
 /// The ☰ menu as the page script reads it from the Depot's `nav.main` (spec AB-17, AB-18): the `.menu-items` links
@@ -57,5 +69,36 @@ public struct DepotMenu: Equatable, Sendable {
         guard !items.isEmpty else { return nil }
         self.items = items
         problems = body["problems"] as? Bool == true
+    }
+}
+
+/// Every tab's ☰ menu, as that tab's own page last reported it (the ticked item belongs to that page), and the problem
+/// dot, which the newest page decides for every tab (spec AB-17, AB-18).
+public struct DepotMenus: Equatable, Sendable {
+    public private(set) var menus: [DepotTab: DepotMenu] = [:]
+    /// The newest page's `problems`: the dot on every tab's ☰ button.
+    public private(set) var problems = false
+    /// The items that carried the dot on the newest page that had one (Status).
+    private var dotPaths: Set<String> = []
+
+    public init() {}
+
+    /// Takes the menu `tab`'s page reported (nil: a page without the Depot's nav). Returns the tabs whose ☰ changed:
+    /// a page that reloads itself sends the same menu again, and rebuilding its button would close an open ☰.
+    public mutating func take(_ menu: DepotMenu?, from tab: DepotTab) -> [DepotTab] {
+        let before = self
+        menus[tab] = menu
+        if let menu {
+            problems = menu.problems
+            let dotted = Set(menu.items.filter(\.dot).map { $0.url.path() })
+            if !dotted.isEmpty { dotPaths = dotted }
+        }
+        let dotChanged = problems != before.problems || dotPaths != before.dotPaths
+        return DepotTab.allCases.filter { dotChanged || menus[$0] != before.menus[$0] }
+    }
+
+    /// Whether `item` shows the orange dot in the menu.
+    public func dot(_ item: DepotMenu.Item) -> Bool {
+        problems && dotPaths.contains(item.url.path())
     }
 }

@@ -44,16 +44,22 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
 
     /// The tab already selected: a ☰ item may have replaced its page; the tab's own page comes back (AB-20).
     func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
-        if tab == selectedTab, let depotTab = DepotTab(rawValue: tab.identifier),
-           let top = navigators[depotTab]!.rootViewController.topViewController as? Visitable,
-           DepotTab(url: top.currentVisitableURL, base: AppConfig.base) != depotTab {
-            AppRouter.shared.show(depotTab.url(base: AppConfig.base))
+        if tab == selectedTab, let depotTab = DepotTab(rawValue: tab.identifier) {
+            let top = navigators[depotTab]!.rootViewController.topViewController as? Visitable
+            if !depotTab.isOwnPage(top?.currentVisitableURL, base: AppConfig.base) {
+                AppRouter.shared.show(depotTab.url(base: AppConfig.base))
+            }
         }
         return true
     }
 
     func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
-        activeNavigator.start()  // only the first time: it does nothing once the tab has a page
+        startSelected()
+    }
+
+    /// The selected tab loads its own page the first time it shows; a tab that a route gave its page keeps that one.
+    func startSelected() {
+        if activeNavigator.rootViewController.viewControllers.isEmpty { activeNavigator.start() }
     }
 }
 
@@ -79,18 +85,18 @@ extension DepotTab {
 /// button and on the item that carries it (Status). Orange, never red: the Main Operator needs cyan/orange.
 @MainActor
 enum MenuButton {
-    static func make(_ menu: DepotMenu, problems: Bool, dotPaths: Set<String>, open: @escaping (URL) -> Void) -> UIBarButtonItem {
+    static func make(_ menu: DepotMenu, in menus: DepotMenus, open: @escaping (URL) -> Void) -> UIBarButtonItem {
         let dot = UIImage(systemName: "circle.fill")?.withTintColor(.systemOrange, renderingMode: .alwaysOriginal)
         let actions = menu.items.map { item in
             let action = UIAction(title: item.title, state: item.active ? .on : .off) { _ in open(item.url) }
-            if problems, dotPaths.contains(item.url.path()) {
+            if menus.dot(item) {
                 action.image = dot
                 action.accessibilityLabel = String(localized: "menu.item.problems", defaultValue: "\(item.title), Probleme")
             }
             return action
         }
         let button = UIBarButtonItem(image: UIImage(systemName: "line.3.horizontal"), menu: UIMenu(children: actions))
-        if problems {
+        if menus.problems {
             var badge = UIBarButtonItem.Badge.indicator()
             badge.backgroundColor = .systemOrange
             button.badge = badge
