@@ -12,12 +12,6 @@ struct BasicLoginView: View {
 
     enum Field { case user, password }
 
-    /// Orange, never red: the Main Operator needs cyan/orange. Darker in light mode (#B34D00, 4.7:1 on the sheet),
-    /// where the system orange only reaches 2.1:1.
-    private static let failureColor = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark ? .systemOrange : UIColor(red: 0xB3 / 255, green: 0x4D / 255, blue: 0, alpha: 1)
-    })
-
     var body: some View {
         NavigationStack {
             Form {
@@ -37,7 +31,7 @@ struct BasicLoginView: View {
                 } footer: {
                     if failed {
                         Text(String(localized: "login.failed", defaultValue: "Benutzer oder Passwort stimmt nicht."))
-                            .foregroundStyle(Self.failureColor)
+                            .foregroundStyle(Color(uiColor: .problemOrange))
                     }
                 }
                 Button(String(localized: "login.submit", defaultValue: "Anmelden"), action: send)

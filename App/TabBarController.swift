@@ -81,12 +81,20 @@ extension DepotTab {
     }
 }
 
+extension UIColor {
+    /// Orange, never red: the Main Operator needs cyan/orange. Darker in light mode (#B34D00), where the system orange
+    /// only reaches about 2.1:1.
+    static let problemOrange = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .systemOrange : UIColor(red: 0xB3 / 255, green: 0x4D / 255, blue: 0, alpha: 1)
+    }
+}
+
 /// The ☰ button (spec AB-17, AB-18): the Depot's menu items, the page on screen ticked, the orange problem dot on the
 /// button and on the item that carries it (Status). Orange, never red: the Main Operator needs cyan/orange.
 @MainActor
 enum MenuButton {
     static func make(_ menu: DepotMenu, in menus: DepotMenus, open: @escaping (URL) -> Void) -> UIBarButtonItem {
-        let dot = UIImage(systemName: "circle.fill")?.withTintColor(.systemOrange, renderingMode: .alwaysOriginal)
+        let dot = UIImage(systemName: "circle.fill")?.withTintColor(.problemOrange, renderingMode: .alwaysOriginal)
         let actions = menu.items.map { item in
             let action = UIAction(title: item.title, state: item.active ? .on : .off) { _ in open(item.url) }
             if menus.dot(item) {
@@ -98,7 +106,7 @@ enum MenuButton {
         let button = UIBarButtonItem(image: UIImage(systemName: "line.3.horizontal"), menu: UIMenu(children: actions))
         if menus.problems {
             var badge = UIBarButtonItem.Badge.indicator()
-            badge.backgroundColor = .systemOrange
+            badge.backgroundColor = .problemOrange
             button.badge = badge
             button.accessibilityLabel = String(localized: "menu.label.problems", defaultValue: "Menü, Probleme")
         } else {

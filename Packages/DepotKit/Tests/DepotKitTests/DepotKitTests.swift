@@ -52,6 +52,7 @@ struct LinkPolicyTests {
         #expect(dest("https://www.tradegate.de/") == .external)
         #expect(dest("http://depot.grekko.de/") == .external)
         #expect(dest("https://depot.grekko.de.evil.com/dokumente/1") == .external)
+        #expect(dest("about:blank") == .external)
     }
 }
 
