@@ -13,6 +13,13 @@
   and on a Wertpapier page `/wertpapiere/<isin>`), and the
   /native/* endpoints of the Handoff contract (204, 415 without JSON). Every link and form visit replaces, as in the
   Depot's layout. PAGE_DELAY (seconds, default 0) slows every page, to watch what shows while one loads.
+- Every page has the Depot's bar as in its layout (`nav.main` with Portfolio, Charts, Losers and the ☰ `.menu-items`,
+  `.active` on the page's link, Trades, Wertpapiere and Steuern carrying the page's `jahr`), hidden with the
+  `native-nav` body class when the user agent has the Depot-App's token (handoff-depot-native-nav.md). Status has a
+  "Prüfung rot/grün" button that toggles the problem dot (`.alert-dot`) on ☰ and Status. Charts `/charts` links one
+  chart `/charts/<isin>`; Trades links back to Portfolio; Wertpapiere `/wertpapiere` and Steuern `/steuern` switch the
+  Jahr. The page's `<h1>` shows only without the token: the Depot's pages have none, the app's bar shows the title.
+  Portfolio reloads itself every RELOAD_IN seconds (default 60) with the Depot's `data-reload-in` timer, a morph.
 - Behind Access, HTTP Basic Auth (user `depot`, password `stub`, or STUB_USER / STUB_PASSWORD) as in the Depot's
   ApplicationController: a success sets the `depot_auth` cookie, which then replaces the header.
 - http://127.0.0.1:<port> plays Cloudflare Access: without a valid CF_Authorization cookie the Depot redirects
@@ -26,7 +33,7 @@
 Every request is logged, /native/* with its body. Turbo comes from the turbo-rails gem on this Mac (TURBO_JS
 overrides). Standard library only.
 """
-import base64, glob, json, os, secrets, sys, time
+import base64, glob, json, os, secrets, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
@@ -41,6 +48,10 @@ TURBO = os.environ.get("TURBO_JS") or next(iter(
         "~/.local/share/mise/installs/ruby/*/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js")), reverse=True)), None)
 tokens, auth_cookies, earmarks, flash = set(), set(), set(), []
 kaputt = [0]
+problems = [False]
+ctx = threading.local()  # the request's path, jahr and user agent, for the bar
+NATIVE_NAV = "Depot-App native-nav/"
+MAIN = [("Portfolio", "/"), ("Charts", "/charts"), ("Losers", "/verlierer")]
 PDF = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "
        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj "
        b"4 0 obj<</Length 44>>stream\nBT /F1 18 Tf 20 70 Td (Abrechnung Stub) Tj ET\nendstream endobj "
@@ -52,19 +63,57 @@ def jwt():
     return f"{part({'alg': 'none'})}.{part({'exp': int(time.time()) + 730 * 3600, 'n': secrets.token_hex(4)})}.sig"
 
 
+def nav():
+    """The Depot's layout bar (app/views/layouts/application.html.slim), the selectors the app reads."""
+    def link(label, href, active, inner=""):
+        return f'<a href="{href}"{' class="active" aria-current="page"' if active else ""}>{label}{inner}</a>'
+    path, jahr = ctx.path, ctx.jahr
+    dot = '<span class="alert-dot" title="Prüfungen mit Problemen" aria-label="Probleme"></span>' if problems[0] else ""
+    menu = [("Trades", f"/trades?jahr={jahr}", path == "/trades"), ("Dividenden", "/dividenden", path == "/dividenden"),
+            ("Status", "/status", path == "/status"), ("Wertpapiere", f"/wertpapiere?jahr={jahr}", path.startswith("/wertpapiere")),
+            ("Steuern &amp; Gebühren", f"/steuern?jahr={jahr}", path == "/steuern")]
+    in_menu = any(active for *_, active in menu)
+    return ('<header class="top"><nav class="main" aria-label="Hauptnavigation"><span class="brand">Depot</span>'
+            + "".join(link(label, href, path == href or path.startswith(href + "/") and href != "/") for label, href in MAIN)
+            + f'<details class="menu"><summary{' class="active"' if in_menu else ""} aria-label="Menü">☰{dot}</summary><div class="menu-items">'
+            + "".join(link(label, href, active, dot if label == "Status" else "") for label, href, active in menu)
+            + f'</div></details></nav><div class="subbar">Jahr {jahr}</div></header>')
+
+
+# The Depot's self-reloading page (layouts/_head.html.slim): a page with data-reload-in loads itself again.
+RELOAD = """<script>let reloadTimer
+const scheduleReload = () => {
+  clearTimeout(reloadTimer)
+  const seconds = document.querySelector("[data-reload-in]")?.dataset.reloadIn
+  if (seconds) reloadTimer = setTimeout(function reload() {
+    if (document.hidden) return reloadTimer = setTimeout(reload, 5000)
+    window.Turbo ? Turbo.visit(location.href, { action: "replace" }) : location.reload()
+  }, seconds * 1000)
+}
+document.addEventListener("turbo:load", scheduleReload)
+document.addEventListener("turbo:visit", () => clearTimeout(reloadTimer))</script>"""
+
+
 def page(title, body):
     time.sleep(float(os.environ.get("PAGE_DELAY", 0)))
     notices = "".join(f'<p class="flash">{n}</p>' for n in flash)
     flash.clear()
+    native = NATIVE_NAV in getattr(ctx, "agent", "")
     return f"""<!DOCTYPE html><html lang="de"><head><title>{title} · Depot</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
 <meta name="turbo-refresh-method" content="morph"><meta name="turbo-refresh-scroll" content="preserve">
 <script type="module" src="/turbo.min.js"></script>
 <script>addEventListener("click", e => {{ const a = e.target.closest?.("a[href]"); if (a) a.dataset.turboAction = "replace" }}, true)
-addEventListener("submit", e => e.target.dataset.turboAction = "replace", true)</script></head>
-<body style="font-family:-apple-system;margin:0;padding:16px">
-<nav><a href="/">Portfolio</a> · <a href="/trades">Trades</a> · <a href="/status">Status</a> · <a href="/verlierer">Verlierer</a> · <a href="/dividenden">Dividenden</a> · <a href="/wertpapiere/DE0007164600">Wertpapier</a></nav>
-<h1>{title}</h1>{notices}{body}</body></html>"""
+addEventListener("submit", e => e.target.dataset.turboAction = "replace", true)</script>
+<style>nav.main {{ display: flex; gap: 4px; align-items: center; min-height: 48px }} nav.main a {{ padding: 6px; text-decoration: none }}
+nav.main a.active {{ font-weight: 650; background: #eee; border-radius: 6px }} nav.main .menu {{ margin-left: auto; position: relative }}
+nav.main .menu summary {{ list-style: none; font-size: 20px; padding: 6px 10px }} nav.main .menu-items {{ position: absolute; right: 0;
+display: flex; flex-direction: column; background: Canvas; border: 1px solid #ccc; padding: 6px; z-index: 3 }}
+.alert-dot {{ display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: orange; margin-left: 6px }}
+body.native-nav nav.main {{ display: none }}</style></head>
+<body class="{"native-nav" if native else ""}" style="font-family:-apple-system;margin:0;padding:0 16px 16px">
+{nav() if hasattr(ctx, "path") else ""}
+{"" if native else f"<h1>{title}</h1>"}{notices}{body}{RELOAD}</body></html>"""
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -116,13 +165,20 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return headers
 
+    def remember(self):
+        url = urlparse(self.path)
+        ctx.path, ctx.agent = url.path, self.headers.get("User-Agent", "")
+        ctx.jahr = parse_qs(url.query).get("jahr", ["2025"])[0]
+
     def do_GET(self):
+        self.remember()
         url = urlparse(self.path)
         query = parse_qs(url.query)
         if self.headers.get("Host", "").startswith("127.0.0.1"):  # Cloudflare Access
             back = query.get("redirect_url", ["/"])[0]
             form = (f'<form method="post" action="/cdn-cgi/access/pin?redirect_url={quote(back)}">'
                     '<p>Fake Access login: any PIN.</p><input name="pin" autofocus><button>Sign in</button></form>')
+            del ctx.path  # Access has no Depot bar
             return self.send(200, page("Access login", form).replace('<script type="module" src="/turbo.min.js"></script>', "").encode())
         if url.path == "/turbo.min.js" and TURBO:
             return self.send(200, open(TURBO, "rb").read(), "text/javascript")
@@ -149,12 +205,13 @@ class Handler(BaseHTTPRequestHandler):
                 f'<tr><td>{isin}</td><td><form method="post" action="/vormerkungen/ing/{isin}">'
                 + ('<input type="hidden" name="_method" value="delete"><button>↩︎</button>' if isin in earmarks else '<button>💰</button>')
                 + "</form></td></tr>" for isin in ("DE0007164600", "US0378331005"))
-            body = (f"<p>Depotwert 12.345,67 €</p><table>{rows}</table>"
+            body = (f'<p data-reload-in="{os.environ.get("RELOAD_IN", 60)}">Depotwert 12.345,67 € · {time.strftime("%H:%M:%S")}</p><table>{rows}</table>'
                     '<p><input type="date" name="datum"></p><p><a href="https://www.tradegate.de/">Tradegate</a></p>'
                     + "<p>Zeile</p>" * 30)
             return self.send(200, page("Portfolio", body).encode(), headers=headers)
         if url.path == "/trades":
-            return self.send(200, page("Trades", '<p><a href="/trades.csv?jahr=alle">Export</a></p>'
+            return self.send(200, page("Trades", '<p><a href="/">← Portfolio</a> (a tab\'s page: switches tabs)</p>'
+                                       '<p><a href="/trades.csv?jahr=alle">Export</a></p>'
                                        '<p>27.07.2025 PayPal Kauf 10 Stück</p>' + "<p>Zeile</p>" * 30
                                        + '<p><a href="/trades?jahr=2024">2024</a> (same path: morphs)</p>').encode(), headers=headers)
         if url.path == "/trades.csv":
@@ -162,6 +219,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, csv, "text/csv", [*headers, ("Content-Disposition", 'attachment; filename="ausfuehrungen-alle.csv"')])
         if url.path == "/status":
             body = ('<form method="post" action="/status/rebuild"><button>Neu aufbauen</button></form>'
+                    f'<form method="post" action="/status/pruefung"><button>Prüfung {"grün" if problems[0] else "rot"}</button></form>'
                     '<p><a href="/dokumente/1" target="_blank" rel="noopener">Abrechnung 2025-07-27.pdf</a></p>'
                     '<p><a href="/kaputt">Kaputt</a> (500)</p>')
             return self.send(200, page("Status", body).encode(), headers=headers)
@@ -175,6 +233,15 @@ class Handler(BaseHTTPRequestHandler):
             body = ('<p><a href="/verlierer">Heute</a> · <a href="/verlierer?zeitraum=woche">1 Woche</a></p>'
                     f'<p>DAX: <a href="https://wertpapiere.ing.de/Investieren/aktienportrait/DE0007164600" target="_blank" rel="noopener">Stub AG</a> {"−7,9 %" if week else "−3,1 %"}</p>' + "<p>Zeile</p>" * 30)
             return self.send(200, page("Verlierer", body).encode(), headers=headers)
+        if url.path == "/charts":
+            body = '<p><a href="/charts/DE0007164600">Stub AG</a> (one chart: stays in this tab)</p>' + "<p>Kurve</p>" * 30
+            return self.send(200, page("Charts", body).encode(), headers=headers)
+        if url.path.startswith("/charts/"):
+            return self.send(200, page("Stub AG · Chart", '<p><a href="/charts">← Charts</a></p>').encode(), headers=headers)
+        if url.path in ("/wertpapiere", "/steuern"):
+            title = "Wertpapiere" if url.path == "/wertpapiere" else "Steuern &amp; Gebühren"
+            body = f'<p>Jahr: <a href="{url.path}?jahr=2024">2024</a> · <a href="{url.path}?jahr=2025">2025</a> · <a href="{url.path}?jahr=alle">alle</a></p>'
+            return self.send(200, page(title, body).encode(), headers=headers)
         if url.path == "/dividenden":
             body = '<p><a href="https://www.onvista.de/aktien/DE0007164600" target="_blank" rel="noopener">Stub AG</a> 2,10 €</p>'
             return self.send(200, page("Dividenden", body).encode(), headers=headers)
@@ -187,6 +254,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, page("Nicht gefunden", "").encode(), headers=headers)
 
     def do_POST(self):
+        self.remember()
         url = urlparse(self.path)
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if self.headers.get("Host", "").startswith("127.0.0.1") and url.path == "/cdn-cgi/access/pin":
@@ -205,6 +273,10 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/status/rebuild":
             time.sleep(float(os.environ.get("REBUILD_DELAY", 3)))
             flash.append("Neu aufgebaut. Keine Änderungen, nichts geschrieben.")
+            return self.redirect("/status")
+        if url.path == "/status/pruefung":
+            problems[0] = not problems[0]
+            flash.append("Prüfung rot: Bestand ING" if problems[0] else "Alle Prüfungen grün.")
             return self.redirect("/status")
         if url.path.startswith("/vormerkungen/"):
             isin = url.path.rsplit("/", 1)[1]
