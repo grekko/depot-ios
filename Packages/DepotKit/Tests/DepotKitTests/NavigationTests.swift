@@ -192,3 +192,71 @@ struct DepotMenusTests {
         #expect(menus.take(nil, from: .charts) == [])
     }
 }
+
+@Suite("An App-Mitteilung's target held until a page has loaded signed in (AM-3)")
+struct HeldTargetTests {
+    let charts = URL(string: "https://depot.grekko.de/charts")!
+    let verlierer = URL(string: "https://depot.grekko.de/verlierer?zeitraum=woche")!
+    let status = URL(string: "https://depot.grekko.de/status")!
+
+    /// The target itself loaded: nothing more to open.
+    @Test func itsOwnPageClearsIt() {
+        var held = HeldTarget()
+        held.hold(charts)
+        #expect(held.pageLoaded(charts, sheetUp: false) == nil)
+        #expect(held.url == nil)
+    }
+
+    /// Two App-Mitteilungen around one Anmeldung: the newer one wins, the older one never opens over it.
+    @Test func theNewestTargetWins() {
+        var held = HeldTarget()
+        held.hold(charts)
+        held.hold(verlierer)
+        #expect(held.pageLoaded(verlierer, sheetUp: false) == nil)
+        #expect(held.url == nil)
+    }
+
+    /// QA's case: Charts held through Access and routed by the new tab bar, then Verlierer opened before any page
+    /// loaded. Charts' page loads first (one Basic answer serves both tabs): Verlierer is on its way, not opened twice.
+    @Test func aRoutedTargetWaitsForItsOwnPage() {
+        var held = HeldTarget()
+        held.hold(charts)
+        held.routed()
+        held.hold(verlierer)
+        held.routed()
+        #expect(held.pageLoaded(charts, sheetUp: false) == nil)
+        #expect(held.url == verlierer)
+        #expect(held.pageLoaded(verlierer, sheetUp: false) == nil)
+        #expect(held.url == nil)
+    }
+
+    /// Another page loaded (the one the Basic sheet was answered for): the held target opens now, once.
+    @Test func anotherPageOpensIt() {
+        var held = HeldTarget()
+        held.hold(charts)
+        #expect(held.pageLoaded(status, sheetUp: false) == charts)
+        #expect(held.pageLoaded(status, sheetUp: false) == nil)
+    }
+
+    /// While the Basic sheet is up, opening would take it away unanswered: the target waits for the next page.
+    @Test func waitsWhileTheSheetIsUp() {
+        var held = HeldTarget()
+        held.hold(charts)
+        #expect(held.pageLoaded(status, sheetUp: true) == nil)
+        #expect(held.url == charts)
+        #expect(held.pageLoaded(status, sheetUp: false) == charts)
+    }
+
+    /// The target loaded in one tab while another tab's sheet is up: done, not opened again later.
+    @Test func itsOwnPageClearsItWhileTheSheetIsUp() {
+        var held = HeldTarget()
+        held.hold(charts)
+        #expect(held.pageLoaded(charts, sheetUp: true) == nil)
+        #expect(held.url == nil)
+    }
+
+    @Test func nothingHeldOpensNothing() {
+        var held = HeldTarget()
+        #expect(held.pageLoaded(status, sheetUp: false) == nil)
+    }
+}

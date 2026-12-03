@@ -122,3 +122,6 @@ Needs the TestFlight build with ADR 0006 and the Depot's change deployed. Before
     - AM-3 over the Basic sheet: `/__basic_logout`, ☰ › Trades (the sheet shows), then an App-Mitteilung `/`. The sheet stays; after the answer Trades loads, then Portfolio opens. One sheet.
     - A target for a tab not shown yet (`/verlierer?zeitraum=woche`): one `Routing`, no "Navigator starting", one request, the week figure. Switching tabs logs no "Start can only be run".
     - AB-18: on Portfolio, which reloads itself every 6 s, the open ☰ stays open through three reloads.
+    Re-checked 2026-12-03 after QA's second round, on both simulators:
+    - AB-21, two tabs at once without `depot_auth`: `/__basic_logout`, relaunch, an App-Mitteilung `/charts` right after `Debug hooks active` (QA also tapped the Charts tab within a second). Two `Basic Auth challenge` lines a few ms apart, one sheet. Then `/verlierer`, which is held. After the one answer Portfolio and Charts load, then Verlierer opens.
+    - AM-3, two App-Mitteilungen around one Anmeldung: logged out of Access, `/charts` is held, then sign in and `/verlierer?zeitraum=woche` within 2.5 s, before any page has loaded. Two challenges, one sheet; after the answer Charts and Verlierer load once each, the app ends on Verlierer, and there is no further `Routing` (`/charts` doesn't open over it).

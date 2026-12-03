@@ -102,3 +102,37 @@ public struct DepotMenus: Equatable, Sendable {
         problems && dotPaths.contains(item.url.path())
     }
 }
+
+/// An App-Mitteilung's target, held until a page has loaded signed in (spec AM-3): through the Access login, and while
+/// the Basic sheet is up. The newest App-Mitteilung wins.
+public struct HeldTarget: Equatable, Sendable {
+    public private(set) var url: URL?
+    /// The app has routed it (the tab bar is up): it is loading, so another page's load doesn't open it again.
+    private var isRouted = false
+
+    public init() {}
+
+    public mutating func hold(_ url: URL) {
+        self.url = url
+        isRouted = false
+    }
+
+    /// The app routed the held target, from the App-Mitteilung itself or from a new tab bar after the Access login.
+    public mutating func routed() {
+        isRouted = url != nil
+    }
+
+    /// A page finished loading signed in. Returns the held target when it must open now: not when that page was it,
+    /// not while it is loading already, and not while the Basic sheet is up, since opening would take the sheet away
+    /// unanswered.
+    public mutating func pageLoaded(_ loaded: URL, sheetUp: Bool) -> URL? {
+        guard let url else { return nil }
+        if url == loaded {
+            self.url = nil
+            return nil
+        }
+        guard !sheetUp, !isRouted else { return nil }
+        self.url = nil
+        return url
+    }
+}

@@ -14,10 +14,12 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     private var window: UIWindow?
     private var tabBar: TabBarController?
-    private var pending: PushTarget?
+    private var held = HeldTarget()
     private var submitting: Visitable?
     private var lastUser = ""
-    private var basicSheetUp = false
+    /// Challenges waiting for the Basic sheet's answer: one answer covers every tab's web view (two tabs can meet the
+    /// challenge at once, a launch and a quick tab tap).
+    private var basicWaiting: [(URLSession.AuthChallengeDisposition, URLCredential?) -> Void] = []
     private var menus = DepotMenus()
     private var pathConfigurationReloaded = false
 
@@ -30,12 +32,14 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// page already there reloads in place (spec AM-1, AM-6). Held while the Access login or the Basic sheet is up: a
     /// route would take the sheet away unanswered and leave every tab waiting for it (AB-21).
     func open(_ target: PushTarget) {
-        guard tabBar != nil, !basicSheetUp else {
-            pending = target
+        let url = target.url(base: AppConfig.base)
+        held.hold(url)  // the newest target, until its page has loaded: an older one never opens over it
+        guard tabBar != nil, basicWaiting.isEmpty else {
+            log.info("App-Mitteilung held: \(url.path(), privacy: .public)")
             return
         }
-        let url = target.url(base: AppConfig.base)
         log.info("App-Mitteilung opens \(url.path(), privacy: .public)")
+        held.routed()
         show(url)
     }
 
@@ -65,7 +69,9 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     func showLogin(_ url: URL) {
         guard !(window?.rootViewController is AccessLoginViewController) else { return }
         tabBar = nil
-        basicSheetUp = false  // the login replaced the window's root, the sheet with it
+        // The login replaced the window's root, the sheet with it: no challenge is left without an answer.
+        basicWaiting.forEach { $0(.cancelAuthenticationChallenge, nil) }
+        basicWaiting = []
         menus = DepotMenus()
         window?.rootViewController = AccessLoginViewController(url: url) { [weak self] landed in
             FilePreview.lastLoginAnswer = nil
@@ -94,8 +100,9 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         let tabBar = TabBarController(navigatorDelegate: self)
         self.tabBar = tabBar
         window?.rootViewController = tabBar
-        // `pending` stays until a page has loaded signed in: if Access takes over first, the next tab bar opens it.
-        if let target = pending.map({ $0.url(base: AppConfig.base) }) ?? landed { show(target) }
+        // The held target stays until a page has loaded signed in: if Access takes over first, the next tab bar opens it.
+        held.routed()
+        if let target = held.url ?? landed { show(target) }
         tabBar.startSelected()  // Portfolio, unless the target already gave its tab a page
     }
 
@@ -156,10 +163,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// the tab bar the login has just replaced, which UIKit lets go a moment later: not a signed-in page (spec AB-9).
     func requestDidFinish(at url: URL) {
         guard tabBar != nil, AppConfig.destination(of: url) == .app else { return }
-        if let target = pending?.url(base: AppConfig.base) {
-            pending = nil
-            if target != url { show(target) }  // held while the Basic sheet was up
-        }
+        if let target = held.pageLoaded(url, sheetUp: !basicWaiting.isEmpty) { show(target) }
         // The first load of the Depot's path configuration ran before any login, so it got a redirect; the cookies
         // are in place now (spec path-configuration.md).
         if !pathConfigurationReloaded {
@@ -180,12 +184,16 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             return
         }
         log.info("Basic Auth challenge, previous failures \(challenge.previousFailureCount)")
-        basicSheetUp = true
+        basicWaiting.append(completionHandler)
+        guard basicWaiting.count == 1 else { return }  // the sheet is up already: its answer covers this one too
         BasicLoginView.present(on: presenter, user: lastUser, failed: challenge.previousFailureCount > 0) { [weak self] user, password in
-            self?.basicSheetUp = false
-            self?.lastUser = user
+            guard let self else { return }
+            lastUser = user
             FilePreview.lastLoginAnswer = nil
-            completionHandler(.useCredential, URLCredential(user: user, password: password, persistence: .none))
+            let credential = URLCredential(user: user, password: password, persistence: .none)
+            let waiting = basicWaiting
+            basicWaiting = []
+            waiting.forEach { $0(.useCredential, credential) }
         }
     }
 
