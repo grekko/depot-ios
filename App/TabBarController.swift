@@ -3,27 +3,22 @@ import DepotKit
 import UIKit
 import WebKit
 
-/// The tab bar (spec AB-16, ADR 0006): Portfolio, Charts, Verlierer, each with its own Navigator, so a tab keeps its
-/// page while another shows. A tab's Navigator starts the first time the tab shows, so a cold start meets the Basic
-/// Auth challenge once, not three times at once. Not Hotwire's `HotwireTabBarController`: tapping the tab already
-/// selected must bring back the tab's own page (AB-20), which needs the delegate that one keeps for itself.
+/// The tab bar (spec AB-16, ADR 0006, ADR 0007): one tab per link of the Depot's top navigation, each with its own
+/// Navigator, so a tab keeps its page while another shows. A tab's Navigator starts the first time the tab shows, so a
+/// cold start meets the Basic Auth challenge once, not once per tab. Not Hotwire's `HotwireTabBarController`: tapping
+/// the tab already selected must bring back the tab's own page (AB-20), which needs the delegate that one keeps for
+/// itself.
 @MainActor
 final class TabBarController: UITabBarController, UITabBarControllerDelegate {
-    let navigators: [DepotTab: Navigator]
+    private(set) var depotTabs: [DepotTab] = []  // `tabs` is UIKit's
+    private(set) var navigators: [String: Navigator] = [:]  // by the tab's path
+    private unowned let navigatorDelegate: NavigatorDelegate
 
-    init(navigatorDelegate: NavigatorDelegate) {
-        navigators = Dictionary(uniqueKeysWithValues: DepotTab.allCases.map { tab in
-            (tab, Navigator(configuration: .init(name: tab.rawValue, startLocation: tab.url(base: AppConfig.base)),
-                            delegate: navigatorDelegate))
-        })
+    init(_ depotTabs: [DepotTab], navigatorDelegate: NavigatorDelegate) {
+        self.navigatorDelegate = navigatorDelegate
         super.init(nibName: nil, bundle: nil)
-        tabs = DepotTab.allCases.map { tab in
-            UITab(title: tab.title, image: UIImage(systemName: tab.symbol), identifier: tab.rawValue) { [navigators] _ in
-                navigators[tab]!.rootViewController
-            }
-        }
         mode = .tabBar  // no sidebar on iPad
-        delegate = self
+        update(depotTabs)
     }
 
     @available(*, unavailable)
@@ -31,21 +26,49 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         fatalError("init(coder:) has not been implemented")
     }
 
-    var current: DepotTab { selectedTab.flatMap { DepotTab(rawValue: $0.identifier) } ?? .portfolio }
-    var activeNavigator: Navigator { navigators[current]! }
+    /// A path that stays keeps its tab, Navigator and page, and stays selected if it was; when the selected one is gone
+    /// the first tab is selected. The caller starts it (`startSelected`).
+    /// ponytail: at most five tabs work on the iPhone; iOS's "Mehr" list doesn't show a Navigator's page. Handle more
+    /// when the Depot gets a sixth top link (ADR 0007).
+    func update(_ new: [DepotTab]) {
+        let selected = selectedTab?.identifier
+        // UIKit reports a selection while the tabs change: that must not start a tab before the router has routed.
+        delegate = nil
+        defer { delegate = self }
+        depotTabs = new
+        navigators = Dictionary(uniqueKeysWithValues: new.map { tab in
+            (tab.path, navigators[tab.path] ?? Navigator(
+                configuration: .init(name: tab.path, startLocation: tab.url(base: AppConfig.base)),
+                delegate: navigatorDelegate))
+        })
+        tabs = new.map { tab in
+            let navigator = navigators[tab.path]!
+            let item = tabs.first { $0.identifier == tab.path }
+                ?? UITab(title: tab.title, image: UIImage(systemName: tab.symbol), identifier: tab.path) { _ in
+                    navigator.rootViewController
+                }
+            item.title = tab.title
+            return item
+        }
+        selectedTab = tabs.first { $0.identifier == selected } ?? tabs.first
+    }
 
-    func tab(of navigator: Navigator) -> DepotTab? {
+    var current: DepotTab { depotTabs.first { $0.path == selectedTab?.identifier } ?? depotTabs[0] }
+    var activeNavigator: Navigator { navigators[current.path]! }
+
+    /// The path of the tab `navigator` belongs to.
+    func path(of navigator: Navigator) -> String? {
         navigators.first { $0.value === navigator }?.key
     }
 
     func select(_ tab: DepotTab) {
-        selectedTab = self.tab(forIdentifier: tab.rawValue)
+        selectedTab = self.tab(forIdentifier: tab.path)
     }
 
     /// The tab already selected: a ☰ item may have replaced its page; the tab's own page comes back (AB-20).
     func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
-        if tab == selectedTab, let depotTab = DepotTab(rawValue: tab.identifier) {
-            let top = navigators[depotTab]!.rootViewController.topViewController as? Visitable
+        if tab == selectedTab, let depotTab = depotTabs.first(where: { $0.path == tab.identifier }) {
+            let top = navigators[depotTab.path]!.rootViewController.topViewController as? Visitable
             if !depotTab.isOwnPage(top?.currentVisitableURL, base: AppConfig.base) {
                 AppRouter.shared.show(depotTab.url(base: AppConfig.base))
             }
@@ -64,19 +87,13 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
 }
 
 extension DepotTab {
-    var title: String {
-        switch self {
-        case .portfolio: String(localized: "tab.portfolio", defaultValue: "Portfolio")
-        case .charts: String(localized: "tab.charts", defaultValue: "Charts")
-        case .verlierer: String(localized: "tab.verlierer", defaultValue: "Verlierer")
-        }
-    }
-
+    /// The page has no symbol: the app's own for the Depot's three, one neutral symbol for any other (ADR 0007).
     var symbol: String {
-        switch self {
-        case .portfolio: "briefcase"
-        case .charts: "chart.xyaxis.line"
-        case .verlierer: "chart.line.downtrend.xyaxis"
+        switch path {
+        case "/": "briefcase"
+        case "/charts": "chart.xyaxis.line"
+        case "/verlierer": "chart.line.downtrend.xyaxis"
+        default: "doc.text"
         }
     }
 }
@@ -115,17 +132,18 @@ enum MenuButton {
         return button
     }
 
-    /// Posts the Depot's ☰ items to `depotMenu` after every Turbo render: `turbo:load` (a visit, also one the app
+    /// Posts the Depot's top navigation links (the tabs) and ☰ items to `depotMenu` after every Turbo render: `turbo:load` (a visit, also one the app
     /// starts) and `turbo:morph` (a same-page refresh, a Status submit). `textContent`, since the Depot hides `nav.main`
-    /// in the app. A page without `nav.main` posts no items, which takes the button away.
+    /// in the app. A page without `nav.main` posts neither: the button goes, the tabs stay.
     static let script = WKUserScript(source: """
         (() => {
           const post = () => {
             const nav = document.querySelector("nav.main")
+            const tabs = nav ? [...nav.querySelectorAll(":scope > a")].map(a => ({ title: a.textContent, href: a.href })) : []
             const items = nav ? [...nav.querySelectorAll(".menu-items a")].map(a => ({
               title: a.textContent, href: a.href, active: a.classList.contains("active"), dot: !!a.querySelector(".alert-dot")
             })) : []
-            window.webkit.messageHandlers.depotMenu.postMessage({ items, problems: !!nav?.querySelector(".alert-dot") })
+            window.webkit.messageHandlers.depotMenu.postMessage({ tabs, items, problems: !!nav?.querySelector(".alert-dot") })
           }
           document.addEventListener("turbo:load", post)
           document.addEventListener("turbo:morph", post)

@@ -13,6 +13,8 @@
   and on a Wertpapier page `/wertpapiere/<isin>`), and the
   /native/* endpoints of the Handoff contract (204, 415 without JSON). Every link and form visit replaces, as in the
   Depot's layout. PAGE_DELAY (seconds, default 0) slows every page, to watch what shows while one loads.
+- GET /__tabs?main=/,/charts,/verlierer,/dividenden sets the top navigation's links, in that order (also fewer; without
+  `main`, the Depot's three again; `/trades` and `/status` may be among them). Pages show it from their next load.
 - Every page has the Depot's bar as in its layout (`nav.main` with Portfolio, Charts, Losers and the ☰ `.menu-items`,
   `.active` on the page's link, Trades, Wertpapiere and Steuern carrying the page's `jahr`), hidden with the
   `native-nav` body class when the user agent has the Depot-App's token (handoff-depot-native-nav.md). Status has a
@@ -51,7 +53,10 @@ kaputt = [0]
 problems = [False]
 ctx = threading.local()  # the request's path, jahr and user agent, for the bar
 NATIVE_NAV = "Depot-App native-nav/"
-MAIN = [("Portfolio", "/"), ("Charts", "/charts"), ("Losers", "/verlierer")]
+TITLES = {"/": "Portfolio", "/charts": "Charts", "/verlierer": "Losers", "/dividenden": "Dividenden", "/trades": "Trades",
+          "/status": "Status"}
+DEFAULT_MAIN = ["/", "/charts", "/verlierer"]
+main_links = list(DEFAULT_MAIN)  # GET /__tabs changes it
 PDF = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "
        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj "
        b"4 0 obj<</Length 44>>stream\nBT /F1 18 Tf 20 70 Td (Abrechnung Stub) Tj ET\nendstream endobj "
@@ -74,7 +79,7 @@ def nav():
             ("Steuern &amp; Gebühren", f"/steuern?jahr={jahr}", path == "/steuern")]
     in_menu = any(active for *_, active in menu)
     return ('<header class="top"><nav class="main" aria-label="Hauptnavigation"><span class="brand">Depot</span>'
-            + "".join(link(label, href, path == href or path.startswith(href + "/") and href != "/") for label, href in MAIN)
+            + "".join(link(label, href, path == href or path.startswith(href + "/") and href != "/") for href, label in ((h, TITLES[h]) for h in main_links))
             + f'<details class="menu"><summary{' class="active"' if in_menu else ""} aria-label="Menü">☰{dot}</summary><div class="menu-items">'
             + "".join(link(label, href, active, dot if label == "Status" else "") for label, href, active in menu)
             + f'</div></details></nav><div class="subbar">Jahr {jahr}</div></header>')
@@ -192,6 +197,12 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/__logout":
             tokens.clear()
             return self.send(200, b"Access logged out\n", "text/plain")
+        if url.path == "/__tabs":
+            wanted = query["main"][0].split(",") if "main" in query else DEFAULT_MAIN
+            if not all(path in TITLES for path in wanted):
+                return self.send(400, f"main: some of {','.join(TITLES)}\n".encode(), "text/plain")
+            main_links[:] = wanted
+            return self.send(200, f"top navigation: {','.join(wanted)}\n".encode(), "text/plain")
         if url.path == "/__basic_logout":
             auth_cookies.clear()
             return self.send(200, b"depot_auth dropped\n", "text/plain")
