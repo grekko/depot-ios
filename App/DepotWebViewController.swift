@@ -2,17 +2,18 @@
 import UIKit
 import WebKit
 
-/// A Depot page that replaces the one on screen keeps showing that page until it has rendered (spec AB-15, ADR 0004).
+/// Every Depot page: tells the router once it has rendered (spec AB-9). One that replaces the page on screen keeps
+/// showing that page until then (spec AB-15, ADR 0004).
 /// Hotwire Native 1.3.1 builds a new controller for every replace visit; on it, the visit starts by covering the web
 /// view with a screenshot it never took, so the screen went blank until the next page rendered.
 final class DepotWebViewController: HotwireWebViewController {
     private var previousPage: UIView?
 
     /// Takes the page and the title of `previous`, the controller this one replaces, before the web view leaves it.
-    init(url: URL, replacing previous: UIViewController) {
-        previousPage = previous.view.snapshotView(afterScreenUpdates: false)
+    init(url: URL, replacing previous: UIViewController?) {
+        previousPage = previous?.view.snapshotView(afterScreenUpdates: false)
         super.init(url: url)
-        navigationItem.title = previous.navigationItem.title
+        navigationItem.title = previous?.navigationItem.title
     }
 
     @available(*, unavailable)
@@ -38,5 +39,8 @@ final class DepotWebViewController: HotwireWebViewController {
         super.visitableDidRender()
         previousPage?.removeFromSuperview()
         previousPage = nil
+        if let landed = visitableView.webView?.url {
+            AppRouter.shared.pageRendered(requested: initialVisitableURL, landed: landed)
+        }
     }
 }

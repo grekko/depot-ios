@@ -102,9 +102,11 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         return .acceptCustom(DepotWebViewController(url: proposal.url, replacing: previous))
     }
 
-    func requestDidFinish(at url: URL) {
-        guard AppConfig.destination(of: url) == .app else { return }
-        if let pending, url == pending.url(base: AppConfig.base) { self.pending = nil }
+    /// A page rendered, `requested` as the visit named it, `landed` as the web view ended up. Only this means signed
+    /// in: Hotwire's `requestDidFinish` also fires for a visit Access redirected away, with the Depot's URL.
+    func pageRendered(requested: URL, landed: URL) {
+        guard AppConfig.destination(of: landed) == .app else { return }
+        if let pending, requested == pending.url(base: AppConfig.base) { self.pending = nil }
         // The first load of the Depot's path configuration ran before any login, so it got a redirect; the cookies
         // are in place now (spec path-configuration.md).
         if !pathConfigurationReloaded {
