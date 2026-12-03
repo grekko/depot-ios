@@ -3,16 +3,30 @@ import DepotKit
 import UIKit
 import WebKit
 
-/// The tab bar (spec AB-16, ADR 0006, ADR 0007): one tab per link of the Depot's top navigation, each with its own
-/// Navigator, so a tab keeps its page while another shows. A tab's Navigator starts the first time the tab shows, so a
-/// cold start meets the Basic Auth challenge once, not once per tab. Not Hotwire's `HotwireTabBarController`: tapping
-/// the tab already selected must bring back the tab's own page (AB-20), which needs the delegate that one keeps for
-/// itself.
+/// The tab bar (spec AB-16, ADR 0007, ADR 0008): one tab per link of the Depot's top navigation, then the Menü (☰),
+/// each with its own Navigator, so a tab keeps its page while another shows. A web tab shows only its own page; every
+/// other page shows under ☰. A web tab's Navigator starts the first time the tab shows, so a cold start meets the Basic
+/// Auth challenge once, not once per tab; the ☰ Navigator never loads a page of its own. Not Hotwire's
+/// `HotwireTabBarController`: a tap on ☰ must be able to open the list instead of selecting the tab, which needs the
+/// delegate that one keeps for itself.
 @MainActor
 final class TabBarController: UITabBarController, UITabBarControllerDelegate {
+    /// The ☰ tab's identifier, which no path can be.
+    static let menuKey = "menu"
+
     private(set) var depotTabs: [DepotTab] = []  // `tabs` is UIKit's
-    private(set) var navigators: [String: Navigator] = [:]  // by the tab's path
+    private(set) var navigators: [String: Navigator] = [:]  // by the tab's identifier: a web tab's path, or `menuKey`
     private unowned let navigatorDelegate: NavigatorDelegate
+    /// Opens the ☰ list (the router knows the menus).
+    var openList: () -> Void = {}
+
+    private(set) lazy var menuTab: UITab = {
+        let navigator = Navigator(configuration: .init(name: Self.menuKey, startLocation: AppConfig.base),
+                                  delegate: navigatorDelegate)
+        navigators[Self.menuKey] = navigator
+        return UITab(title: String(localized: "menu.label", defaultValue: "Menü"), image: UIImage(systemName: "line.3.horizontal"),
+                     identifier: Self.menuKey) { _ in navigator.rootViewController }
+    }()
 
     init(_ depotTabs: [DepotTab], navigatorDelegate: NavigatorDelegate) {
         self.navigatorDelegate = navigatorDelegate
@@ -27,20 +41,22 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
     }
 
     /// A path that stays keeps its tab, Navigator and page, and stays selected if it was; when the selected one is gone
-    /// the first tab is selected. The caller starts it (`startSelected`).
-    /// ponytail: at most five tabs work on the iPhone; iOS's "Mehr" list doesn't show a Navigator's page. Handle more
-    /// when the Depot gets a sixth top link (ADR 0007).
+    /// the first tab is selected. The ☰ tab stays last, with its page. The caller starts the selected tab
+    /// (`startSelected`).
+    /// ponytail: with ☰, at most four web tabs fit the iPhone before iOS's "Mehr" list, which doesn't show a
+    /// Navigator's page. Handle more when the Depot gets a fifth top link (ADR 0008).
     func update(_ new: [DepotTab]) {
         let selected = selectedTab?.identifier
         // UIKit reports a selection while the tabs change: that must not start a tab before the router has routed.
         delegate = nil
         defer { delegate = self }
         depotTabs = new
+        let menuTab = menuTab
         navigators = Dictionary(uniqueKeysWithValues: new.map { tab in
             (tab.path, navigators[tab.path] ?? Navigator(
                 configuration: .init(name: tab.path, startLocation: tab.url(base: AppConfig.base)),
                 delegate: navigatorDelegate))
-        })
+        }).merging([Self.menuKey: navigators[Self.menuKey]!]) { a, _ in a }
         tabs = new.map { tab in
             let navigator = navigators[tab.path]!
             let item = tabs.first { $0.identifier == tab.path }
@@ -49,29 +65,35 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
                 }
             item.title = tab.title
             return item
-        }
+        } + [menuTab]
         selectedTab = tabs.first { $0.identifier == selected } ?? tabs.first
     }
 
-    var current: DepotTab { depotTabs.first { $0.path == selectedTab?.identifier } ?? depotTabs[0] }
-    var activeNavigator: Navigator { navigators[current.path]! }
+    /// The selected tab's identifier.
+    var currentKey: String { selectedTab?.identifier ?? depotTabs[0].path }
+    var activeNavigator: Navigator { navigators[currentKey]! }
 
-    /// The path of the tab `navigator` belongs to.
-    func path(of navigator: Navigator) -> String? {
+    /// The identifier of the tab `navigator` belongs to.
+    func key(of navigator: Navigator) -> String? {
         navigators.first { $0.value === navigator }?.key
     }
 
-    func select(_ tab: DepotTab) {
-        selectedTab = self.tab(forIdentifier: tab.path)
+    /// Where `url` shows: its web tab, else ☰ (spec AB-17, AB-19, AM-1).
+    func key(for url: URL) -> String {
+        depotTabs.tab(for: url, base: AppConfig.base)?.path ?? Self.menuKey
     }
 
-    /// The tab already selected: a ☰ item may have replaced its page; the tab's own page comes back (AB-20).
+    func select(_ key: String) {
+        selectedTab = tab(forIdentifier: key)
+    }
+
+    /// The ☰ tab goes back to its page; while it is selected, or before anything opened under it, a tap opens the list
+    /// and the selection stays (spec AB-20).
     func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
-        if tab == selectedTab, let depotTab = depotTabs.first(where: { $0.path == tab.identifier }) {
-            let top = navigators[depotTab.path]!.rootViewController.topViewController as? Visitable
-            if !depotTab.isOwnPage(top?.currentVisitableURL, base: AppConfig.base) {
-                AppRouter.shared.show(depotTab.url(base: AppConfig.base))
-            }
+        guard tab == menuTab else { return true }
+        if tab == selectedTab || navigators[Self.menuKey]!.rootViewController.viewControllers.isEmpty {
+            openList()
+            return false
         }
         return true
     }
@@ -80,9 +102,26 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         startSelected()
     }
 
-    /// The selected tab loads its own page the first time it shows; a tab that a route gave its page keeps that one.
+    /// A web tab loads its own page the first time it shows; a tab that a route gave its page keeps that one.
     func startSelected() {
+        guard currentKey != Self.menuKey else { return }
         if activeNavigator.rootViewController.viewControllers.isEmpty { activeNavigator.start() }
+    }
+
+    /// The orange dot on the ☰ tab (spec AB-18): a badge, orange through the tab bar's appearance.
+    func showProblems(_ problems: Bool) {
+        guard (menuTab.badgeValue != nil) != problems else { return }
+        menuTab.badgeValue = problems ? "" : nil
+        if problems, tabBar.standardAppearance.stackedLayoutAppearance.normal.badgeBackgroundColor != .problemOrange {
+            let appearance = tabBar.standardAppearance.copy()
+            for layout in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance,
+                           appearance.compactInlineLayoutAppearance] {
+                layout.normal.badgeBackgroundColor = .problemOrange
+                layout.selected.badgeBackgroundColor = .problemOrange
+            }
+            tabBar.standardAppearance = appearance
+            tabBar.scrollEdgeAppearance = appearance
+        }
     }
 }
 
@@ -106,35 +145,69 @@ extension UIColor {
     }
 }
 
-/// The ☰ button (spec AB-17, AB-18): the Depot's menu items, the page on screen ticked, the orange problem dot on the
-/// button and on the item that carries it (Status). Orange, never red: the Main Operator needs cyan/orange.
+/// The ☰ list (spec AB-17, AB-18): the Depot's menu items of the page on screen, that page ticked, the orange problem
+/// dot on the item that carries it (Status), in a popover at the ☰ tab on both devices. Orange, never red: the Main
+/// Operator needs cyan/orange.
 @MainActor
-enum MenuButton {
-    static func make(_ menu: DepotMenu, in menus: DepotMenus, open: @escaping (URL) -> Void) -> UIBarButtonItem {
-        let dot = UIImage(systemName: "circle.fill")?.withTintColor(.problemOrange, renderingMode: .alwaysOriginal)
-        let actions = menu.items.map { item in
-            let action = UIAction(title: item.title, state: item.active ? .on : .off) { _ in open(item.url) }
-            if menus.dot(item) {
-                action.image = dot
-                action.accessibilityLabel = String(localized: "menu.item.problems", defaultValue: "\(item.title), Probleme")
-            }
-            return action
+final class MenuList: UITableViewController, UIPopoverPresentationControllerDelegate {
+    private let items: [DepotMenu.Item]
+    private let dot: (DepotMenu.Item) -> Bool
+    private let pick: (URL) -> Void
+
+    init(_ items: [DepotMenu.Item], dot: @escaping (DepotMenu.Item) -> Bool, at tab: UITab, pick: @escaping (URL) -> Void) {
+        self.items = items
+        self.dot = dot
+        self.pick = pick
+        super.init(style: .plain)
+        modalPresentationStyle = .popover
+        popoverPresentationController?.sourceItem = tab
+        popoverPresentationController?.delegate = self
+        preferredContentSize = CGSize(width: 260, height: 44 * CGFloat(items.count))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        tableView.isScrollEnabled = false
+        tableView.rowHeight = 44
+        tableView.backgroundColor = .clear
+    }
+
+    /// A popover on the iPhone too, not a sheet.
+    func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection)
+        -> UIModalPresentationStyle { .none }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { items.count }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let item = items[indexPath.row]
+        let cell = UITableViewCell()
+        cell.backgroundColor = .clear
+        var content = cell.defaultContentConfiguration()
+        content.text = item.title
+        if dot(item) {
+            content.image = UIImage(systemName: "circle.fill")?.withTintColor(.problemOrange, renderingMode: .alwaysOriginal)
+            content.imageProperties.maximumSize = CGSize(width: 10, height: 10)
+            cell.accessibilityLabel = String(localized: "menu.item.problems", defaultValue: "\(item.title), Probleme")
         }
-        let button = UIBarButtonItem(image: UIImage(systemName: "line.3.horizontal"), menu: UIMenu(children: actions))
-        if menus.problems {
-            var badge = UIBarButtonItem.Badge.indicator()
-            badge.backgroundColor = .problemOrange
-            button.badge = badge
-            button.accessibilityLabel = String(localized: "menu.label.problems", defaultValue: "Menü, Probleme")
-        } else {
-            button.accessibilityLabel = String(localized: "menu.label", defaultValue: "Menü")
-        }
-        return button
+        cell.contentConfiguration = content
+        cell.accessoryType = item.active ? .checkmark : .none
+        if item.active { cell.accessibilityTraits.insert(.selected) }
+        return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        let url = items[indexPath.row].url
+        dismiss(animated: true) { [pick] in pick(url) }
     }
 
     /// Posts the Depot's top navigation links (the tabs) and ☰ items to `depotMenu` after every Turbo render: `turbo:load` (a visit, also one the app
     /// starts) and `turbo:morph` (a same-page refresh, a Status submit). `textContent`, since the Depot hides `nav.main`
-    /// in the app. A page without `nav.main` posts neither: the button goes, the tabs stay.
+    /// in the app. A page without `nav.main` posts neither: the tabs stay, the list is the newest page's.
     static let script = WKUserScript(source: """
         (() => {
           const post = () => {

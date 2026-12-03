@@ -1,0 +1,18 @@
+# ☰ is the last tab; every page that is no web tab's own shows under it
+
+With ADR 0006 a ☰ item or a link replaced the current tab's page: Trades opened from Portfolio showed under a highlighted Portfolio tab. On 2026-12-03 the Main Operator found that misleading on build 152 and chose option A of `docs/mockups/menu-vs-tabs.html`: ☰ becomes a tab, as the web bar highlights its ☰ on menu pages. This supersedes three parts of ADR 0006: the ☰ button in the app's bar, "every other page replaces the current tab's page" (under "Where a page opens"), and the reason for our own tab bar controller. It also supersedes ADR 0007's limit of five top links and puts back the rule its last bullet narrowed.
+
+- **The Menü tab.** After the tabs read from `nav.main > a` comes a ☰ tab („Menü“), fixed in the app, always last, never part of the stored list. It has its own Navigator, which never loads a page of its own. The ☰ button in the app's bar is gone.
+- **One rule for where a page opens.** A page whose path is a web tab's (any query) shows in that tab; every other Depot page shows under ☰: ☰ items, links in a page (a share tapped in Portfolio or Charts), App-Mitteilungen and the page after the Access login. The "current tab" fallback is gone, so a web tab only ever shows its own page and keeps it, with its scroll position, while something opens under ☰. A link to a web tab's page (the share page's "← Portfolio", carrying `#ISIN`) switches to that tab (AB-19). Tapping the selected tab to get its own page back (old AB-20) is moot and removed: Turbo proposes every form submit's redirect as a new visit, which the same rule places. Known edge: a GET redirect inside one visit isn't proposed again, so the Depot's `/portfolio` (→ `/`) would show Portfolio's page under ☰; the Depot doesn't link to it.
+- **A tap on ☰.** From another tab it goes back to the page last open under ☰. While ☰ is selected, or before anything has opened under it (a fresh start, after the Access login), it opens the list and the selected tab stays. The list is the ☰ items of the page on screen (so its Jahr and tick are right), else the newest menu any page reported; before any, the tab does nothing. It is a popover anchored at the ☰ tab (`UITab` is a popover source item), also on the iPhone.
+- **Our own `UITabBarController`, still.** The reason is now the ☰ tap: `tabBarController(_:shouldSelectTab:)` must be able to open the list instead of selecting the tab, and Hotwire's `HotwireTabBarController` keeps the delegate for itself.
+- **A ☰ link to a tab's page is left out of the ☰**, judged against the tabs when the list shows, not when the page reported it: a menu is stored whole, so a link that has just become a tab leaves the list at once and one that stopped being a tab comes back (QA of ADR 0007).
+- **The problem dot** is a badge on the ☰ tab, orange through the tab bar's appearance (`badgeBackgroundColor`), and on Status in the list. A top link that carries `.alert-dot` gets no dot in the tab bar. A page open under ☰ whose link becomes a tab stays where it is until the next visit. Neither is built.
+- **The limit.** With ☰ taking a slot, four web tabs fit the iPhone before iOS adds its "Mehr" overflow (Apple: from six tabs).
+
+Rejected:
+- **Push with a back button** (B): Portfolio would stay highlighted while Trades shows, the confusion the Main Operator reported.
+- **A sheet over the tabs** (C): covers the tabs, and every page under it needs a close button.
+- **No tab highlighted** while a menu page shows: UIKit has no unselected state (undocumented; not tried).
+- **Leaving it** (D): the report itself.
+- **A ☰ tap that always opens the list**: going back to the page under ☰ would need the list every time.

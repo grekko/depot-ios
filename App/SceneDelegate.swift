@@ -18,7 +18,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // The Depot hides its own nav bar only for this token, so an older build keeps it (ADR 0006).
         Hotwire.config.applicationUserAgentPrefix = "Depot-App native-nav/1;"
         Hotwire.config.makeCustomWebView = { configuration in
-            configuration.userContentController.addUserScript(MenuButton.script)
+            configuration.userContentController.addUserScript(MenuList.script)
             configuration.userContentController.add(MenuMessages(), name: "depotMenu")
             let webView = WKWebView(frame: .zero, configuration: configuration)
             #if DEBUG
@@ -40,7 +40,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 }
 
-/// The page script's ☰ items (`MenuButton.script`), handed to the router with the web view they came from.
+/// The page script's ☰ items (`MenuList.script`), handed to the router with the web view they came from.
 private final class MenuMessages: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated { AppRouter.shared.menuArrived(message.body, from: message.webView) }

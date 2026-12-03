@@ -5,7 +5,7 @@ import Testing
 private let tabs = DepotTab.initial
 private let portfolio = tabs[0], charts = tabs[1], losers = tabs[2]
 
-@Suite("Which tab a page opens in (AB-16, AB-19, AM-1)")
+@Suite("Which tab a page opens in: its web tab, else the Menü (AB-16, AB-19, AM-1)")
 struct DepotTabTests {
     func tab(_ s: String) -> DepotTab? { tabs.tab(for: URL(string: s)!, base: base) }
 
@@ -22,7 +22,7 @@ struct DepotTabTests {
         #expect(tab("https://depot.grekko.de/verlierer?zeitraum=woche") == losers)
     }
 
-    /// A page below a main page (one chart, one loser's chart) stays in the current tab, as every other page.
+    /// A page below a main page (one chart, one share) is no web tab's: it opens under ☰, as every other page.
     @Test(arguments: ["/charts/DE0007164600", "/verlierer/DE0007164600/chart", "/trades?jahr=alle", "/status",
                       "/wertpapiere", "/chartsx"])
     func otherPagesHaveNoTab(path: String) {
@@ -104,7 +104,7 @@ struct DepotMenuTests {
     }
 
     @Test func readsTheItemsInTheDepotsOrder() throws {
-        let menu = try #require(DepotMenu(message: depotMessage, base: base, tabs: tabs))
+        let menu = try #require(DepotMenu(message: depotMessage, base: base))
         #expect(menu.items.map(\.title) == ["Trades", "Dividenden", "Status", "Wertpapiere", "Steuern & Gebühren"])
         #expect(menu.items[0].url.absoluteString == "https://depot.grekko.de/trades?jahr=2024")
         #expect(menu.items.map(\.active) == [true, false, false, false, false])
@@ -115,17 +115,19 @@ struct DepotMenuTests {
     @Test func noProblemsWithoutTheDot() throws {
         var message = depotMessage
         message["problems"] = false
-        #expect(try #require(DepotMenu(message: message, base: base, tabs: tabs)).problems == false)
+        #expect(try #require(DepotMenu(message: message, base: base)).problems == false)
     }
 
-    /// The tabs have their own bar; a menu item for one of them is left out, also one the Depot has just added.
+    /// The tabs have their own bar; a menu item for one of them is left out when the list shows.
     @Test func leavesOutTheTabsPages() throws {
         let message: [String: Any] = ["items": [
             item("Portfolio", "https://depot.grekko.de/"),
             item("Charts", "https://depot.grekko.de/charts"),
             item("Trades", "https://depot.grekko.de/trades?jahr=alle"),
         ], "problems": false]
-        #expect(try #require(DepotMenu(message: message, base: base, tabs: tabs)).items.map(\.title) == ["Trades"])
+        let menu = try #require(DepotMenu(message: message, base: base))
+        #expect(menu.items.count == 3)  // stored whole: the tabs may change before it shows
+        #expect(menu.items(without: tabs, base: base).map(\.title) == ["Trades"])
     }
 
     /// Only the Depot's own pages: another host, a relative or broken href, or an empty title is dropped.
@@ -139,40 +141,46 @@ struct DepotMenuTests {
             "kein Objekt",
             item("Status", "https://depot.grekko.de/status"),
         ], "problems": false]
-        #expect(try #require(DepotMenu(message: message, base: base, tabs: tabs)).items.map(\.title) == ["Status"])
+        #expect(try #require(DepotMenu(message: message, base: base)).items.map(\.title) == ["Status"])
     }
 
     /// A page without the Depot's nav (or a broken message) has no menu: no ☰ button.
     @Test func noItemsNoMenu() {
         let bodies: [Any] = [NSNull(), "x", ["items": [Any]()], ["problems": true], ["items": "x"]]
-        for body in bodies { #expect(DepotMenu(message: body, base: base, tabs: tabs) == nil) }
+        for body in bodies { #expect(DepotMenu(message: body, base: base) == nil) }
     }
 }
 
 extension DepotMenuTests {
-    @Test func aNewTabsPageLeavesTheMenu() throws {
+    /// QA: the tabs are left out when the list shows, not when the menu is stored. A menu stored under three tabs and
+    /// shown under four leaves the new tab's item out; shown under two, it brings the dropped tab's item back.
+    @Test func theTabsAreLeftOutWhenTheListShows() throws {
+        var message = depotMessage
+        message["items"] = [item("Charts", "https://depot.grekko.de/charts")] + (depotMessage["items"] as! [Any])
+        let menu = try #require(DepotMenu(message: message, base: base))
+        #expect(menu.items(without: tabs, base: base).map(\.title)
+                == ["Trades", "Dividenden", "Status", "Wertpapiere", "Steuern & Gebühren"])
         let four = tabs + [DepotTab(path: "/dividenden", title: "Dividenden")]
-        let menu = try #require(DepotMenu(message: depotMessage, base: base, tabs: four))
-        #expect(menu.items.map(\.title) == ["Trades", "Status", "Wertpapiere", "Steuern & Gebühren"])
+        #expect(menu.items(without: four, base: base).map(\.title) == ["Trades", "Status", "Wertpapiere", "Steuern & Gebühren"])
+        let two = [tabs[0], tabs[2]]
+        #expect(menu.items(without: two, base: base).map(\.title)
+                == ["Charts", "Trades", "Dividenden", "Status", "Wertpapiere", "Steuern & Gebühren"])
     }
 }
 
 extension DepotTabTests {
-    /// A fragment is no other page; a trailing slash is a path the Depot doesn't link to, so it stays in the current tab.
+    /// A fragment is no other page; a trailing slash is a path the Depot doesn't link to, so it opens under ☰.
     @Test func fragmentAndTrailingSlash() {
         #expect(tab("https://depot.grekko.de/#top") == portfolio)
         #expect(tab("https://depot.grekko.de/charts#top") == charts)
         #expect(tab("https://depot.grekko.de/charts/") == nil)
     }
 
-    /// AB-20: tapping the selected tab brings its own page back only when another page replaced it.
-    @Test func ownPage() {
-        let url = { (s: String) in URL(string: "https://depot.grekko.de\(s)")! }
-        #expect(charts.isOwnPage(url("/charts"), base: base))
-        #expect(losers.isOwnPage(url("/verlierer?zeitraum=woche"), base: base))
-        #expect(!charts.isOwnPage(url("/trades?jahr=2024"), base: base))
-        #expect(!charts.isOwnPage(url("/verlierer"), base: base))
-        #expect(!charts.isOwnPage(nil, base: base))
+    /// QA: the title is part of a tab, so a renamed link is another list and rebuilds the tab bar.
+    @Test func anotherTitleIsAnotherList() {
+        let renamed = [DepotTab(path: "/", title: "Depot")] + tabs.dropFirst()
+        #expect(renamed.map(\.path) == tabs.map(\.path))
+        #expect(renamed != DepotTab.initial)
     }
 
     /// AB-19: a link to a tab's page only selects the tab when the tab shows that very page, query included.
@@ -190,61 +198,62 @@ extension DepotMenuTests {
     /// The page script always sends both; a message without them reads as "no".
     @Test func missingFlagsAreFalse() throws {
         let message: [String: Any] = ["items": [["title": "Status", "href": "https://depot.grekko.de/status"]]]
-        let menu = try #require(DepotMenu(message: message, base: base, tabs: tabs))
+        let menu = try #require(DepotMenu(message: message, base: base))
         #expect(menu.problems == false)
         #expect(menu.items[0].active == false)
         #expect(menu.items[0].dot == false)
     }
 }
 
-@Suite("Every tab's ☰ and the shared problem dot (AB-17, AB-18)")
+@Suite("Every tab's ☰ items, the list and the shared problem dot (AB-17, AB-18)")
 struct DepotMenusTests {
     func menu(active: String = "/trades", dot: Bool) -> DepotMenu {
         let item = { (title: String, path: String) -> [String: Any] in
             ["title": title, "href": "https://depot.grekko.de\(path)", "active": path == active, "dot": dot && path == "/status"]
         }
-        return DepotMenu(message: ["items": [item("Trades", "/trades"), item("Status", "/status")], "problems": dot],
-                         base: base, tabs: tabs)!
+        return DepotMenu(message: ["items": [item("Charts", "/charts"), item("Trades", "/trades"), item("Status", "/status")],
+                                   "problems": dot], base: base)!
     }
 
-    /// The newest page knows the Prüfungen: its dot shows on every tab's button and on Status in every tab's menu.
-    @Test func theNewestPageSetsTheDotForEveryTab() {
+    func list(_ menus: DepotMenus, _ key: String) -> [String]? {
+        menus.list(for: key, tabs: tabs, base: base)?.map { $0.active ? "✓\($0.title)" : $0.title }
+    }
+
+    /// The newest page knows the Prüfungen: its dot shows on the ☰ tab and on Status in the list.
+    @Test func theNewestPageSetsTheDot() throws {
         var menus = DepotMenus()
-        #expect(menus.take(menu(dot: false), from: "/") == ["/"])
-        #expect(menus.take(menu(active: "/status", dot: true), from: "/charts") == ["/", "/charts"])
+        menus.take(menu(dot: false), from: "/")
+        menus.take(menu(active: "/status", dot: true), from: "menu")
         #expect(menus.problems)
-        let status = menus.menus["/"]!.items[1]
-        #expect(menus.dot(status))
-        #expect(!menus.dot(menus.menus["/"]!.items[0]))
-        #expect(menus.take(menu(dot: false), from: "/verlierer") == ["/", "/charts", "/verlierer"])
+        let items = try #require(menus.list(for: "/", tabs: tabs, base: base))
+        #expect(items.map(menus.dot) == [false, true])
+        menus.take(menu(dot: false), from: "/verlierer")
         #expect(!menus.problems)
-        #expect(!menus.dot(status))
+        #expect(!menus.dot(items[1]))
     }
 
-    /// A page that reloads itself (Portfolio every 60 s) sends the same menu again: no button is rebuilt, so an open ☰
-    /// stays open.
-    @Test func theSameMenuChangesNothing() {
+    /// The list is the page on screen's: its ticked item and its Jahr. A page that reported no menu (an error page)
+    /// shows the newest one; before any page reported one there is no list.
+    @Test func theListIsThePageOnScreens() {
         var menus = DepotMenus()
-        _ = menus.take(menu(dot: true), from: "/")
-        #expect(menus.take(menu(dot: true), from: "/") == [])
+        #expect(list(menus, "/") == nil)
+        menus.take(menu(dot: false), from: "/")
+        menus.take(menu(active: "/status", dot: false), from: "menu")
+        #expect(list(menus, "/") == ["✓Trades", "Status"])
+        #expect(list(menus, "menu") == ["Trades", "✓Status"])
+        #expect(list(menus, "/charts") == ["Trades", "✓Status"])
+        menus.take(nil, from: "menu")
+        #expect(list(menus, "menu") == ["Trades", "✓Status"])
+        menus.take(menu(dot: false), from: "/charts")
+        #expect(list(menus, "menu") == ["✓Trades", "Status"])
     }
 
-    /// Another page in one tab changes only that tab's ☰ (its ticked item).
-    @Test func anotherPageChangesOnlyItsTab() {
-        var menus = DepotMenus()
-        _ = menus.take(menu(dot: false), from: "/")
-        _ = menus.take(menu(dot: false), from: "/charts")
-        #expect(menus.take(menu(active: "/status", dot: false), from: "/charts") == ["/charts"])
-    }
-
-    /// A page without the Depot's nav takes that tab's ☰ away and leaves the dot as it was.
+    /// A page without the Depot's nav leaves the dot as it was.
     @Test func aPageWithoutTheNav() {
         var menus = DepotMenus()
-        _ = menus.take(menu(dot: true), from: "/")
-        #expect(menus.take(nil, from: "/") == ["/"])
-        #expect(menus.menus["/"] == nil)
+        menus.take(menu(dot: true), from: "/")
+        menus.take(nil, from: "/")
         #expect(menus.problems)
-        #expect(menus.take(nil, from: "/charts") == [])
     }
 }
 

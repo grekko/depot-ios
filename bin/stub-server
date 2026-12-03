@@ -10,7 +10,8 @@
   target=_blank; a "Kaputt" link to `/kaputt`, which answers 500 on every other request, to fail a visit and then
   heal it with "Erneut versuchen"), Verlierer `/verlierer` ("Heute" / "1 Woche" links), a Tradegate link,
   share links to other sites with target=_blank as in the Depot (ING on Verlierer, onvista on Dividenden `/dividenden`
-  and on a Wertpapier page `/wertpapiere/<isin>`), and the
+  and on a Wertpapier page `/wertpapiere/<isin>`, the share page, linked from Portfolio's rows and from Charts with
+  `?zurueck=`, whose "← Portfolio" / "← Charts" goes back to that page at the share's row `#<isin>`), and the
   /native/* endpoints of the Handoff contract (204, 415 without JSON). Every link and form visit replaces, as in the
   Depot's layout. PAGE_DELAY (seconds, default 0) slows every page, to watch what shows while one loads.
 - GET /__tabs?main=/,/charts,/verlierer,/dividenden sets the top navigation's links, in that order (also fewer; without
@@ -79,7 +80,7 @@ def nav():
             ("Steuern &amp; Gebühren", f"/steuern?jahr={jahr}", path == "/steuern")]
     in_menu = any(active for *_, active in menu)
     return ('<header class="top"><nav class="main" aria-label="Hauptnavigation"><span class="brand">Depot</span>'
-            + "".join(link(label, href, path == href or path.startswith(href + "/") and href != "/") for href, label in ((h, TITLES[h]) for h in main_links))
+            + "".join(link(TITLES[href], href, path == href or path.startswith(href + "/") and href != "/") for href in main_links)
             + f'<details class="menu"><summary{' class="active"' if in_menu else ""} aria-label="Menü">☰{dot}</summary><div class="menu-items">'
             + "".join(link(label, href, active, dot if label == "Status" else "") for label, href, active in menu)
             + f'</div></details></nav><div class="subbar">Jahr {jahr}</div></header>')
@@ -213,7 +214,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, open(os.path.join(ROOT, "App/path-configuration.json"), "rb").read(), "application/json", headers)
         if url.path == "/":
             rows = "".join(
-                f'<tr><td>{isin}</td><td><form method="post" action="/vormerkungen/ing/{isin}">'
+                f'<tr id="{isin}"><td><a href="/wertpapiere/{isin}?zurueck=/">{isin}</a></td><td><form method="post" action="/vormerkungen/ing/{isin}">'
                 + ('<input type="hidden" name="_method" value="delete"><button>↩︎</button>' if isin in earmarks else '<button>💰</button>')
                 + "</form></td></tr>" for isin in ("DE0007164600", "US0378331005"))
             body = (f'<p data-reload-in="{os.environ.get("RELOAD_IN", 60)}">Depotwert 12.345,67 € · {time.strftime("%H:%M:%S")}</p><table>{rows}</table>'
@@ -245,7 +246,9 @@ class Handler(BaseHTTPRequestHandler):
                     f'<p>DAX: <a href="https://wertpapiere.ing.de/Investieren/aktienportrait/DE0007164600" target="_blank" rel="noopener">Stub AG</a> {"−7,9 %" if week else "−3,1 %"}</p>' + "<p>Zeile</p>" * 30)
             return self.send(200, page("Verlierer", body).encode(), headers=headers)
         if url.path == "/charts":
-            body = '<p><a href="/charts/DE0007164600">Stub AG</a> (one chart: stays in this tab)</p>' + "<p>Kurve</p>" * 30
+            body = ('<p><a href="/charts/DE0007164600">Stub AG</a> (one chart: opens under ☰)</p>' + "<p>Kurve</p>" * 30
+                    + '<p id="US0378331005"><a href="/wertpapiere/US0378331005?zurueck=/charts">Stub Inc.</a> (a share: opens under ☰)</p>'
+                    + "<p>Kurve</p>" * 10)
             return self.send(200, page("Charts", body).encode(), headers=headers)
         if url.path.startswith("/charts/"):
             return self.send(200, page("Stub AG · Chart", '<p><a href="/charts">← Charts</a></p>').encode(), headers=headers)
@@ -257,7 +260,11 @@ class Handler(BaseHTTPRequestHandler):
             body = '<p><a href="https://www.onvista.de/aktien/DE0007164600" target="_blank" rel="noopener">Stub AG</a> 2,10 €</p>'
             return self.send(200, page("Dividenden", body).encode(), headers=headers)
         if url.path.startswith("/wertpapiere/"):
-            body = ('<p>Buy: 28, Hold: 16, Sell: 6 · <a href="https://www.onvista.de/aktien/analysen/DE0007164600" '
+            back = query.get("zurueck", [""])[0]  # the Depot's back_link: to the page the share was opened from, at its row
+            label = {"/": "Portfolio", "/charts": "Charts"}.get(urlparse(back).path)
+            crumb = (f'<p><a href="{back.split("#")[0]}#{url.path.rsplit("/", 1)[1]}">← {label}</a></p>' if label
+                     else '<p><a href="/wertpapiere">← Wertpapiere</a></p>')
+            body = crumb + ('<p>Buy: 28, Hold: 16, Sell: 6 · <a href="https://www.onvista.de/aktien/analysen/DE0007164600" '
                     'target="_blank" rel="noopener">onvista</a></p>')
             return self.send(200, page("Stub AG", body).encode(), headers=headers)
         if url.path == "/dokumente/1":

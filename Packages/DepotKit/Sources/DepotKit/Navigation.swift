@@ -20,7 +20,7 @@ public struct DepotTab: Hashable, Codable, Sendable {
     public static func list(message: Any, base: URL) -> [DepotTab]? {
         guard let raw = (message as? [String: Any])?["tabs"] as? [Any] else { return nil }
         var seen: Set<String> = []
-        let tabs = raw.compactMap { entry -> DepotTab? in
+        let tabs = raw.compactMap { $0 as? [String: Any] }.compactMap { entry -> DepotTab? in
             // `//…` would resolve to another host.
             guard let (title, url) = link(entry, base: base), case let path = path(of: url), !path.hasPrefix("//"),
                   seen.insert(path).inserted else { return nil }
@@ -40,9 +40,8 @@ public struct DepotTab: Hashable, Codable, Sendable {
     }
 
     /// A message's link: a title that isn't blank, and an absolute URL of the Depot.
-    static func link(_ entry: Any, base: URL) -> (title: String, url: URL)? {
-        guard let entry = entry as? [String: Any],
-              let title = (entry["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty,
+    static func link(_ entry: [String: Any], base: URL) -> (title: String, url: URL)? {
+        guard let title = (entry["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty,
               let url = (entry["href"] as? String).flatMap(URL.init(string:)),
               LinkPolicy.sameOrigin(url, base) else { return nil }
         return (title, url)
@@ -56,12 +55,6 @@ public struct DepotTab: Hashable, Codable, Sendable {
         URL(string: path, relativeTo: base)!.absoluteURL
     }
 
-    /// Whether `top`, the page on the tab's stack, is the tab's own page (any query). Tapping the selected tab brings
-    /// the own page back only when it is not (spec AB-20).
-    public func isOwnPage(_ top: URL?, base: URL) -> Bool {
-        top.flatMap { [self].tab(for: $0, base: base) } != nil
-    }
-
     /// Whether a tab whose page is `top` shows `url` already, query included: a link to it only selects the tab, which
     /// keeps the page as it is (spec AB-19).
     public static func isShown(_ url: URL, top: URL?) -> Bool {
@@ -70,8 +63,8 @@ public struct DepotTab: Hashable, Codable, Sendable {
 }
 
 extension [DepotTab] {
-    /// The tab whose page `url` is: same origin, the exact path (`""` is `/`), any query (Jahr, Zeitraum). A page
-    /// below a main page (`/charts/<ISIN>`) has no tab: it opens in the current one.
+    /// The web tab whose page `url` is: same origin, the exact path (`""` is `/`), any query (Jahr, Zeitraum). Nil: the
+    /// page opens under ☰, also one below a main page (`/charts/<ISIN>`) (spec AB-17, ADR 0008).
     public func tab(for url: URL, base: URL) -> DepotTab? {
         guard LinkPolicy.sameOrigin(url, base) else { return nil }
         return first { $0.path == DepotTab.path(of: url) }
@@ -79,7 +72,8 @@ extension [DepotTab] {
 }
 
 /// The ☰ menu as the page script reads it from the Depot's `nav.main` (spec AB-17, AB-18): the `.menu-items` links
-/// in the Depot's order, minus the tabs' pages, and whether any Prüfung has a problem.
+/// in the Depot's order and whether any Prüfung has a problem. Stored whole; the tabs' pages are left out when the list
+/// shows, since the tabs may change in between.
 public struct DepotMenu: Equatable, Sendable {
     public struct Item: Equatable, Sendable {
         public let title: String
@@ -91,51 +85,57 @@ public struct DepotMenu: Equatable, Sendable {
     }
 
     public let items: [Item]
-    /// `nav.main` has an `.alert-dot`: the ☰ button shows it too.
+    /// `nav.main` has an `.alert-dot`: the ☰ tab shows it too.
     public let problems: Bool
 
-    /// The script message's body, `{items: [{title, href, active, dot}], problems}`, without the pages of `tabs`. Nil
-    /// when no item is left: a page without the Depot's nav has no ☰ button.
-    public init?(message: Any, base: URL, tabs: [DepotTab]) {
+    /// The script message's body, `{items: [{title, href, active, dot}], problems}`. Nil when no item is left: a page
+    /// without the Depot's nav.
+    public init?(message: Any, base: URL) {
         guard let body = message as? [String: Any], let raw = body["items"] as? [Any] else { return nil }
-        let items = raw.compactMap { entry -> Item? in
-            guard let (title, url) = DepotTab.link(entry, base: base), tabs.tab(for: url, base: base) == nil,
-                  let entry = entry as? [String: Any] else { return nil }
+        let items = raw.compactMap { $0 as? [String: Any] }.compactMap { entry -> Item? in
+            guard let (title, url) = DepotTab.link(entry, base: base) else { return nil }
             return Item(title: title, url: url, active: entry["active"] as? Bool == true, dot: entry["dot"] as? Bool == true)
         }
         guard !items.isEmpty else { return nil }
         self.items = items
         problems = body["problems"] as? Bool == true
     }
+
+    /// The items the list shows: a link to a tab's page is left out of the ☰ (ADR 0008).
+    public func items(without tabs: [DepotTab], base: URL) -> [Item] {
+        items.filter { tabs.tab(for: $0.url, base: base) == nil }
+    }
 }
 
-/// Every tab's ☰ menu, as that tab's own page last reported it (the ticked item belongs to that page), and the problem
-/// dot, which the newest page decides for every tab (spec AB-17, AB-18).
+/// The ☰ menu each Navigator's page last reported (the ticked item and the Jahr belong to that page), and the problem
+/// dot, which the newest page decides (spec AB-17, AB-18).
 public struct DepotMenus: Equatable, Sendable {
-    public private(set) var menus: [String: DepotMenu] = [:]  // by the tab's path
-    /// The newest page's `problems`: the dot on every tab's ☰ button.
+    private var menus: [String: DepotMenu] = [:]  // by the Navigator's tab identifier
+    /// The newest menu any page reported: the list for a page that reported none (an error page).
+    private var newest: DepotMenu?
+    /// The newest page's `problems`: the dot on the ☰ tab.
     public private(set) var problems = false
     /// The items that carried the dot on the newest page that had one (Status).
     private var dotPaths: Set<String> = []
 
     public init() {}
 
-    /// Takes the menu the page of the tab at `path` reported (nil: a page without the Depot's nav). Returns the paths of
-    /// the tabs whose ☰ changed: a page that reloads itself sends the same menu again, and rebuilding its button would
-    /// close an open ☰.
-    public mutating func take(_ menu: DepotMenu?, from path: String) -> Set<String> {
-        let before = self
-        menus[path] = menu
-        if let menu {
-            problems = menu.problems
-            let dotted = Set(menu.items.filter(\.dot).map { $0.url.path() })
-            if !dotted.isEmpty { dotPaths = dotted }
-        }
-        let dotChanged = problems != before.problems || dotPaths != before.dotPaths
-        return Set(menus.keys).union(before.menus.keys).filter { dotChanged || menus[$0] != before.menus[$0] }
+    /// Takes the menu the page in the tab `key` reported (nil: a page without the Depot's nav).
+    public mutating func take(_ menu: DepotMenu?, from key: String) {
+        menus[key] = menu
+        guard let menu else { return }
+        newest = menu
+        problems = menu.problems
+        let dotted = Set(menu.items.filter(\.dot).map { $0.url.path() })
+        if !dotted.isEmpty { dotPaths = dotted }
     }
 
-    /// Whether `item` shows the orange dot in the menu.
+    /// The list the ☰ tab opens over the tab `key`: that page's items, else the newest; nil before any page reported one.
+    public func list(for key: String, tabs: [DepotTab], base: URL) -> [DepotMenu.Item]? {
+        (menus[key] ?? newest).map { $0.items(without: tabs, base: base) }.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Whether `item` shows the orange dot in the list.
     public func dot(_ item: DepotMenu.Item) -> Bool {
         problems && dotPaths.contains(item.url.path())
     }
