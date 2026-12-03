@@ -1,4 +1,4 @@
-# Manual checks on the iPhone
+# Manual checks on the iPhone (and the iPad)
 
 What the simulator against `bin/stub-server` could not prove. Start from the installed TestFlight build.
 
@@ -78,6 +78,12 @@ Without it, every page fails in the app. Then:
 
     Passed 2026-11-11 on build 1.0 (43), before small's own stale line and PW-10: open again.
     Passed 2026-11-15 on build 1.0 (98); the date after a night offline is not checked yet.
+
+## The first build with iPad support (ADR 0005)
+
+19. **iPad, fullscreen.** On the iPad, open Depot: with Settings › Multitasking & Gestures › Full Screen Apps it fills the screen in portrait and landscape. With Windowed Apps it opens in a window: the rightmost of the three window buttons › Fill makes it full size, and it opens that size next time.
+20. **iPad, App-Mitteilung.** With the app closed on the iPad, tap an App-Mitteilung: the app opens on its page.
+21. **iPad, Positionen-Widget.** On the iPad Home Screen, add the Positionen-Widget: only the medium size is offered; with the Schlüssel set it shows the positions.
 
 ## After a build with AM-6 (Kursalarm on Portfolio)
 

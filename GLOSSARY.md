@@ -3,7 +3,7 @@
 Terms of the Depot iOS app. Terms of the Depot itself (Depot, Push, Sync, Import, Prüfung, Status, Verkaufsvormerkung, …) are defined in the Depot's `GLOSSARY.md` (`~/scm/grekko.depot`) and mean the same here. Terms are German like the Depot's; definitions English.
 
 **Depot-App**:
-The Main Operator's iPhone app for the Depot: the whole web UI through Hotwire Native, plus App-Mitteilungen. Used by the Main Operator alone, installed through TestFlight.
+The Main Operator's iPhone and iPad app for the Depot: the whole web UI through Hotwire Native, plus App-Mitteilungen. Used by the Main Operator alone, installed through TestFlight.
 _Avoid_: iOS client, wrapper, Depot (that is one securities account)
 
 **App-Mitteilung**:
