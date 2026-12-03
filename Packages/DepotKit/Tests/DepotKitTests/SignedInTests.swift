@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import DepotKit
 
-@Suite("Signed in (AB-9, AM-3)")
+@Suite("Signed in (AB-9)")
 struct SignedInTests {
     let base = URL(string: "https://depot.grekko.de")!
 
