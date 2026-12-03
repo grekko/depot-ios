@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-MOBILE_MCP = "@mobilenext/mobile-mcp@1.0.20"
-MOBILECLI = "mobilecli@1.0.24"  # the version MOBILE_MCP bundles (devices.md, "mobile-mcp on a simulator")
+MOBILE_MCP = "@mobilenext/mobile-mcp@1.0.21"
+MOBILECLI = "mobilecli@1.0.25"  # the version MOBILE_MCP bundles (devices.md, "mobile-mcp on a simulator")
 __doc__ = """Call mobile-mcp tools from the shell, in order, in one server process.
 
     MCP_DEVICE=<udid> python3 mcp.py TOOL '{"arg": 1}' [TOOL '{"arg": 2}' ...]
     python3 mcp.py --self-test
 
 Prints each tool's text result. `device` defaults to $MCP_DEVICE (a simulator or iPhone UDID). $MCP_SERVER overrides
-the server command (default: npx -y MOBILE_MCP). Bump the version only when every session on this Mac moves to it,
-or give the odd one its own `MOBILECLI_HOME` (G-SIM-8).
+the server command (default: npx -y MOBILE_MCP); set `MOBILECLI_HOME` too when it names another version. Bump the
+version whenever it suits this App: each mobilecli version runs in its own folder
+(`MOBILECLI_HOME=~/.mobilecli-<version>`, which this script sets for the server and mobilecli unless the caller already
+did), so Apps on other versions don't cut off your calls (G-SIM-8).
 Sets DO_NOT_TRACK=1 for the server and mobilecli: it turns mobile-mcp's telemetry off (since 1.0.18).
 Port guard: on a simulator, it checks `simulator port <udid>` (the script next to this one, the App's bin/;
 $SIMULATOR_BIN overrides it) before every tool, and stops on a shared port. When no agent runs yet, it sends
@@ -39,13 +41,16 @@ import json, os, queue, shlex, signal, subprocess, sys, tempfile, threading, tim
 
 WARM_UP = "mobile_list_elements_on_screen"
 INSTALL_TIMEOUT = 60  # a first install took 25-45 s on an idle Mac
-ENV = {**os.environ, "DO_NOT_TRACK": "1"}  # mobile-mcp's telemetry off, whoever calls
+DAEMON_HOME = os.path.expanduser("~/.mobilecli-" + MOBILECLI.split("@")[1])  # one mobilecli daemon per version (G-SIM-8)
+ENV = {**os.environ, "DO_NOT_TRACK": "1",  # mobile-mcp's telemetry off, whoever calls
+       "MOBILECLI_HOME": os.environ.get("MOBILECLI_HOME") or DAEMON_HOME}
 DEADLINE = 540  # the whole run; what may follow it (port check floor, kill graces) takes about 15 s, so the Bash call's 600 s always suffice
 
 FAKE_SERVER = r'''
 import json, os, sys
 open(os.environ["FAKE_DIR"] + "/started", "w").close()
 open(os.environ["FAKE_DIR"] + "/env", "a").write(f"{os.environ.get('DO_NOT_TRACK')}\n")
+open(os.environ["FAKE_DIR"] + "/home", "a").write(f"{os.environ.get('MOBILECLI_HOME')}\n")
 print("noise: not JSON", flush=True)
 warmups = 0
 for line in sys.stdin:
@@ -83,6 +88,7 @@ import os, signal, sys, time
 d = os.environ["FAKE_DIR"]
 open(d + "/mobilecli", "a").write(" ".join(sys.argv[1:]) + "\n")
 open(d + "/env", "a").write(f"{os.environ.get('DO_NOT_TRACK')}\n")
+open(d + "/home", "a").write(f"{os.environ.get('MOBILECLI_HOME')}\n")
 out = os.environ.get("FAKE_INSTALL", '{"status":"ok"}')
 if out == "hang":
     open(d + "/pids", "a").write(f"{os.getpid()}\n")
@@ -139,7 +145,7 @@ def self_test():
             return open(path).read().splitlines() if os.path.exists(path) else []
 
         def clear():
-            for name in ("started", "tools", "ports", "mobilecli", "pids", "env"):
+            for name in ("started", "tools", "ports", "mobilecli", "pids", "env", "home"):
                 if os.path.exists(os.path.join(tmp, name)):
                     os.remove(os.path.join(tmp, name))
 
@@ -157,8 +163,12 @@ def self_test():
             return r
 
         click = "mobile_click_on_screen_at_coordinates"
-        r = run("ok", '{"x": 1}', DO_NOT_TRACK=None)  # set for the server even when the caller's env lacks it
+        r = run("ok", '{"x": 1}', MOBILECLI_HOME="/odd/home")  # the caller's own folder wins
+        assert read("home") == ["/odd/home"], read("home")
+        r = run("ok", '{"x": 1}', DO_NOT_TRACK=None, MOBILECLI_HOME=None)  # both set for the server when the caller's env lacks them
         assert read("env") == ["1"], read("env")
+        home = os.path.expanduser("~/.mobilecli-" + MOBILECLI.split("@")[1])  # the server sees a folder named after the pinned mobilecli version
+        assert read("home") == [home], read("home")
         assert r.returncode == 0 and r.stdout == f'[ok] {{"device": "{dev}", "x": 1}}\n' and read("ports") == [f"port {dev}"], r
         r = run("ok", "{}", FAKE_PORT="4")  # a read-only first call starts the agent too
         assert r.returncode == 4 and read("tools") == [WARM_UP] and "[warm-up]" in r.stdout, r
@@ -194,10 +204,12 @@ def self_test():
         assert f"xcrun simctl launch {dev}" in r.stderr, r
         r = run(click, "{}", FAKE_PORT="4", FAKE_WARMUP_FAILS="1")
         assert r.returncode == 4 and read("tools") == [WARM_UP, WARM_UP], r
-        r = run(click, "{}", FAKE_PORT="4", FAKE_WARMUP_FAILS="2", DO_NOT_TRACK=None)  # the agent won't start: mobilecli says why
+        r = run(click, "{}", FAKE_PORT="4", FAKE_WARMUP_FAILS="2", DO_NOT_TRACK=None, MOBILECLI_HOME=None)  # the agent won't start: mobilecli says why
         assert read("env") == ["1", "1"], read("env")  # the server's, then mobilecli's
+        assert read("home") == [home, home], read("home")  # mobilecli's install uses the server's folder
         assert r.returncode == 1 and read("tools") == [WARM_UP, WARM_UP] and "Agent won't start" in r.stderr, r
         assert read("mobilecli") == [f"agent install --device {dev}"] and '{"status":"ok"}' in r.stderr, r
+        assert f"MOBILECLI_HOME={shlex.quote(home)} " in r.stderr, r  # the printed command runs in the same folder
         assert read("ports") == [f"port {dev}", f"port {dev}"], r  # still no agent after the install
         r = run(click, "{}", FAKE_PORT="4,0", FAKE_WARMUP_FAILS="2")  # the install brought it up
         assert r.returncode == 4 and f"xcrun simctl launch {dev}" in r.stderr and read("mobilecli"), r
@@ -236,8 +248,9 @@ def self_test():
         r = timed("ok", "{}", FAKE_INIT_HANG="1", MCP_TIMEOUT="2", cap=10, server=wrapped)
         assert r.returncode == 1 and "didn't answer initialize within 2 s" in r.stderr and read("tools") == [], r
         # a signal to mcp.py (TaskStop, Ctrl-C) stops the server's process group, and an install that ignores SIGTERM
+        wrap = shlex.quote(sys.executable) + ' ' + shlex.quote(cli) + ' "$@"; exit $?'  # no backslash inside an f-string: Python 3.9
         installing = {"FAKE_PORT": "4", "FAKE_WARMUP_HANG": "1", "MCP_TIMEOUT": "2", "FAKE_INSTALL": "deaf",
-                      "MCP_MOBILECLI": f"sh -c {shlex.quote(shlex.quote(sys.executable) + ' ' + shlex.quote(cli) + ' \"$@\"; exit $?')} sh"}
+                      "MCP_MOBILECLI": f"sh -c {shlex.quote(wrap)} sh"}
         for sig, code, extra, n in ((signal.SIGTERM, 143, installing, 2), (signal.SIGINT, 130, {}, 1),
                                     (signal.SIGTERM, 143, {}, 1)):
             clear()
@@ -468,7 +481,8 @@ def main():
         out.seek(0)
         answer = out.read().strip().splitlines()[-10:]
         sys.stdout.flush()
-        print(f"mcp.py: the warm-up failed: tapped nothing. `{shlex.join(cli)}` {result}:",
+        print(f"mcp.py: the warm-up failed: tapped nothing. "
+              f"`MOBILECLI_HOME={shlex.quote(ENV['MOBILECLI_HOME'])} {shlex.join(cli)}` {result}:",
               *(f"  {l}" for l in answer or ["(no output)"]), sep="\n", file=sys.stderr)
         if p.returncode == 0:
             q = port()
