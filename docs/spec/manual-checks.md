@@ -54,11 +54,15 @@ Without it, every page fails in the app. Then:
 
     The sheet version passed 2026-11-12 on build 1.0 (43); the page version is open.
 
+    Superseded by check 22 since ADR 0006: the web nav is hidden in the app, and nothing opens with a back button.
+
 ## After a build with ADR 0004
 
 12. **AB-15.** In TestFlight, install the newest Depot build and open Depot: Portfolio shows. In the web nav, tap Trades: Portfolio and its title stay on screen, with a spinner, until Trades shows; no white screen in between. Tap Portfolio, then Status: the same each time, the page you left stays until the next one shows.
 
     Passed 2026-11-11 on build 1.0 (43).
+
+    Superseded by check 22 since ADR 0006: the web nav is hidden in the app, and nothing opens with a back button.
 
 ## The Positionen-Widget (any build with it; doesn't wait on #485)
 
@@ -92,6 +96,8 @@ Without it, every page fails in the app. Then:
     Simulator 2026-11-17 against `bin/stub-server` with `PAGE_DELAY=2`, through the Debug open hook (`docs/simulator-checks.md`): Portfolio fresh after launch (the page stays during the reload, one `GET /`), Portfolio after the web nav, the Verlierer sheet open over either, Status, Status pushed over Portfolio (one `GET /`, the old Portfolio on screen during the load), and an open 2 s into a cold launch all pass. The app in the background and a real tap with the app closed are iPhone-only (Notification Centre taps don't reach the simulator app).
     Passed 2026-11-17 on build 1.0 (113), all five cases, with fake Kursalarms (title "Kursalarm", `path: "/"`) sent through the Depot's `AppMitteilung.send_all`.
 
+    Superseded by check 22 since ADR 0006: the web nav is hidden in the app, and nothing opens with a back button.
+
 ## After a build with DF-3's login answer
 
 16. **DF-3.** Airplane mode on, on Status tap a PDF: the alert "Datei konnte nicht geladen werden."; Airplane mode off, tap it again: the preview opens. The login answer (Access login after an expired Access session, the sheet "Bei Depot anmelden" after `depot_auth` is gone, then the file on the next tap) is simulator-only: on the iPhone, Access lasts 730 h and dropping `depot_auth` means changing the Depot's password.
@@ -101,7 +107,7 @@ Without it, every page fails in the app. Then:
 
 ## After the Sync runs on the NAS (Depot ADR 0022)
 
-18. **Sync from the app, AM-6, AM-1.** On Status, tap „Sync“: a spinner, then „Sync läuft seit …“ updating every few seconds with no white flash, no stacked screens, no back button. When „Freigabe in der Scalable-App ausstehend“ shows, switch to the Scalable app, approve and come back: within seconds Status shows the next step. When the run ends and it changed something (a Sync with nothing new sends none), an App-Mitteilung arrives; tap it: Status reloads in place (AM-6). An App-Mitteilung „Analysten“, when one comes: its tap opens the Wertpapier page (one security) or Wertpapiere, with a back button.
+18. **Sync from the app, AM-6, AM-1.** On Status, tap „Sync“: a spinner, then „Sync läuft seit …“ updating every few seconds with no white flash, no stacked screens, no back button. When „Freigabe in der Scalable-App ausstehend“ shows, switch to the Scalable app, approve and come back: within seconds Status shows the next step. When the run ends and it changed something (a Sync with nothing new sends none), an App-Mitteilung arrives; tap it: Status reloads in place (AM-6). An App-Mitteilung „Analysten“, when one comes: its tap opens the Wertpapier page (one security) or Wertpapiere in the current tab, no back button.
 
 ## After the Depot hides its bar for the app (handoff-depot-native-nav.md)
 
@@ -110,3 +116,9 @@ Needs the TestFlight build with ADR 0006 and the Depot's change deployed. Before
 22. **AB-16 to AB-22, AM-1.** On the iPhone and the iPad, open the app: no web bar under the app's bar, the Jahr line right under it; tabs Portfolio, Charts, Verlierer (iPhone at the bottom, iPad at the top). Switch tabs and back: each tab shows its page where you left it. ☰ › Wertpapiere, choose 2024, ☰ › Trades: Trades shows 2024, no back button, ☰ ticks Trades. Tap the selected tab: its own page comes back. After a red Prüfung (or with one open): an orange dot on ☰ in every tab and on Status in the menu; once all are green again, the dot goes after the next page. Tap an App-Mitteilung: a Kursalarm opens Portfolio in the Portfolio tab, a Sync one Status in the current tab, no back button.
 
     Simulator 2026-12-03 against `bin/stub-server` (iPhone 17 and iPad Pro 11-inch, iOS 27): all of it, App-Mitteilungen through the Debug open hook, plus the Access login (`/__logout`) restarting every tab and one Basic answer (`/__basic_logout`) covering the next tab's visit.
+    Re-checked 2026-12-03 after the QA Review, on both simulators (stub with `RELOAD_IN=6`):
+    - AB-9: fresh install, logged out of Access. No notification prompt and a single `path_configuration` request at the Access login. The prompt and `path_configuration … 200` come after the first signed-in page. With `/charts` held through Access and Basic: no `POST /native/devices` before the sheet, then Charts opens and Portfolio is not loaded. A simulator keeps a permission prompt queued across a reinstall: reboot it before this check.
+    - AM-1 over a presentation: on Status, open the PDF preview, then an App-Mitteilung `/trades?jahr=alle`. The preview closes and Trades replaces Status, no back button, also after ☰ › Dividenden. The same with the Safari sheet (Dividenden › Stub AG, then `/status`).
+    - AM-3 over the Basic sheet: `/__basic_logout`, ☰ › Trades (the sheet shows), then an App-Mitteilung `/`. The sheet stays; after the answer Trades loads, then Portfolio opens. One sheet.
+    - A target for a tab not shown yet (`/verlierer?zeitraum=woche`): one `Routing`, no "Navigator starting", one request, the week figure. Switching tabs logs no "Start can only be run".
+    - AB-18: on Portfolio, which reloads itself every 6 s, the open ☰ stays open through three reloads.

@@ -57,7 +57,7 @@ One line per changed security. `path` is `/wertpapiere/<ISIN>` when one security
 - **AM-3** Given the app was not running, when an App-Mitteilung is tapped, then the app launches and opens its target once the first page is ready, also after an Anmeldung.
 - **AM-4** Given the app is open, when an App-Mitteilung arrives, then it shows as a banner with sound.
 - **AM-5** Given a long body (several red Prüfungen), then the expanded notification shows all its lines.
-- **AM-6** Given an App-Mitteilung whose target is the page on top of the main stack (a Kursalarm on Portfolio), when the Main Operator taps it, then that page reloads in place: the old page stays on screen until the new one renders (as AB-15), no second copy, no back button. Portfolio is the same page with or without the trailing `/`; the Navigator starts at Portfolio with the `/`, as Turbo's links and the Kursalarm name it, so Hotwire agrees with the app. Since ADR 0006 nothing is pushed, so every target replaces the page in its tab as in AM-1, with the old page on screen until the new one renders.
+- **AM-6** Given an App-Mitteilung whose target is the page its tab shows (a Kursalarm on Portfolio), when the Main Operator taps it, then that page reloads in place: the old page stays on screen until the new one renders (as AB-15), no second copy, no back button. Portfolio is the same page with or without the trailing `/`; the Navigator starts at Portfolio with the `/`, as Turbo's links and the Kursalarm name it, so Hotwire agrees with the app. Since ADR 0006 nothing is pushed, so every target replaces the page in its tab as in AM-1, with the old page on screen until the new one renders; a PDF preview or Safari sheet on screen closes first.
 
 ## Kit tests
 
