@@ -35,7 +35,7 @@ enum DebugOpen {
 
 /// The only place the app starts a Limitnähe itself (spec LN-5): the simulator can't receive a Live Activity push
 /// (G-PUSH-1), so a check starts one locally, as the NAS's would arrive. `xcrun simctl spawn <udid> defaults write
-/// de.grekko.depot-ios debugLimitnaehe near` (`near`, `reached`, `stale`, `order_gone`), then
+/// de.grekko.depot-ios debugLimitnaehe near` (`near`, `reached`, `stale`, `order_gone`, `order_gone_live`), then
 /// `xcrun simctl spawn <udid> notifyutil -p de.grekko.depot-ios.debug-limitnaehe` with the app in the foreground.
 /// It replaces any Limitnähe already running. `order_gone` is an end, so the Island drops it and the Lock Screen keeps it.
 enum DebugLimitnaehe {
@@ -47,6 +47,7 @@ enum DebugLimitnaehe {
 
     @MainActor
     static func start(_ kind: String) async {
+        log.notice("Limitnähe hook: \(kind, privacy: .public)")
         for old in Activity<LimitnaeheAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }
         let now = Int(Date.now.timeIntervalSince1970)
         func state(_ state: LimitnaeheAttributes.ContentState.State, _ price: String, _ distance: String) -> LimitnaeheAttributes.ContentState {
@@ -55,14 +56,20 @@ enum DebugLimitnaehe {
         let near = state(.near, "322.90", "-0.0080")
         let first: LimitnaeheAttributes.ContentState = switch kind {
         case "reached": state(.reached, "325.60", "0.0003")
+        // Production never shows `order_gone` in the Island (an end leaves it at once): this draws it live, to see the layout.
+        case "order_gone_live": state(.orderGone, "322.90", "-0.0080")
         default: near
         }
-        // `stale`: the system marks it stale a moment after the request, as when the NAS stops sending.
-        let staleDate: Date? = kind == "stale" ? .now.addingTimeInterval(2) : .now.addingTimeInterval(300)
+        let staleDate = Date.now.addingTimeInterval(300)
         do {
             let attributes = LimitnaeheAttributes(isin: "US0378331005", ticker: "AAPL", name: "Apple")
             let activity = try Activity.request(attributes: attributes, content: .init(state: first, staleDate: staleDate), pushType: nil)
             log.notice("Limitnähe started locally: \(kind, privacy: .public)")
+            if kind == "stale" {
+                // As when the NAS stopped sending more than 5 minutes ago: an update whose stale date is already past.
+                try? await Task.sleep(for: .seconds(1))
+                await activity.update(.init(state: first, staleDate: .now.addingTimeInterval(-60)))
+            }
             if kind == "order_gone" {
                 await activity.end(.init(state: state(.orderGone, "322.90", "-0.0080"), staleDate: nil), dismissalPolicy: .default)
             }
