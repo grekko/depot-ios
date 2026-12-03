@@ -16,7 +16,7 @@ The server side is the contract in `docs/briefs/handoff-depot-native.md` (Handof
 The plan's 16 decisions (`docs/plan.md`) and ADRs 0001–0003 apply. On top:
 
 1. **Hotwire Native iOS, latest release via SPM** (checked at the start of Implementation on GitHub `hotwired/hotwire-native-ios`).
-2. **Targets:** one app target `de.grekko.depot-ios` (display name "Depot"), `TARGETED_DEVICE_FAMILY 1`. No extension in v1; since 2026-11-10 one WidgetKit extension `de.grekko.depot-ios.Positionen`, the Positionen-Widget (`widget.md`).
+2. **Targets:** one app target `de.grekko.depot-ios` (display name "Depot"), `TARGETED_DEVICE_FAMILY 1,2` since 2026-12-03 (ADR 0005: fills the iPad screen in all four orientations; the iPad's Multitasking setting decides between fullscreen and a window). The Positionen-Widget is `1,2` too. No extension in v1; since 2026-11-10 one WidgetKit extension `de.grekko.depot-ios.Positionen`, the Positionen-Widget (`widget.md`).
 3. **`Packages/DepotKit`** holds everything that is not UIKit/WebKit glue: `LinkPolicy` (where a URL opens), push payload parsing, response classification for native requests, the Basic Auth request builder, cookie expiry from the `CF_Authorization` JWT. `swift test` runs it on macOS.
 4. **Cookies for native requests** come from `WKWebsiteDataStore.default().httpCookieStore`, as Command Center iOS (its ADR 0004).
 5. **Environment:** Debug registers `sandbox`, Release `production` (`aps-environment` entitlement per configuration).

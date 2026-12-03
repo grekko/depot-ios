@@ -21,7 +21,8 @@ struct PositionenWidget: Widget {
         .configurationDisplayName(String(localized: "widget.name", defaultValue: "Positionen"))
         .description(String(localized: "widget.description",
                             defaultValue: "Die wertvollsten Positionen und wie weit sie im Plus oder Minus sind."))
-        .supportedFamilies([.systemSmall, .systemMedium])
+        // Small is about 135 pt wide on iPad: too narrow for a row's label (spec PW-1).
+        .supportedFamilies(UIDevice.current.userInterfaceIdiom == .pad ? [.systemMedium] : [.systemSmall, .systemMedium])
     }
 }
 
