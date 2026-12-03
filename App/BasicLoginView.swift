@@ -31,7 +31,7 @@ struct BasicLoginView: View {
                 } footer: {
                     if failed {
                         Text(String(localized: "login.failed", defaultValue: "Benutzer oder Passwort stimmt nicht."))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.orange) // never red/green: the Main Operator needs cyan/orange
                     }
                 }
                 Button(String(localized: "login.submit", defaultValue: "Anmelden"), action: send)
