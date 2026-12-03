@@ -56,12 +56,6 @@ The plan's 16 decisions (`docs/plan.md`) and ADRs 0001–0003 apply. On top:
 | `widget.offline.detail` | Neuer Versuch in 15 Minuten | Widget, under it |
 | `widget.empty` | Keine Positionen | Widget, the Depot sends none |
 | (missing value) | – | Widget, the en dash as the Depot's `Fmt` (Depot ADR 0015 rule 7) |
-| `tab.portfolio` | Portfolio | Tab bar (AB-16) |
-| `tab.charts` | Charts | Tab bar |
-| `tab.verlierer` | Verlierer | Tab bar (the Depot's web bar says "Losers"; its route and page title say Verlierer) |
-| `menu.label` | Menü | VoiceOver label of the ☰ button (AB-17) |
-| `menu.label.problems` | Menü, Probleme | VoiceOver label of the ☰ button with the orange dot (AB-18) |
-| `menu.item.problems` | %@, Probleme | VoiceOver label of the ☰ item with the dot (%@ is its title from the Depot: "Status, Probleme") |
 
 ## Approved during Implementation
 
@@ -73,3 +67,14 @@ Copy approved 2026-11-15 (Main Operator: "yes approve both"):
 |---|---|---|
 | `widget.stale` | %@ · nicht aktualisiert | Widget footer, medium, offline (%@ is the last answer's time, with the date when not today: "13.11. 17:04") |
 | `widget.stale.small` | nicht aktualisiert | Widget footer, small, offline: a line of its own above time and total |
+
+Copy approved 2026-12-03 with the native tab bar and ☰ menu (ADR 0006; screenshots approved the same day):
+
+| Key | Text | Where |
+|---|---|---|
+| `tab.portfolio` | Portfolio | Tab bar (AB-16) |
+| `tab.charts` | Charts | Tab bar |
+| `tab.verlierer` | Verlierer | Tab bar (the Depot's web bar says "Losers"; its route and page title say Verlierer) |
+| `menu.label` | Menü | VoiceOver label of the ☰ button (AB-17) |
+| `menu.label.problems` | Menü, Probleme | VoiceOver label of the ☰ button with the orange dot (AB-18) |
+| `menu.item.problems` | %@, Probleme | VoiceOver label of the ☰ item with the dot (%@ is its title from the Depot: "Status, Probleme") |
