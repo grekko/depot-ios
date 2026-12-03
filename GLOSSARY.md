@@ -31,7 +31,7 @@ What the Positionen-Widget's "Widget bearbeiten" sheet calls the Depot's Widget-
 _Avoid_: Token (alone), Passwort
 
 **Tab**:
-One of the Depot-App's three fixed main pages in its tab bar: Portfolio (`/`), Charts (`/charts`), Verlierer (`/verlierer`), each keeping its own page (ADR 0006). A page that is a tab's page always opens in that tab; any other page replaces the page in the current tab.
+One of the Depot-App's main pages in its tab bar: one link of the Depot's top navigation, read from the page (today Portfolio `/`, Charts `/charts`, Losers `/verlierer`), each keeping its own page (ADR 0006, ADR 0007). A page that is a tab's page always opens in that tab; any other page replaces the page in the current tab.
 Code: `DepotTab`, `TabBarController`
 
 **Menü**:

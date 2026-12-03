@@ -52,7 +52,7 @@ One line per changed security. `path` is `/wertpapiere/<ISIN>` when one security
 
 ## Acceptance criteria
 
-- **AM-1** Given an App-Mitteilung with `path`, when the Main Operator taps it (app closed, in background or open), then the app shows that page (base URL + `path`) in its tab when it is a tab's page (Portfolio, Charts, Verlierer), else in the current tab, replacing the page there: no back button (ADR 0006; until 2026-12-03 it was pushed with one).
+- **AM-1** Given an App-Mitteilung with `path`, when the Main Operator taps it (app closed, in background or open), then the app shows that page (base URL + `path`) in its tab when it is a tab's page (a top navigation link: today Portfolio, Charts, Losers; ADR 0007), else in the current tab, replacing the page there: no back button (ADR 0006; until 2026-12-03 it was pushed with one).
 - **AM-2** Given a `path` that is not relative (doesn't start with `/`, starts with `//`, or has a scheme), or none, then the app shows Status. A push never loads a foreign site.
 - **AM-3** Given the app was not running, when an App-Mitteilung is tapped, then the app launches and opens its target once the first page is ready, also after an Anmeldung. When a second one is tapped before that page has loaded, the newer target opens and the older one doesn't (`HeldTarget`).
 - **AM-4** Given the app is open, when an App-Mitteilung arrives, then it shows as a banner with sound.
@@ -61,4 +61,4 @@ One line per changed security. `path` is `/wertpapiere/<ISIN>` when one security
 
 ## Kit tests
 
-`HeldTarget` (`AM-3`: the newest target wins, opens once, waits while the Basic sheet is up). Parsing `userInfo` into a target (`.page(path)`, `.status`) with every case of `AM-1`, `AM-2`, from the payload files in `docs/spec/payloads/` (`kursalarm.apns` and `analysten.apns` among them), which also feed `xcrun simctl push`. Which tab a target opens in (`DepotTab`, `anmeldung-and-browse.md`): `""` and `/` are both Portfolio, the query doesn't count, another origin has no tab.
+`HeldTarget` (`AM-3`: the newest target wins, opens once, waits while the Basic sheet is up). Parsing `userInfo` into a target (`.page(path)`, `.status`) with every case of `AM-1`, `AM-2`, from the payload files in `docs/spec/payloads/` (`kursalarm.apns` and `analysten.apns` among them), which also feed `xcrun simctl push`. Which tab a target opens in (`[DepotTab].tab(for:)`, `anmeldung-and-browse.md`): `""` and `/` are both Portfolio, the query doesn't count, another origin has no tab.
