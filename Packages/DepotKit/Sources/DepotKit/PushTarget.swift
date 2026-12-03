@@ -21,12 +21,4 @@ public enum PushTarget: Equatable, Sendable {
         let path = if case .page(let path) = self { path } else { "/status" }
         return URL(string: path, relativeTo: base)!.absoluteURL
     }
-
-    /// Whether `url`, the page on top, already is this target (spec AM-6): same origin, path (`""` is `/`, the
-    /// Navigator's start location against Turbo's Portfolio URL) and query, as Hotwire compares them by default.
-    public func isShown(at url: URL, base: URL) -> Bool {
-        let target = self.url(base: base)
-        func path(_ u: URL) -> String { u.path().isEmpty ? "/" : u.path() }
-        return LinkPolicy.sameOrigin(url, target) && path(url) == path(target) && url.query() == target.query()
-    }
 }
