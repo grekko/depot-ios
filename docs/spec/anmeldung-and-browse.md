@@ -1,6 +1,6 @@
 # Journey: Anmeldung and browsing the web UI
 
-Persona: the Main Operator, on their iPhone with iOS 26 or later. Screens: the live pages of depot.grekko.de (Portfolio `/`, Trades `/trades`, Status `/status`, Übersicht `/uebersicht`, Wertpapiere `/wertpapiere`, Steuern & Gebühren `/steuern`), the Cloudflare Access login and the native Basic Auth sheet.
+Persona: the Main Operator, on their iPhone with iOS 26 or later. Screens: the live pages of depot.grekko.de (Portfolio `/`, Charts `/charts`, Verlierer `/verlierer`, Trades `/trades`, Status `/status`, Übersicht `/uebersicht`, Wertpapiere `/wertpapiere`, Steuern & Gebühren `/steuern`), the Cloudflare Access login and the native Basic Auth sheet.
 
 ## Behaviour
 
@@ -9,7 +9,7 @@ The app opens on Portfolio in a Hotwire Native web view. The first time, the Anm
 ## States
 
 - First launch: Access login page, then the Basic Auth sheet, then Portfolio.
-- Signed in: Portfolio, with the page's `<title>` as title. Every visit inside the Depot replaces the page on the same screen (Depot ADR 0008), so there is no back button; only a page the app opens itself (an App-Mitteilung, `AM-1`, unless it names the page already open, `AM-6`, or the asked-for page after the Access login) is pushed with one.
+- Signed in: the tab bar (Portfolio, Charts, Verlierer) with Portfolio selected, the page's `<title>` as title and the ☰ button (ADR 0006). The Depot's own bar is hidden in the app. Every visit replaces the page in its tab (Depot ADR 0008), also a page the app opens itself (an App-Mitteilung, the asked-for page after the Access login), so there is no back button anywhere.
 - Access session expired (730 h): the Access login shows again, then the app returns to the asked-for page; no Basic sheet while `depot_auth` is valid.
 - `depot_auth` gone (Depot password or master key changed): the Basic sheet shows again.
 - Wrong user or password: the sheet stays, with `login.failed`.
@@ -23,7 +23,7 @@ The app opens on Portfolio in a Hotwire Native web view. The first time, the Anm
 - **AB-3** Given a wrong user or password (answer 401), then the sheet stays with `login.failed` and the fields keep the user, the password field is emptied.
 - **AB-4** Given the Main Operator signed in, when they quit and reopen the app, then Portfolio shows with no login. A `CF_Authorization` cookie that arrived without an expiry is stored again with the `exp` of its JWT, so this holds after a quit.
 - **AB-5** Given any page load that answers 401 with `WWW-Authenticate: Basic`, then the app shows the Basic Auth sheet, and after it reloads that page.
-- **AB-6** Given Portfolio, when they tap Trades or a menu item, then that page replaces the current one on the same screen (Depot ADR 0008): no new screen, no back button, the title becomes the new page's `<title>`. Another Jahr, Depot or Zeitreise day on the same page keeps the scroll position.
+- **AB-6** Given Portfolio, when they tap a ☰ item or a link in the page, then that page replaces the current one in the same tab (Depot ADR 0008): no new screen, no back button, the title becomes the new page's `<title>`. Another Jahr, Depot or Zeitreise day on the same page keeps the scroll position.
 - **AB-7** Given a form that redirects (Verkaufsvormerkung 💰/↩︎, Neu aufbauen, Upload), then the page updates in place (same URL: no new screen) and shows the flash notice; a spinner shows over the page while the submit runs.
 - **AB-8** Given a link to another host (onvista, ING, also with `target="_blank"`), when tapped, then it opens in a Safari sheet inside the app (`SFSafariViewController`, not via a universal link into the site's own app); swiping it down or its close button (✕) returns to the same Depot page. `mailto:` and `tel:` open their system app (`UIApplication.open`).
 - **AB-9** Given the first signed-in page after the Anmeldung, then the app asks for notification permission once (alert, sound); on Allow it registers for remote notifications and posts `POST /native/devices {apns_token, environment}` (JSON, lowercase hex) with the data store's cookies; on every later launch it posts again (upsert).
@@ -32,8 +32,15 @@ The app opens on Portfolio in a Hotwire Native web view. The first time, the Anm
 - **AB-12** Given a page, when they pull down, then it reloads.
 - **AB-13** Given Portfolio on the phone, then the Verkaufsvormerkung swipe (row slides left to show 💰) and the Zeitreise date field work as in Safari (checked on the device).
 - **AB-14** Given a Debug build with `baseURL` set in defaults, then the app uses that server; a Release build has no such code.
-- **AB-15** Given a page, when they tap a link to another Depot page (Trades in the web nav, say), then the page and its title stay on screen, with a spinner, until the next page has rendered; the screen never goes blank in between (ADR 0004).
+- **AB-15** Given a page, when they tap a link to another Depot page (Trades in the ☰, say), then the page, its title and the ☰ button stay on screen, with a spinner, until the next page has rendered; the screen never goes blank in between (ADR 0004).
+- **AB-16** Given the app signed in, then a tab bar shows Portfolio (`/`), Charts (`/charts`) and Verlierer (`/verlierer`) with their SF Symbols, at the bottom on iPhone and at the top on iPad, no sidebar. Each tab keeps its own page: switching back shows it at once, where it was. A tab loads its page the first time it shows.
+- **AB-17** Given a Depot page with its bar (`nav.main`), then the app's bar has a ☰ button (`menu.label`) listing the bar's `.menu-items` links in the Depot's order, without the tabs' pages, the page on screen ticked. A tap replaces the current tab's page (AB-6, AB-15); the links keep the Jahr the Depot put in them (Trades after Wertpapiere 2024 opens with `jahr=2024`). A page without `nav.main` has no ☰ button.
+- **AB-18** Given a Prüfung with a problem (`nav.main .alert-dot`), then the ☰ button shows an orange dot (`menu.label.problems`) in every tab, and the item that carries the Depot's dot (Status) shows one too (`menu.item.problems`); orange, never red. A Status submit that sets or clears it updates the dot without leaving the page.
+- **AB-19** Given a link in a page to a tab's page (Portfolio from Trades, any query), when tapped in another tab, then the app switches to that tab; it keeps the tab's page if it is that page already, else that page replaces it.
+- **AB-20** Given a ☰ item replaced a tab's page (Trades in the Charts tab), when they tap the selected tab again, then the tab's own page replaces it.
+- **AB-21** Given the Access login takes over, then it replaces the whole tab bar; after it every tab starts fresh, at the asked-for page's tab. A Basic Auth answer in one tab covers every tab (one data store); challenges that arrive while the sheet is up get the same answer.
+- **AB-22** Given any page in the app, then its user agent contains `Depot-App native-nav/1;`, and the Depot hides its own bar (`body.native-nav`, `docs/briefs/handoff-depot-native-nav.md`); the period subbar stays. Older builds don't send the token and keep the web bar.
 
 ## Kit tests
 
-`LinkPolicy` (Depot page in Hotwire; Access login in the app's own web view; PDF and CSV natively, `files.md`; other hosts outside), the Basic request builder (`AB-2`), the 401/Access/non-JSON classification (`AB-5`, `AB-10`) and the JWT `exp` reading (`AB-4`) are pure functions in DepotKit with unit tests.
+`DepotTab` (which tab a page opens in: `AB-16`, `AB-19`, `AM-1`), `DepotMenu` (the ☰ items from the page's message: `AB-17`, `AB-18`), `LinkPolicy` (Depot page in Hotwire; Access login in the app's own web view; PDF and CSV natively, `files.md`; other hosts outside), the Basic request builder (`AB-2`), the 401/Access/non-JSON classification (`AB-5`, `AB-10`) and the JWT `exp` reading (`AB-4`) are pure functions in DepotKit with unit tests.

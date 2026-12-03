@@ -29,3 +29,12 @@ _Avoid_: Widget (alone), Depot-Widget
 **Schlüssel**:
 What the Positionen-Widget's "Widget bearbeiten" sheet calls the Depot's Widget-Token (`widget_api.token`), pasted once on the iPhone.
 _Avoid_: Token (alone), Passwort
+
+**Tab**:
+One of the Depot-App's three fixed main pages in its tab bar: Portfolio (`/`), Charts (`/charts`), Verlierer (`/verlierer`), each keeping its own page (ADR 0006). A page that is a tab's page always opens in that tab; any other page replaces the page in the current tab.
+Code: `DepotTab`, `TabBarController`
+
+**Menü**:
+The ☰ button in the Depot-App's bar: the items of the Depot's own ☰ (Trades, Dividenden, Status, Wertpapiere, Steuern & Gebühren, …), read from the page, so a new item needs no app update. Shows the orange problem dot when a Prüfung has a problem.
+Code: `DepotMenu`, `MenuButton`
+_Avoid_: Navigation, Seitenleiste
