@@ -14,7 +14,7 @@ Not in v1: printing the Jahresbericht, any write over a native API beyond device
 
 ## Decisions
 
-1. iPhone only (`TARGETED_DEVICE_FAMILY 1` on every target), minimum iOS 26, Swift 6 strict concurrency, XcodeGen, a pure `Packages/DepotKit` for logic, latest Hotwire Native iOS via SPM, team `G42DG8HWAK`, TestFlight only, the Main Operator the only user, no analytics.
+1. iPhone and iPad (`TARGETED_DEVICE_FAMILY 1,2` on the app target since 2026-12-03, ADR 0005; it was iPhone only), minimum iOS 26, Swift 6 strict concurrency, XcodeGen, a pure `Packages/DepotKit` for logic, latest Hotwire Native iOS via SPM, team `G42DG8HWAK`, TestFlight only, the Main Operator the only user, no analytics.
 2. Stages: Specification → Implementation → TestFlight. Audit, Design System, Journeys and Mockups skipped.
 3. The Depot adds Turbo Drive (ADR 0001), via Handoff.
 4. Basic Auth through a native one-time sheet, keeping only the `depot_auth` cookie (ADR 0002).
