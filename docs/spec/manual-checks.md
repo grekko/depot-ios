@@ -1,4 +1,4 @@
-# Manual checks on the iPhone
+# Manual checks on the iPhone (and the iPad)
 
 What the simulator against `bin/stub-server` could not prove. Start from the installed TestFlight build.
 
@@ -79,6 +79,12 @@ Without it, every page fails in the app. Then:
     Passed 2026-11-11 on build 1.0 (43), before small's own stale line and PW-10: open again.
     Passed 2026-11-15 on build 1.0 (98); the date after a night offline is not checked yet.
 
+## The first build with iPad support (ADR 0005)
+
+19. **iPad, fullscreen.** On the iPad, open Depot: with Settings › Multitasking & Gestures › Full Screen Apps it fills the screen in portrait and landscape. With Windowed Apps it opens in a window: the rightmost of the three window buttons › Fill makes it full size, and it opens that size next time.
+20. **iPad, App-Mitteilung.** With the app closed on the iPad, tap an App-Mitteilung: the app opens on its page.
+21. **iPad, Positionen-Widget.** On the iPad Home Screen, add the Positionen-Widget: only the medium size is offered; with the Schlüssel set it shows the positions.
+
 ## After a build with AM-6 (Kursalarm on Portfolio)
 
 17. **AM-6, AM-1.** On Portfolio, wait for (or ask the Depot for) a Kursalarm, tap it: Portfolio stays on screen until the fresh one shows, no back button. On Status, tap one: Portfolio opens with a back button. On Portfolio, tap a test App-Mitteilung (Status opens with a back button), then a Kursalarm: Portfolio shows again, reloaded (fresh figures), no back button, no blank screen. With the app in the background on Portfolio, and with it closed, tap one: a single Portfolio, no back button.
@@ -101,6 +107,6 @@ Without it, every page fails in the app. Then:
 
 Needs the TestFlight build with ADR 0006 and the Depot's change deployed. Before the Depot deploys, the build shows both bars.
 
-19. **AB-16 to AB-22, AM-1.** On the iPhone and the iPad, open the app: no web bar under the app's bar, the Jahr line right under it; tabs Portfolio, Charts, Verlierer (iPhone at the bottom, iPad at the top). Switch tabs and back: each tab shows its page where you left it. ☰ › Wertpapiere, choose 2024, ☰ › Trades: Trades shows 2024, no back button, ☰ ticks Trades. Tap the selected tab: its own page comes back. After a red Prüfung (or with one open): an orange dot on ☰ in every tab and on Status in the menu; once all are green again, the dot goes after the next page. Tap an App-Mitteilung: a Kursalarm opens Portfolio in the Portfolio tab, a Sync one Status in the current tab, no back button.
+22. **AB-16 to AB-22, AM-1.** On the iPhone and the iPad, open the app: no web bar under the app's bar, the Jahr line right under it; tabs Portfolio, Charts, Verlierer (iPhone at the bottom, iPad at the top). Switch tabs and back: each tab shows its page where you left it. ☰ › Wertpapiere, choose 2024, ☰ › Trades: Trades shows 2024, no back button, ☰ ticks Trades. Tap the selected tab: its own page comes back. After a red Prüfung (or with one open): an orange dot on ☰ in every tab and on Status in the menu; once all are green again, the dot goes after the next page. Tap an App-Mitteilung: a Kursalarm opens Portfolio in the Portfolio tab, a Sync one Status in the current tab, no back button.
 
     Simulator 2026-12-03 against `bin/stub-server` (iPhone 17 and iPad Pro 11-inch, iOS 27): all of it, App-Mitteilungen through the Debug open hook, plus the Access login (`/__logout`) restarting every tab and one Basic answer (`/__basic_logout`) covering the next tab's visit.

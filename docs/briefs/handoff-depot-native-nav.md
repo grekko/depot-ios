@@ -34,4 +34,4 @@ On the iPhone 17 and iPad Pro 11-inch simulators against depot-ios `bin/stub-ser
 
 ## Done when
 
-A pull request in the Depot repo with the layout class, the CSS, the request test and the ADR 0008 amendment, deployed to the NAS once the Main Operator merges it. Then the Main Operator runs depot-ios `docs/spec/manual-checks.md` check 19 on the iPhone and iPad.
+A pull request in the Depot repo with the layout class, the CSS, the request test and the ADR 0008 amendment, deployed to the NAS once the Main Operator merges it. Then the Main Operator runs depot-ios `docs/spec/manual-checks.md` check 22 on the iPhone and iPad.

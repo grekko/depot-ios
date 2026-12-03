@@ -2,7 +2,7 @@ import DepotKit
 import UIKit
 import UserNotifications
 
-/// Asks for notification permission after the Anmeldung and keeps the Depot's copy of this iPhone's Geräte-Token
+/// Asks for notification permission after the Anmeldung and keeps the Depot's copy of this device's Geräte-Token
 /// current (spec AB-9). A registration that couldn't be sent waits for the next signed-in page load.
 @MainActor
 final class Registrar {

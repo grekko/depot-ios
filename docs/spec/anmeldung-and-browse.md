@@ -1,6 +1,6 @@
 # Journey: Anmeldung and browsing the web UI
 
-Persona: the Main Operator, on their iPhone with iOS 26 or later. Screens: the live pages of depot.grekko.de (Portfolio `/`, Charts `/charts`, Verlierer `/verlierer`, Trades `/trades`, Status `/status`, Übersicht `/uebersicht`, Wertpapiere `/wertpapiere`, Steuern & Gebühren `/steuern`), the Cloudflare Access login and the native Basic Auth sheet.
+Persona: the Main Operator, on their iPhone or iPad with iOS 26 or later. Screens: the live pages of depot.grekko.de (Portfolio `/`, Charts `/charts`, Verlierer `/verlierer`, Trades `/trades`, Status `/status`, Übersicht `/uebersicht`, Wertpapiere `/wertpapiere`, Steuern & Gebühren `/steuern`), the Cloudflare Access login and the native Basic Auth sheet.
 
 ## Behaviour
 
