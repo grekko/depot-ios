@@ -40,5 +40,6 @@ final class DepotWebViewController: HotwireWebViewController {
         super.visitableDidRender()
         previousPage?.removeFromSuperview()
         previousPage = nil
+        if let landed = visitableView.webView?.url { AppRouter.shared.pageRendered(landed: landed) }
     }
 }

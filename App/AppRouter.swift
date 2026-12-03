@@ -160,10 +160,17 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     }
 
     /// Hotwire reports a cancelled or failed visit as finished too. The cold boot that Access cancelled reports from
-    /// the tab bar the login has just replaced, which UIKit lets go a moment later: not a signed-in page (spec AB-9).
+    /// the tab bar the login has just replaced, which UIKit lets go a moment later: it must not use up the held target,
+    /// which the next tab bar opens (spec AM-3).
     func requestDidFinish(at url: URL) {
         guard tabBar != nil, AppConfig.destination(of: url) == .app else { return }
         if let target = held.pageLoaded(url, sheetUp: !basicWaiting.isEmpty) { show(target) }
+    }
+
+    /// A page rendered, `landed` as the web view ended up. Only this proves the sign-in (spec AB-9): a visit that
+    /// failed (500, no network) also reaches `requestDidFinish`, with the Depot's URL.
+    func pageRendered(landed: URL) {
+        guard AppConfig.destination(of: landed) == .app else { return }
         // The first load of the Depot's path configuration ran before any login, so it got a redirect; the cookies
         // are in place now (spec path-configuration.md).
         if !pathConfigurationReloaded {
