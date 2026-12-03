@@ -1,1 +1,1 @@
-{"permissions":{"allow":["Bash(bin/asc POST /v1/profiles:*)","Bash(bin/asc POST /v1/betaGroups:*)","Bash(bin/asc POST /v1/betaTesters:*)","Bash(bin/asc POST /v1/bundleIds:*)","Bash(bin/asc POST /v1/bundleIdCapabilities:*)","Bash(bin/testflight:*)","Bash(bin/make-profiles:*)"]}}
+{"permissions":{"allow":["Bash(bin/testflight:*)","Bash(bin/make-profiles:*)"]}}
