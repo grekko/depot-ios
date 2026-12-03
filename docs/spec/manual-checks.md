@@ -44,6 +44,8 @@ Without it, every page fails in the app. Then:
 
     Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`). The tap opens Status with a back button.
 
+    Superseded by check 22 since ADR 0006: the web nav is hidden in the app, and nothing opens with a back button.
+
 10. **AM-3.** Swipe the app away, send one (`docker exec depot bin/rails app_mitteilung:test` on the NAS), tap it on the Lock Screen: the app opens on Status.
 
     Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`).
