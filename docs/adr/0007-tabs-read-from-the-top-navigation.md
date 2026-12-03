@@ -1,0 +1,9 @@
+# The tabs are read from the page's top navigation
+
+ADR 0006 fixed the three tabs in the app, so a new main page in the Depot needed an app update. On 2026-12-03 the Main Operator asked for the tabs to have the same source as the web's top navigation, as the ☰ already has. This supersedes ADR 0006's "The three tabs are fixed in the app" and the paths it names under "Where a page opens"; the rest of ADR 0006 stands.
+
+- **The source is `nav.main > a`.** The page script that posts the ☰ items posts these links too (title and `href`, in DOM order). A tab is its path (same origin, the query doesn't count) and its title, the web's text ("Losers", not "Verlierer"). A page without such links (an error page) changes nothing.
+- **The last list is stored** (UserDefaults, `tabs`), so the tab bar is complete before the first page loads; a fresh install starts from Portfolio, Charts and Losers. A different list rebuilds the tab bar: a tab whose path stays keeps its Navigator and page and stays selected; when the selected tab is gone, the first one is selected. Rejected: waiting for the first page, which would make the bar appear or change under the Main Operator's finger at every launch.
+- **Symbols stay in the app**, since the page has none: the three known paths keep theirs, any other tab gets `doc.text`. If that isn't enough, the Depot would have to send a symbol name (a `data-` attribute).
+- **At most five top links work on the iPhone.** With more, iOS puts the fifth and later ones behind its own "Mehr" list, where their pages don't show (seen on the simulator with six). Not handled: the Depot has three.
+- A tab other than the page's own keeps the ☰ its own page reported, so a link that has just become a tab stays in it until that tab's next page; tapping it switches to the new tab.

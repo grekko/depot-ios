@@ -4,10 +4,11 @@ import SafariServices
 import UIKit
 import WebKit
 
-/// Owns the window's root: the tab bar with one Hotwire Navigator per tab (ADR 0006), or the Access login before it.
+/// Owns the window's root: the tab bar with one Hotwire Navigator per tab (ADR 0006, ADR 0007), or the Access login
+/// before it.
 /// Sends a page to its tab, answers the Depot's Basic Auth challenge with the native sheet (ADR 0002), opens PDFs and
 /// the CSV export natively, holds an App-Mitteilung's target until a page has loaded signed in (spec AM-3) or the Basic
-/// sheet is answered, and keeps each tab's ☰ menu as its page reports it.
+/// sheet is answered, and keeps the tabs and each tab's ☰ menu as the pages report them.
 @MainActor
 final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     static let shared = AppRouter()
@@ -52,8 +53,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             tabBar.dismiss(animated: false) { [weak self] in self?.show(url) }
             return
         }
-        let tab = DepotTab(url: url, base: AppConfig.base) ?? tabBar.current
-        tabBar.navigators[tab]!.route(url, options: VisitOptions(action: .replace))
+        let tab = tabBar.depotTabs.tab(for: url, base: AppConfig.base) ?? tabBar.current
+        tabBar.navigators[tab.path]!.route(url, options: VisitOptions(action: .replace))
         tabBar.select(tab)  // after the route, so the tab's first show finds its page and doesn't load its own first
     }
 
@@ -97,30 +98,39 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     /// Every tab starts fresh: at launch and after the Access login (spec AB-21).
     private func startTabs(landedAt landed: URL? = nil) {
-        let tabBar = TabBarController(navigatorDelegate: self)
+        let tabBar = TabBarController(DepotTab.stored(in: .standard), navigatorDelegate: self)
         self.tabBar = tabBar
         window?.rootViewController = tabBar
         // The held target stays until a page has loaded signed in: if Access takes over first, the next tab bar opens it.
         held.routed()
         if let target = held.url ?? landed { show(target) }
-        tabBar.startSelected()  // Portfolio, unless the target already gave its tab a page
+        tabBar.startSelected()  // the first tab, unless the target already gave its tab a page
     }
 
-    /// The page script's `depotMenu` message from one tab's web view (spec AB-17, AB-18).
+    /// The page script's `depotMenu` message from one tab's web view: the tabs (spec AB-16) and its ☰ (AB-17, AB-18).
     func menuArrived(_ body: Any, from webView: WKWebView?) {
-        guard let tabBar, let tab = DepotTab.allCases.first(where: { tabBar.navigators[$0]!.session.webView === webView })
+        guard let tabBar, let path = tabBar.navigators.first(where: { $0.value.session.webView === webView })?.key
         else { return }
+        if let tabs = DepotTab.list(message: body, base: AppConfig.base), tabs != tabBar.depotTabs {
+            DepotTab.store(tabs, in: .standard)
+            tabBar.depotTabs.filter { old in !tabs.contains { $0.path == old.path } }
+                .forEach { _ = menus.take(nil, from: $0.path) }
+            tabBar.update(tabs)
+            tabBar.startSelected()
+            guard tabBar.navigators[path] != nil else { return }  // the page's own tab is gone
+        }
         // Only the buttons that change: a new one would close the ☰ while the page reloads itself (Portfolio).
-        menus.take(DepotMenu(message: body, base: AppConfig.base), from: tab).forEach(updateMenuButton)
+        menus.take(DepotMenu(message: body, base: AppConfig.base, tabs: tabBar.depotTabs), from: path)
+            .forEach(updateMenuButton)
     }
 
-    private func updateMenuButton(_ tab: DepotTab) {
-        tabBar?.navigators[tab]!.rootViewController.topViewController?.navigationItem.rightBarButtonItem = menuButton(tab)
+    private func updateMenuButton(_ path: String) {
+        tabBar?.navigators[path]?.rootViewController.topViewController?.navigationItem.rightBarButtonItem = menuButton(path)
     }
 
     /// A new button each time: one bar button item can't sit in two navigation items, the old page's and the new one's.
-    private func menuButton(_ tab: DepotTab) -> UIBarButtonItem? {
-        menus.menus[tab].map { MenuButton.make($0, in: menus) { [weak self] url in self?.show(url) } }
+    private func menuButton(_ path: String) -> UIBarButtonItem? {
+        menus.menus[path].map { MenuButton.make($0, in: menus) { [weak self] url in self?.show(url) } }
     }
 
     private func topController() -> UIViewController? {
@@ -135,7 +145,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// link, Depot ADR 0008, and every page the app opens) shows the page on screen until the next one has rendered
     /// (spec AB-15, AM-6).
     func handle(proposal: VisitProposal, from navigator: Navigator) -> ProposalResult {
-        if let tab = DepotTab(url: proposal.url, base: AppConfig.base), let tabBar, tab != tabBar.tab(of: navigator) {
+        if let tabBar, let tab = tabBar.depotTabs.tab(for: proposal.url, base: AppConfig.base),
+           tab.path != tabBar.path(of: navigator) {
             let url = proposal.url
             DispatchQueue.main.async { [weak self] in self?.switchTab(to: tab, url: url) }
             return .reject
@@ -144,14 +155,14 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
               let previous = navigator.rootViewController.topViewController else { return .accept }
         let controller = DepotWebViewController(url: proposal.url, replacing: previous)
         // The ☰ stays on screen while the next page loads; its message updates it after the render (AB-17).
-        controller.navigationItem.rightBarButtonItem = tabBar?.tab(of: navigator).flatMap(menuButton)
+        controller.navigationItem.rightBarButtonItem = tabBar?.path(of: navigator).flatMap(menuButton)
         return .acceptCustom(controller)
     }
 
     /// The tab's page stays as it is when it is that page already; else `url` replaces it.
     private func switchTab(to tab: DepotTab, url: URL) {
         guard let tabBar else { return }
-        let top = tabBar.navigators[tab]!.rootViewController.topViewController as? Visitable
+        let top = tabBar.navigators[tab.path]?.rootViewController.topViewController as? Visitable
         if DepotTab.isShown(url, top: top?.currentVisitableURL) {
             tabBar.select(tab)
         } else {

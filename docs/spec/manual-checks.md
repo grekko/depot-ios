@@ -115,7 +115,7 @@ Without it, every page fails in the app. Then:
 
 Needs the TestFlight build with ADR 0006 and the Depot's change deployed. Before the Depot deploys, the build shows both bars.
 
-22. **AB-16 to AB-22, AM-1.** On the iPhone and the iPad, open the app: no web bar under the app's bar, the Jahr line right under it; tabs Portfolio, Charts, Verlierer (iPhone at the bottom, iPad at the top). Switch tabs and back: each tab shows its page where you left it. ☰ › Wertpapiere, choose 2024, ☰ › Trades: Trades shows 2024, no back button, ☰ ticks Trades. Tap the selected tab: its own page comes back. After a red Prüfung (or with one open): an orange dot on ☰ in every tab and on Status in the menu; once all are green again, the dot goes after the next page. Tap an App-Mitteilung: a Kursalarm opens Portfolio in the Portfolio tab, a Sync one Status in the current tab, no back button.
+22. **AB-16 to AB-22, AM-1.** On the iPhone and the iPad, open the app: no web bar under the app's bar, the Jahr line right under it; tabs Portfolio, Charts, Losers, as in the web bar (iPhone at the bottom, iPad at the top). When the Depot gets a new top navigation entry, it shows up as a tab after the next page, without an app update, and is there at the next launch. Switch tabs and back: each tab shows its page where you left it. ☰ › Wertpapiere, choose 2024, ☰ › Trades: Trades shows 2024, no back button, ☰ ticks Trades. Tap the selected tab: its own page comes back. After a red Prüfung (or with one open): an orange dot on ☰ in every tab and on Status in the menu; once all are green again, the dot goes after the next page. Tap an App-Mitteilung: a Kursalarm opens Portfolio in the Portfolio tab, a Sync one Status in the current tab, no back button.
 
     Simulator 2026-12-03 against `bin/stub-server` (iPhone 17 and iPad Pro 11-inch, iOS 27): all of it, App-Mitteilungen through the Debug open hook, plus the Access login (`/__logout`) restarting every tab and one Basic answer (`/__basic_logout`) covering the next tab's visit.
     Re-checked 2026-12-03 after the QA Review, on both simulators (stub with `RELOAD_IN=6`):
@@ -127,6 +127,11 @@ Needs the TestFlight build with ADR 0006 and the Depot's change deployed. Before
     Re-checked 2026-12-03 after QA's second round, on both simulators:
     - AB-21, two tabs at once without `depot_auth`: `/__basic_logout`, relaunch, an App-Mitteilung `/charts` right after `Debug hooks active` (QA also tapped the Charts tab within a second). Two `Basic Auth challenge` lines a few ms apart, one sheet. Then `/verlierer`, which is held. After the one answer Portfolio and Charts load, then Verlierer opens.
     - AM-3, two App-Mitteilungen around one Anmeldung: logged out of Access, `/charts` is held, then sign in and `/verlierer?zeitraum=woche` within 2.5 s, before any page has loaded. Two challenges, one sheet; after the answer Charts and Verlierer load once each, the app ends on Verlierer, and there is no further `Routing` (`/charts` doesn't open over it).
+    Simulator 2026-12-03 with the tabs read from the page (ADR 0007), iPhone 17 and iPad Pro 11-inch, `bin/stub-server` with `GET /__tabs`:
+    - Fresh install: the three tabs. A fourth link (`/dividenden`) appears after the next page load; the chart page on screen stays; no `GET /dividenden` before its first tap; its ☰ doesn't list Dividenden. After a relaunch with the server unreachable all four tabs are there.
+    - A link removed: another selected tab stays; removing the selected one lands on Portfolio.
+    - With the changed list: App-Mitteilungen (Debug open hook) open in their tab or the current one, tapping the selected tab brings its page back, with two tabs one Basic sheet answers both and the Access login replaces the tab bar. The problem dot and a page link to `/` (iPhone only).
+    - iPhone with six top links: the fifth and sixth are behind iOS's "Mehr", where their pages don't show (the limit in ADR 0007).
 
 ## After the Depot's server stage sends a test activity (Depot ADR 0025, `bin/rails limitnaehe:test`)
 

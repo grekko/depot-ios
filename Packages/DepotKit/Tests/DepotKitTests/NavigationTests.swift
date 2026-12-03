@@ -2,21 +2,24 @@ import DepotKit
 import Foundation
 import Testing
 
+private let tabs = DepotTab.initial
+private let portfolio = tabs[0], charts = tabs[1], losers = tabs[2]
+
 @Suite("Which tab a page opens in (AB-16, AB-19, AM-1)")
 struct DepotTabTests {
-    func tab(_ s: String) -> DepotTab? { DepotTab(url: URL(string: s)!, base: base) }
+    func tab(_ s: String) -> DepotTab? { tabs.tab(for: URL(string: s)!, base: base) }
 
     @Test func theThreeMainPagesHaveATab() {
-        #expect(tab("https://depot.grekko.de/") == .portfolio)
-        #expect(tab("https://depot.grekko.de") == .portfolio)
-        #expect(tab("https://depot.grekko.de/charts") == .charts)
-        #expect(tab("https://depot.grekko.de/verlierer") == .verlierer)
+        #expect(tab("https://depot.grekko.de/") == portfolio)
+        #expect(tab("https://depot.grekko.de") == portfolio)
+        #expect(tab("https://depot.grekko.de/charts") == charts)
+        #expect(tab("https://depot.grekko.de/verlierer") == losers)
     }
 
     /// The query is the page's state (Jahr, Zeitraum), not another page.
     @Test func theQueryDoesNotCount() {
-        #expect(tab("https://depot.grekko.de/?jahr=2024") == .portfolio)
-        #expect(tab("https://depot.grekko.de/verlierer?zeitraum=woche") == .verlierer)
+        #expect(tab("https://depot.grekko.de/?jahr=2024") == portfolio)
+        #expect(tab("https://depot.grekko.de/verlierer?zeitraum=woche") == losers)
     }
 
     /// A page below a main page (one chart, one loser's chart) stays in the current tab, as every other page.
@@ -31,11 +34,55 @@ struct DepotTabTests {
         #expect(tab("http://depot.grekko.de/charts") == nil)
     }
 
-    @Test func eachTabStartsAtItsPath() {
-        #expect(DepotTab.allCases == [.portfolio, .charts, .verlierer])
-        #expect(DepotTab.portfolio.url(base: base).absoluteString == "https://depot.grekko.de/")
-        #expect(DepotTab.charts.url(base: base).absoluteString == "https://depot.grekko.de/charts")
-        #expect(DepotTab.verlierer.url(base: base).absoluteString == "https://depot.grekko.de/verlierer")
+    /// A fresh install, before any page: the Depot's three, with its own titles, so its first page changes nothing.
+    @Test func theInitialTabs() {
+        #expect(tabs.map(\.title) == ["Portfolio", "Charts", "Losers"])
+        #expect(tabs.map { $0.url(base: base).absoluteString }
+                == ["https://depot.grekko.de/", "https://depot.grekko.de/charts", "https://depot.grekko.de/verlierer"])
+    }
+}
+
+@Suite("The tabs read from the page's top navigation (AB-16)")
+struct DepotTabListTests {
+    func link(_ title: String, _ href: String) -> [String: Any] { ["title": title, "href": href] }
+    func list(_ links: [Any]) -> [DepotTab]? { DepotTab.list(message: ["tabs": links], base: base) }
+
+    @Test func readsTheLinksInTheDepotsOrder() {
+        let message = [link("\n  Portfolio ", "https://depot.grekko.de/"),
+                       link("Dividenden", "https://depot.grekko.de/dividenden?jahr=2024"),
+                       link("Charts", "https://depot.grekko.de/charts")]
+        #expect(list(message) == [DepotTab(path: "/", title: "Portfolio"),
+                                  DepotTab(path: "/dividenden", title: "Dividenden"),
+                                  DepotTab(path: "/charts", title: "Charts")])
+    }
+
+    /// Only the Depot's own pages, each once: another host, a relative or broken href, a path that would resolve to
+    /// another host, an empty title and a second link to the same page are dropped.
+    @Test func dropsWhatIsNoTab() {
+        let message: [Any] = [link("Fremd", "https://example.com/"), link("Relativ", "/charts"), link("Kaputt", ""),
+                              link("Doppelschrägstrich", "https://depot.grekko.de//example.com"),
+                              link("  ", "https://depot.grekko.de/status"), ["title": "Ohne href"], "kein Objekt",
+                              link("Charts", "https://depot.grekko.de/charts"),
+                              link("Charts 2024", "https://depot.grekko.de/charts?jahr=2024")]
+        #expect(list(message) == [DepotTab(path: "/charts", title: "Charts")])
+    }
+
+    /// A page without `nav.main` (an error page), or a broken message, says nothing about the tabs.
+    @Test func noLinksNoList() {
+        let bodies: [Any] = [NSNull(), "x", ["tabs": [Any]()], ["items": [Any]()], ["tabs": "x"]]
+        for body in bodies { #expect(DepotTab.list(message: body, base: base) == nil) }
+    }
+
+    @Test func theStoredListSurvivesARelaunch() throws {
+        let defaults = try #require(UserDefaults(suiteName: "DepotTabListTests"))
+        defaults.removePersistentDomain(forName: "DepotTabListTests")
+        defer { defaults.removePersistentDomain(forName: "DepotTabListTests") }
+        #expect(DepotTab.stored(in: defaults) == DepotTab.initial)
+        let four = DepotTab.initial + [DepotTab(path: "/dividenden", title: "Dividenden")]
+        DepotTab.store(four, in: defaults)
+        #expect(DepotTab.stored(in: defaults) == four)
+        DepotTab.store([], in: defaults)
+        #expect(DepotTab.stored(in: defaults) == DepotTab.initial)
     }
 }
 
@@ -57,7 +104,7 @@ struct DepotMenuTests {
     }
 
     @Test func readsTheItemsInTheDepotsOrder() throws {
-        let menu = try #require(DepotMenu(message: depotMessage, base: base))
+        let menu = try #require(DepotMenu(message: depotMessage, base: base, tabs: tabs))
         #expect(menu.items.map(\.title) == ["Trades", "Dividenden", "Status", "Wertpapiere", "Steuern & Gebühren"])
         #expect(menu.items[0].url.absoluteString == "https://depot.grekko.de/trades?jahr=2024")
         #expect(menu.items.map(\.active) == [true, false, false, false, false])
@@ -68,17 +115,17 @@ struct DepotMenuTests {
     @Test func noProblemsWithoutTheDot() throws {
         var message = depotMessage
         message["problems"] = false
-        #expect(try #require(DepotMenu(message: message, base: base)).problems == false)
+        #expect(try #require(DepotMenu(message: message, base: base, tabs: tabs)).problems == false)
     }
 
-    /// The tabs have their own bar; a menu item for one of them is left out.
+    /// The tabs have their own bar; a menu item for one of them is left out, also one the Depot has just added.
     @Test func leavesOutTheTabsPages() throws {
         let message: [String: Any] = ["items": [
             item("Portfolio", "https://depot.grekko.de/"),
             item("Charts", "https://depot.grekko.de/charts"),
             item("Trades", "https://depot.grekko.de/trades?jahr=alle"),
         ], "problems": false]
-        #expect(try #require(DepotMenu(message: message, base: base)).items.map(\.title) == ["Trades"])
+        #expect(try #require(DepotMenu(message: message, base: base, tabs: tabs)).items.map(\.title) == ["Trades"])
     }
 
     /// Only the Depot's own pages: another host, a relative or broken href, or an empty title is dropped.
@@ -92,32 +139,40 @@ struct DepotMenuTests {
             "kein Objekt",
             item("Status", "https://depot.grekko.de/status"),
         ], "problems": false]
-        #expect(try #require(DepotMenu(message: message, base: base)).items.map(\.title) == ["Status"])
+        #expect(try #require(DepotMenu(message: message, base: base, tabs: tabs)).items.map(\.title) == ["Status"])
     }
 
     /// A page without the Depot's nav (or a broken message) has no menu: no ☰ button.
     @Test func noItemsNoMenu() {
         let bodies: [Any] = [NSNull(), "x", ["items": [Any]()], ["problems": true], ["items": "x"]]
-        for body in bodies { #expect(DepotMenu(message: body, base: base) == nil) }
+        for body in bodies { #expect(DepotMenu(message: body, base: base, tabs: tabs) == nil) }
+    }
+}
+
+extension DepotMenuTests {
+    @Test func aNewTabsPageLeavesTheMenu() throws {
+        let four = tabs + [DepotTab(path: "/dividenden", title: "Dividenden")]
+        let menu = try #require(DepotMenu(message: depotMessage, base: base, tabs: four))
+        #expect(menu.items.map(\.title) == ["Trades", "Status", "Wertpapiere", "Steuern & Gebühren"])
     }
 }
 
 extension DepotTabTests {
     /// A fragment is no other page; a trailing slash is a path the Depot doesn't link to, so it stays in the current tab.
     @Test func fragmentAndTrailingSlash() {
-        #expect(tab("https://depot.grekko.de/#top") == .portfolio)
-        #expect(tab("https://depot.grekko.de/charts#top") == .charts)
+        #expect(tab("https://depot.grekko.de/#top") == portfolio)
+        #expect(tab("https://depot.grekko.de/charts#top") == charts)
         #expect(tab("https://depot.grekko.de/charts/") == nil)
     }
 
     /// AB-20: tapping the selected tab brings its own page back only when another page replaced it.
     @Test func ownPage() {
         let url = { (s: String) in URL(string: "https://depot.grekko.de\(s)")! }
-        #expect(DepotTab.charts.isOwnPage(url("/charts"), base: base))
-        #expect(DepotTab.verlierer.isOwnPage(url("/verlierer?zeitraum=woche"), base: base))
-        #expect(!DepotTab.charts.isOwnPage(url("/trades?jahr=2024"), base: base))
-        #expect(!DepotTab.charts.isOwnPage(url("/verlierer"), base: base))
-        #expect(!DepotTab.charts.isOwnPage(nil, base: base))
+        #expect(charts.isOwnPage(url("/charts"), base: base))
+        #expect(losers.isOwnPage(url("/verlierer?zeitraum=woche"), base: base))
+        #expect(!charts.isOwnPage(url("/trades?jahr=2024"), base: base))
+        #expect(!charts.isOwnPage(url("/verlierer"), base: base))
+        #expect(!charts.isOwnPage(nil, base: base))
     }
 
     /// AB-19: a link to a tab's page only selects the tab when the tab shows that very page, query included.
@@ -135,7 +190,7 @@ extension DepotMenuTests {
     /// The page script always sends both; a message without them reads as "no".
     @Test func missingFlagsAreFalse() throws {
         let message: [String: Any] = ["items": [["title": "Status", "href": "https://depot.grekko.de/status"]]]
-        let menu = try #require(DepotMenu(message: message, base: base))
+        let menu = try #require(DepotMenu(message: message, base: base, tabs: tabs))
         #expect(menu.problems == false)
         #expect(menu.items[0].active == false)
         #expect(menu.items[0].dot == false)
@@ -149,19 +204,19 @@ struct DepotMenusTests {
             ["title": title, "href": "https://depot.grekko.de\(path)", "active": path == active, "dot": dot && path == "/status"]
         }
         return DepotMenu(message: ["items": [item("Trades", "/trades"), item("Status", "/status")], "problems": dot],
-                         base: base)!
+                         base: base, tabs: tabs)!
     }
 
     /// The newest page knows the Prüfungen: its dot shows on every tab's button and on Status in every tab's menu.
     @Test func theNewestPageSetsTheDotForEveryTab() {
         var menus = DepotMenus()
-        #expect(menus.take(menu(dot: false), from: .portfolio) == [.portfolio])
-        #expect(menus.take(menu(active: "/status", dot: true), from: .charts) == DepotTab.allCases)
+        #expect(menus.take(menu(dot: false), from: "/") == ["/"])
+        #expect(menus.take(menu(active: "/status", dot: true), from: "/charts") == ["/", "/charts"])
         #expect(menus.problems)
-        let status = menus.menus[.portfolio]!.items[1]
+        let status = menus.menus["/"]!.items[1]
         #expect(menus.dot(status))
-        #expect(!menus.dot(menus.menus[.portfolio]!.items[0]))
-        #expect(menus.take(menu(dot: false), from: .verlierer) == DepotTab.allCases)
+        #expect(!menus.dot(menus.menus["/"]!.items[0]))
+        #expect(menus.take(menu(dot: false), from: "/verlierer") == ["/", "/charts", "/verlierer"])
         #expect(!menus.problems)
         #expect(!menus.dot(status))
     }
@@ -170,26 +225,26 @@ struct DepotMenusTests {
     /// stays open.
     @Test func theSameMenuChangesNothing() {
         var menus = DepotMenus()
-        _ = menus.take(menu(dot: true), from: .portfolio)
-        #expect(menus.take(menu(dot: true), from: .portfolio) == [])
+        _ = menus.take(menu(dot: true), from: "/")
+        #expect(menus.take(menu(dot: true), from: "/") == [])
     }
 
     /// Another page in one tab changes only that tab's ☰ (its ticked item).
     @Test func anotherPageChangesOnlyItsTab() {
         var menus = DepotMenus()
-        _ = menus.take(menu(dot: false), from: .portfolio)
-        _ = menus.take(menu(dot: false), from: .charts)
-        #expect(menus.take(menu(active: "/status", dot: false), from: .charts) == [.charts])
+        _ = menus.take(menu(dot: false), from: "/")
+        _ = menus.take(menu(dot: false), from: "/charts")
+        #expect(menus.take(menu(active: "/status", dot: false), from: "/charts") == ["/charts"])
     }
 
     /// A page without the Depot's nav takes that tab's ☰ away and leaves the dot as it was.
     @Test func aPageWithoutTheNav() {
         var menus = DepotMenus()
-        _ = menus.take(menu(dot: true), from: .portfolio)
-        #expect(menus.take(nil, from: .portfolio) == [.portfolio])
-        #expect(menus.menus[.portfolio] == nil)
+        _ = menus.take(menu(dot: true), from: "/")
+        #expect(menus.take(nil, from: "/") == ["/"])
+        #expect(menus.menus["/"] == nil)
         #expect(menus.problems)
-        #expect(menus.take(nil, from: .charts) == [])
+        #expect(menus.take(nil, from: "/charts") == [])
     }
 }
 
