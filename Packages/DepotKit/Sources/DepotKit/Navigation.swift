@@ -206,3 +206,42 @@ public enum ProposalRoute: Equatable, Sendable {
         else { self = .accept }
     }
 }
+
+/// Preloads the other web tabs' pages one at a time after the first signed-in page has rendered (spec AB-16, ADR 0009).
+/// A tab that already has a page (the selected one, one a route or tap started, or one already preloaded) is skipped;
+/// the ☰ tab is never in `tabs` and is never preloaded.
+public struct TabPreloader: Equatable, Sendable {
+    private var enabled = false
+    public private(set) var inFlight: String?
+    private var attempted: Set<String> = []
+
+    public init() {}
+
+    /// A signed-in page rendered in `key` (nil for a modal sheet). Enables preloading and, if `key` was the in-flight
+    /// preload, clears it so the next tab can start.
+    public mutating func pageRendered(in key: String?) {
+        enabled = true
+        if let key, key == inFlight { inFlight = nil }
+    }
+
+    /// A visit in `key` failed. Never enables preloading (a failed first page hasn't proved sign-in), and if `key` was
+    /// the in-flight preload, clears it so the remaining tabs can still preload.
+    public mutating func visitFailed(in key: String?) {
+        if let key, key == inFlight { inFlight = nil }
+    }
+
+    /// Returns the next web tab path to preload, in `tabs` order, or nil when preloading isn't enabled yet, the Basic
+    /// sheet is up, a preload is already running, or every tab in `tabs` already has a page or was attempted.
+    public mutating func next(tabs: [DepotTab], loaded: Set<String>, sheetUp: Bool = false) -> String? {
+        let paths = Set(tabs.map(\.path))
+        attempted.formIntersection(paths)
+        if let current = inFlight, !paths.contains(current) { inFlight = nil }
+        guard enabled, !sheetUp, inFlight == nil else { return nil }
+        guard let tab = tabs.first(where: { !loaded.contains($0.path) && !attempted.contains($0.path) }) else {
+            return nil
+        }
+        inFlight = tab.path
+        attempted.insert(tab.path)
+        return tab.path
+    }
+}

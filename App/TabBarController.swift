@@ -3,12 +3,12 @@ import DepotKit
 import UIKit
 import WebKit
 
-/// The tab bar (spec AB-16, ADR 0007, ADR 0008): one tab per link of the Depot's top navigation, then the Menü (☰),
-/// each with its own Navigator, so a tab keeps its page while another shows. A web tab shows only its own page; every
-/// other page shows under ☰. A web tab's Navigator starts the first time the tab shows, so a cold start meets the Basic
-/// Auth challenge once, not once per tab; the ☰ Navigator never loads a page of its own. Not Hotwire's
-/// `HotwireTabBarController`: a tap on ☰ must be able to open the list instead of selecting the tab, which needs the
-/// delegate that one keeps for itself.
+/// The tab bar (spec AB-16, ADR 0007, ADR 0008, ADR 0009): one tab per link of the Depot's top navigation, then the
+/// Menü (☰), each with its own Navigator, so a tab keeps its page while another shows. A web tab shows only its own
+/// page; every other page shows under ☰. Only the selected tab starts at launch so a cold start meets the Access and
+/// Basic Auth challenges once; once a signed-in page has rendered, the remaining web tabs preload one at a time in the
+/// background. The ☰ Navigator never loads a page of its own. Not Hotwire's `HotwireTabBarController`: a tap on ☰
+/// must be able to open the list instead of selecting the tab, which needs the delegate that one keeps for itself.
 @MainActor
 final class TabBarController: UITabBarController, UITabBarControllerDelegate {
     /// The ☰ tab's identifier, which no path can be.
@@ -105,6 +105,27 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         navigators.first { $0.value === navigator }?.key
     }
 
+    /// The identifier of the tab whose main web view is `webView`.
+    func key(of webView: WKWebView?) -> String? {
+        guard let webView else { return nil }
+        return navigators.first { $0.value.session.webView === webView }?.key
+    }
+
+    /// The identifier of the tab whose navigation stack holds `controller`.
+    func key(of controller: UIViewController) -> String? {
+        navigators.first { $0.value.rootViewController.viewControllers.contains(controller) }?.key
+    }
+
+    /// Whether `webView` belongs to any Navigator of this tab bar (main or modal).
+    func owns(_ webView: WKWebView) -> Bool {
+        navigators.values.contains { $0.session.webView === webView || $0.modalSession.webView === webView }
+    }
+
+    /// Web tabs that already have a page (shown, routed or preloading).
+    var loadedKeys: Set<String> {
+        Set(depotTabs.map(\.path).filter { !(navigators[$0]?.rootViewController.viewControllers.isEmpty ?? true) })
+    }
+
     /// Where `url` shows: its web tab, else ☰ (spec AB-17, AB-19, AM-1).
     func key(for url: URL) -> String {
         depotTabs.tab(for: url, base: AppConfig.base)?.path ?? Self.menuKey
@@ -129,10 +150,17 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         startSelected()
     }
 
-    /// A web tab loads its own page the first time it shows; a tab that a route gave its page keeps that one.
+    /// Starts the web tab `key` with its root URL if it has no page yet; a tab that a route or preload already gave a
+    /// page keeps it. The ☰ tab never loads a page of its own.
+    func start(_ key: String) {
+        guard key != Self.menuKey, let navigator = navigators[key],
+              navigator.rootViewController.viewControllers.isEmpty else { return }
+        navigator.start()
+    }
+
+    /// Starts the selected web tab if it has no page yet; a tab that a route or preload already gave a page keeps it.
     func startSelected() {
-        guard currentKey != Self.menuKey else { return }
-        if activeNavigator.rootViewController.viewControllers.isEmpty { activeNavigator.start() }
+        start(currentKey)
     }
 
     /// The orange dot on the ☰ tab (spec AB-18): a badge, orange through the tab bar's appearance; on iPad's top bar
