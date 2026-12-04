@@ -22,6 +22,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// challenge at once, a launch and a quick tab tap).
     private var basicWaiting: [(URLSession.AuthChallengeDisposition, URLCredential?) -> Void] = []
     private var menus = DepotMenus()
+    private var preloader = TabPreloader()
     private var pathConfigurationReloaded = false
 
     func attach(_ window: UIWindow) {
@@ -100,6 +101,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         basicWaiting.forEach { $0(.cancelAuthenticationChallenge, nil) }
         basicWaiting = []
         menus = DepotMenus()
+        preloader = TabPreloader()
         window?.rootViewController = AccessLoginViewController(url: url) { [weak self] landed in
             FilePreview.lastLoginAnswer = nil
             self?.startTabs(landedAt: landed)
@@ -124,6 +126,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     /// Every tab starts fresh: at launch and after the Access login (spec AB-21).
     private func startTabs(landedAt landed: URL? = nil) {
+        preloader = TabPreloader()
         let tabBar = TabBarController(DepotTab.stored(in: .standard), navigatorDelegate: self)
         tabBar.openList = { [weak self] in self?.openList() }
         self.tabBar = tabBar
@@ -136,16 +139,25 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     /// The page script's `depotMenu` message from one tab's web view: the tabs (spec AB-16) and its ☰ (AB-17, AB-18).
     func menuArrived(_ body: Any, from webView: WKWebView?) {
-        guard let tabBar, let key = tabBar.navigators.first(where: { $0.value.session.webView === webView })?.key
-        else { return }
+        guard let tabBar, let key = tabBar.key(of: webView) else { return }
         if let tabs = DepotTab.list(message: body, base: AppConfig.base), tabs != tabBar.depotTabs {
             DepotTab.store(tabs, in: .standard)
             tabBar.update(tabs)
             tabBar.startSelected()
+            preloadNext()
             guard tabBar.navigators[key] != nil else { return }  // the page's own tab is gone
         }
         menus.take(DepotMenu(message: body, base: AppConfig.base), from: key)
         tabBar.showProblems(menus.problems)
+    }
+
+    /// Starts the next unloaded web tab in the background, one at a time, once a signed-in page has rendered (ADR 0009).
+    private func preloadNext() {
+        guard let tabBar,
+              let key = preloader.next(tabs: tabBar.depotTabs, loaded: tabBar.loadedKeys, sheetUp: !basicWaiting.isEmpty)
+        else { return }
+        log.info("Preloading tab \(key, privacy: .public)")
+        tabBar.start(key)
     }
 
     private func topController() -> UIViewController? {
@@ -163,7 +175,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         // Why each route and its order: `ProposalRoute` (DepotKit).
         let url = proposal.url
         switch ProposalRoute(refresh: proposal.presentation == .refresh, modal: proposal.context == .modal,
-                             presented: tabBar?.presentedViewController != nil,
+                             presented: navigator === tabBar?.activeNavigator && tabBar?.presentedViewController != nil,
                              sameTab: tabBar?.key(for: url) == tabBar?.key(of: navigator)) {
         case .screenshotAndAccept:
             (navigator.rootViewController.topViewController as? Visitable)?.visitableView.updateScreenshot()
@@ -191,8 +203,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     /// A page rendered, `landed` as the web view ended up. Only this proves the sign-in (spec AB-9): a visit that
     /// failed (500, no network) also reaches `requestDidFinish`, with the Depot's URL.
-    func pageRendered(landed: URL) {
-        guard AppConfig.destination(of: landed) == .app else { return }
+    func pageRendered(landed: URL, from webView: WKWebView) {
+        guard let tabBar, tabBar.owns(webView), AppConfig.destination(of: landed) == .app else { return }
         // The first load of the Depot's path configuration ran before any login, so it got a redirect; the cookies
         // are in place now (spec path-configuration.md).
         if !pathConfigurationReloaded {
@@ -200,6 +212,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             SceneDelegate.loadPathConfiguration()
         }
         Registrar.shared.signedInPageLoaded()
+        preloader.pageRendered(in: tabBar.key(of: webView))
+        preloadNext()
     }
 
     /// The Depot's HTTP Basic Auth during a cold boot: ask once in the native sheet; the credential is used for this
@@ -239,12 +253,15 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     }
 
     func visitableDidFailRequest(_ visitable: Visitable, error: HotwireNativeError, retryHandler: RetryBlock?) {
+        let failedKey = tabBar?.key(of: visitable.visitableViewController)
+        preloader.visitFailed(in: failedKey)
         // A Turbo visit (a fetch) that got 401 never sees the challenge: reload as a cold boot, which does (AB-5).
         if let status = error.statusCode, Anmeldung.needsBasicLogin(statusCode: status), tabBar != nil {
             reloadForLogin()
             return
         }
         ConnectionErrorView.present(on: visitable.visitableViewController, retry: retryHandler)
+        preloadNext()
     }
 }
 

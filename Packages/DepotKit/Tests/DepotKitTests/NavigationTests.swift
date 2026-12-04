@@ -381,3 +381,97 @@ struct ProposalRouteTests {
         #expect(route(modal: true, presented: true, sameTab: false) == .accept)
     }
 }
+
+@Suite("Preloading the other web tabs one at a time after sign-in (AB-16, ADR 0009)")
+struct TabPreloaderTests {
+    /// Before any signed-in page has rendered, nothing preloads (one Access / Basic Auth challenge).
+    @Test func waitsUntilASignedInPageHasRendered() {
+        var preloader = TabPreloader()
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == nil)
+        preloader.visitFailed(in: "/")
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == nil)
+    }
+
+    /// After the first signed-in page renders, the remaining web tabs preload in order, one at a time.
+    @Test func preloadsRemainingWebTabsOneAtATime() {
+        var preloader = TabPreloader()
+        preloader.pageRendered(in: "/")
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/charts")
+        // Still in flight: nothing else starts yet.
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/charts"]) == nil)
+        // Another tab rendering (e.g. Portfolio's self-reload) does not clear /charts.
+        preloader.pageRendered(in: "/")
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/charts"]) == nil)
+        // /charts finishes -> /verlierer starts next.
+        preloader.pageRendered(in: "/charts")
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/charts"]) == "/verlierer")
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/charts", "/verlierer"]) == nil)
+        // /verlierer finishes -> all done; re-renders never preload any tab twice.
+        preloader.pageRendered(in: "/verlierer")
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/charts", "/verlierer"]) == nil)
+    }
+
+    /// A tab that already has a page (selected, routed by an App-Mitteilung, or tapped by the user) keeps it and is skipped.
+    @Test func skipsTabsThatAlreadyHaveAPage() {
+        var preloader = TabPreloader()
+        preloader.pageRendered(in: "/verlierer")
+        #expect(preloader.next(tabs: tabs, loaded: ["/verlierer"]) == "/")
+        // User taps /charts before / finishes: /charts is now loaded too.
+        preloader.pageRendered(in: "/")
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/charts", "/verlierer"]) == nil)
+    }
+
+    /// When the first page opened under ☰ (e.g. an App-Mitteilung to /status), every web tab preloads; ☰ itself is never returned.
+    @Test func preloadsAllWebTabsWhenFirstPageIsUnderMenu() {
+        var preloader = TabPreloader()
+        preloader.pageRendered(in: "menu")
+        #expect(preloader.next(tabs: tabs, loaded: []) == "/")
+        preloader.pageRendered(in: "/")
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/charts")
+        preloader.pageRendered(in: "/charts")
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/charts"]) == "/verlierer")
+        preloader.pageRendered(in: "/verlierer")
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/charts", "/verlierer"]) == nil)
+    }
+
+    /// While the Basic Auth sheet is up, preloading waits so no second challenge opens.
+    @Test func pausesWhileBasicSheetIsUp() {
+        var preloader = TabPreloader()
+        preloader.pageRendered(in: "/")
+        #expect(preloader.next(tabs: tabs, loaded: ["/"], sheetUp: true) == nil)
+        #expect(preloader.next(tabs: tabs, loaded: ["/"], sheetUp: false) == "/charts")
+    }
+
+    /// A failed preload doesn't stall the rest or retry the failed tab in a loop.
+    @Test func failedPreloadAdvancesToNextTab() {
+        var preloader = TabPreloader()
+        preloader.pageRendered(in: "/")
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/charts")
+        preloader.visitFailed(in: "/charts")
+        // Even if /charts had no controller on its stack, it isn't retried; /verlierer goes next.
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/verlierer")
+    }
+
+    /// Tab list changes after turbo:load: new tabs preload, renamed tabs aren't reloaded, and dropping the in-flight tab unblocks the rest.
+    @Test func handlesTabListChanges() {
+        var preloader = TabPreloader()
+        preloader.pageRendered(in: "/")
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/charts")
+
+        // Dropping /charts while it's in flight unblocks /verlierer.
+        let withoutCharts = [portfolio, losers]
+        #expect(preloader.next(tabs: withoutCharts, loaded: ["/"]) == "/verlierer")
+        preloader.pageRendered(in: "/verlierer")
+        #expect(preloader.next(tabs: withoutCharts, loaded: ["/", "/verlierer"]) == nil)
+
+        // Renaming Losers -> Verlierer keeps the same path, so nothing reloads.
+        let renamed = [portfolio, DepotTab(path: "/verlierer", title: "Verlierer")]
+        #expect(preloader.next(tabs: renamed, loaded: ["/", "/verlierer"]) == nil)
+
+        // Adding a new tab preloads only the new tab (and re-adding /charts preloads it too).
+        let added = [portfolio, charts, losers, DepotTab(path: "/dividenden", title: "Dividenden")]
+        #expect(preloader.next(tabs: added, loaded: ["/", "/verlierer"]) == "/charts")
+        preloader.pageRendered(in: "/charts")
+        #expect(preloader.next(tabs: added, loaded: ["/", "/charts", "/verlierer"]) == "/dividenden")
+    }
+}
