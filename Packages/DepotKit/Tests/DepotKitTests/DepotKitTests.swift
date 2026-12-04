@@ -192,6 +192,17 @@ struct FileNameTests {
     }
 }
 
+@Suite("Entitlements (App/Depot.entitlements)")
+struct EntitlementsTests {
+    @Test func keepsWebcredentialsAndPush() throws {
+        let data = try Data(contentsOf: repo.appending(path: "App/Depot.entitlements"))
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as! [String: Any]
+        let domains = plist["com.apple.developer.associated-domains"] as? [String]
+        #expect(domains?.contains("webcredentials:depot.grekko.de") == true)
+        #expect(plist["aps-environment"] != nil)
+    }
+}
+
 @Suite("Path configuration (path-configuration.md)")
 struct PathConfigurationTests {
     @Test func bundledCopyHasTheAgreedRules() throws {
