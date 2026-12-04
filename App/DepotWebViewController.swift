@@ -8,6 +8,9 @@ import WebKit
 /// bar takes the bar's centre, so the title goes to the leading edge (spec AB-6).
 final class DepotWebViewController: HotwireWebViewController {
     private var previousPage: UIView?
+    /// The page's `<title>`: Hotwire reads it once at the render, when WebKit may not have it yet (a page opened under
+    /// ☰ from another tab kept the old page's title).
+    private var titleObservation: NSKeyValueObservation?
 
     /// Takes the page and the title of `previous`, the controller this one replaces, before the web view leaves it.
     init(url: URL, replacing previous: UIViewController? = nil) {
@@ -25,6 +28,12 @@ final class DepotWebViewController: HotwireWebViewController {
     /// Runs after Hotwire put up its empty screenshot, so the old page goes above it; the spinner still comes to front.
     override func visitableDidActivateWebView(_ webView: WKWebView) {
         super.visitableDidActivateWebView(webView)
+        titleObservation = webView.observe(\.title) { [weak self] webView, _ in
+            MainActor.assumeIsolated {
+                guard let self, let title = webView.title, !title.isEmpty, self.previousPage == nil else { return }
+                self.navigationItem.title = title
+            }
+        }
         guard let previousPage, previousPage.superview == nil else { return }
         previousPage.translatesAutoresizingMaskIntoConstraints = false
         visitableView.addSubview(previousPage)
@@ -34,6 +43,11 @@ final class DepotWebViewController: HotwireWebViewController {
             previousPage.widthAnchor.constraint(equalToConstant: previousPage.bounds.width),
             previousPage.heightAnchor.constraint(equalToConstant: previousPage.bounds.height),
         ])
+    }
+
+    override func visitableWillDeactivateWebView() {
+        titleObservation = nil
+        super.visitableWillDeactivateWebView()
     }
 
     override func visitableDidRender() {

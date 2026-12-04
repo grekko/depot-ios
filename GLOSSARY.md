@@ -40,10 +40,10 @@ What the Positionen-Widget's "Widget bearbeiten" sheet calls the Depot's Widget-
 _Avoid_: Token (alone), Passwort
 
 **Tab**:
-One of the Depot-App's main pages in its tab bar: one link of the Depot's top navigation, read from the page (today Portfolio `/`, Charts `/charts`, Losers `/verlierer`), each keeping its own page (ADR 0006, ADR 0007). A page that is a tab's page always opens in that tab; any other page replaces the page in the current tab.
+One of the pages of the Depot-App's tab bar: one per link of the Depot's top navigation, read from the page (today Portfolio `/`, Charts `/charts`, Losers `/verlierer`), each showing only its own page, and last the Menü (ADR 0006, ADR 0007, ADR 0008).
 Code: `DepotTab`, `TabBarController`
 
 **Menü**:
-The ☰ button in the Depot-App's bar: the items of the Depot's own ☰ (Trades, Dividenden, Status, Wertpapiere, Steuern & Gebühren, …), read from the page, so a new item needs no app update. Shows the orange problem dot when a Prüfung has a problem.
-Code: `DepotMenu`, `MenuButton`
+The last Tab (☰): lists the items of the Depot's own ☰ (Trades, Dividenden, Status, Wertpapiere, Steuern & Gebühren, …), read from the page, and shows every page that is no other Tab's own. Carries the orange problem dot when a Prüfung has a problem.
+Code: `DepotMenu`, `DepotMenus`, `MenuList`
 _Avoid_: Navigation, Seitenleiste
