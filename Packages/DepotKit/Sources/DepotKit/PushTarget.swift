@@ -17,6 +17,15 @@ public enum PushTarget: Equatable, Sendable {
         return path
     }
 
+    /// What a tap on the Limitnähe Live Activity opens: Portfolio, the Kursalarm's target (spec LN-6). The only link
+    /// the app takes from outside; anything else is nothing.
+    public static let portfolioLink = URL(string: "depot-ios://portfolio")!
+
+    public init?(openURL url: URL) {
+        guard url == Self.portfolioLink else { return nil }
+        self = .page("/")
+    }
+
     public func url(base: URL) -> URL {
         let path = if case .page(let path) = self { path } else { "/status" }
         return URL(string: path, relativeTo: base)!.absoluteURL

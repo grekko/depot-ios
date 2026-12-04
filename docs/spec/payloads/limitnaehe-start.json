@@ -1,0 +1,10 @@
+{ "aps": {
+    "timestamp": 1796300000,
+    "event": "start",
+    "attributes-type": "LimitnaeheAttributes",
+    "attributes": { "isin": "US0378331005", "ticker": "AAPL", "name": "Apple" },
+    "content-state": { "state": "near", "price": "324.30", "limit": "325.50", "distance": "-0.0037", "checked_at": 1796300000 },
+    "input-push-channel": "dGVzdC1jaGFubmVs",
+    "stale-date": 1796300300,
+    "alert": { "title": "Limitnähe", "body": "AAPL −0,4 % bis Limit (325,50 €)" }
+} }

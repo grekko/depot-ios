@@ -17,7 +17,7 @@ Why: in the Depot-App every page shows two bars at the top, the app's with the p
 - `.active` on the link of the page shown: the ☰ item gets a checkmark.
 - `.alert-dot` inside a `.menu-items` link (Status): that item gets the orange dot. Any `.alert-dot` inside `nav.main` (the summary's or Status's): the ☰ tab gets it.
 - `nav.main > a` (the links that are direct children of `nav.main`; today Portfolio, Charts, Losers), in DOM order: one tab each. Title: the link's `textContent`, trimmed. Path: its `href`, an absolute same-origin URL after the browser resolves it; the query doesn't count. A `.menu-items` link to a tab's path is left out of the app's ☰, and the app sends a link to one of these paths to its tab; a link to any other Depot page opens under the app's ☰ tab (ADR 0008). Nothing new to build for this. `/`, `/charts` and `/verlierer` have their own tab symbols in the app; any other tab gets a neutral one.
-- At most five `nav.main > a` links: with more, the iPhone app can't show the pages of the fifth and later ones.
+- At most four `nav.main > a` links: the app's ☰ tab takes the fifth place, and with more the iPhone puts ☰ and the later tabs behind iOS's "Mehr" (depot-ios ADR 0008).
 - The script runs on `turbo:load` and `turbo:morph`, so a Status submit that morphs the page updates the dot without a visit, and a changed top navigation changes the app's tabs.
 
 ## Test

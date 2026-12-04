@@ -1,4 +1,5 @@
 @preconcurrency import HotwireNative
+import DepotKit
 import UIKit
 import WebKit
 
@@ -12,6 +13,17 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window
         AppRouter.shared.attach(window)
         window.makeKeyAndVisible()
+        // A tap on the Limitnähe while the app is closed arrives here (spec LN-6).
+        openLimitnaehe(connectionOptions.urlContexts)
+    }
+
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) { openLimitnaehe(contexts) }
+
+    /// The Limitnähe's tap opens Portfolio the way a Kursalarm's does: held until a page has loaded signed in.
+    private func openLimitnaehe(_ contexts: Set<UIOpenURLContext>) {
+        for context in contexts {
+            if let target = PushTarget(openURL: context.url) { AppRouter.shared.open(target) }
+        }
     }
 
     private static func configureHotwire() {

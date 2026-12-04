@@ -202,7 +202,6 @@ final class MenuList: UITableViewController, UIPopoverPresentationControllerDele
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        tableView.isScrollEnabled = false
         tableView.backgroundColor = .clear
         // iOS 26 blurs the rows at the popover's edges, as if there were more to scroll to.
         tableView.topEdgeEffect.isHidden = true

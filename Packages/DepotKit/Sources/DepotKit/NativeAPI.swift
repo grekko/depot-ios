@@ -16,13 +16,15 @@ public struct NativeAPI: Sendable {
 
     public init(base: URL) { self.base = base }
 
-    public func registerDevice(apnsToken: Data, environment: Environment) -> URLRequest {
+    /// `startToken`: the Limitnähe's push-to-start token (Depot ADR 0025), sent along when the app has one.
+    public func registerDevice(apnsToken: Data, environment: Environment, startToken: Data? = nil) -> URLRequest {
         var request = URLRequest(url: URL(string: "/native/devices", relativeTo: base)!.absoluteURL, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(
-            withJSONObject: ["apns_token": apnsToken.hex, "environment": environment.rawValue], options: .sortedKeys)
+        var body = ["apns_token": apnsToken.hex, "environment": environment.rawValue]
+        body["start_token"] = startToken?.hex
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
         return request
     }
 

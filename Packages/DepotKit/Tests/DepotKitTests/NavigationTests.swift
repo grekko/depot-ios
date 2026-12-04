@@ -256,6 +256,16 @@ struct DepotMenusTests {
         #expect(list(menus, "menu") == ["✓Trades", "Status"])
     }
 
+    /// A menu whose every item is a tab's page leaves nothing to list: no list, as before any menu.
+    @Test func noListWhenEveryItemIsATab() {
+        var menus = DepotMenus()
+        let onlyTabs = DepotMenu(message: ["items": [["title": "Charts", "href": "https://depot.grekko.de/charts"],
+                                                     ["title": "Losers", "href": "https://depot.grekko.de/verlierer"]]],
+                                 base: base)
+        menus.take(onlyTabs, from: "/")
+        #expect(menus.list(for: "/", tabs: tabs, base: base) == nil)
+    }
+
     /// A page without the Depot's nav leaves the dot as it was.
     @Test func aPageWithoutTheNav() {
         var menus = DepotMenus()

@@ -13,6 +13,15 @@ _Avoid_: Push (in the Depot that is the retired Mac→NAS upload), Pushover-Nach
 **Kursalarm**:
 An App-Mitteilung the NAS sends when a held security's Heute reaches a further 2 % step up or down on a Handelstag; defined in the Depot's own `GLOSSARY.md`. Its target is Portfolio (`path: "/"`).
 
+**Limitnähe**:
+The Live Activity the NAS starts on iPhone and iPad when a Scalable position's Kurs is within 1 % of its Verkaufsorder's limit; defined in the Depot's own `GLOSSARY.md`. Lock Screen on both, Dynamic Island on iPhone. The app only draws what the NAS sends and never starts, updates or ends one itself (outside its Debug hook); a tap opens Portfolio.
+Code: `Positionen/` (the Live Activity), `LimitnaeheAttributes` in `DepotKit`
+_Avoid_: Kursalarm, Live-Aktivität (alone), Widget
+
+**Start-Token**:
+The ActivityKit push-to-start token the Depot-App registers on the Depot server (NAS) together with its Geräte-Token, so the NAS can start a Limitnähe while the app is closed.
+_Avoid_: Geräte-Token, Push-Token
+
 **Anmeldung**:
 The Depot-App's one-time two-step login: the Cloudflare Access login in a web view, then a native sheet asking for the Depot's Basic Auth user and password. Afterwards the app holds only the cookies (`CF_Authorization`, `depot_auth`), never the password.
 _Avoid_: Login (alone), Sign-in

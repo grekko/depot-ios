@@ -24,6 +24,8 @@ present linked QuickLook.framework
 debug-only Debug hooks active: baseURL and debug-open
 debug-only de.grekko.depot-ios.debug-open
 symbol DebugOpen
+debug-only de.grekko.depot-ios.debug-limitnaehe
+symbol DebugLimitnaehe
 
 # The Positionen-Widget's Debug-only DepotBaseURL read (Positionen/PositionenWidget.swift) has no line: its only word,
 # "DepotBaseURL", is 12 bytes and also the key in the Release Info.plist, and the branch holds no symbol of its own.
