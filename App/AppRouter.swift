@@ -180,7 +180,9 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
                              sameTab: tabBar?.key(for: url) == tabBar?.key(of: navigator)) {
         case .screenshotAndAccept:
             (navigator.rootViewController.topViewController as? Visitable)?.visitableView.updateScreenshot()
-            preloader.visitStarted(in: tabBar?.key(of: navigator))
+            if proposal.context == .default {
+                preloader.visitStarted(in: tabBar?.key(of: navigator))
+            }
             return .accept
         case .closeThenGo:
             DispatchQueue.main.async { [weak self, tabBar] in tabBar?.dismiss(animated: true) { self?.go(url) } }
@@ -190,7 +192,9 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             return .reject
         case .accept: break
         }
-        preloader.visitStarted(in: tabBar?.key(of: navigator))  // a failed tab loading again holds back the next preload
+        if proposal.context == .default {
+            preloader.visitStarted(in: tabBar?.key(of: navigator))  // a failed tab loading again holds back the next preload
+        }
         guard proposal.options.action == .replace, proposal.context == .default,
               let previous = navigator.rootViewController.topViewController else { return .accept }
         return .acceptCustom(DepotWebViewController(url: proposal.url, replacing: previous))

@@ -228,7 +228,6 @@ public struct TabPreloader: Equatable, Sendable {
     public mutating func pageRendered(in key: String?) {
         guard let key else { return }
         rendered.insert(key)
-        settled.remove(key)
         if key == inFlight { inFlight = nil }
     }
 
@@ -248,16 +247,17 @@ public struct TabPreloader: Equatable, Sendable {
         settled.remove(key)
     }
 
-    /// Returns the next web tab path to preload, in `tabs` order, or nil while no page has rendered, the `selected`
-    /// tab's page is still loading (a tab tapped, routed or retried: one request at a time; one that failed isn't), an App-Mitteilung is `holding` to be
-    /// routed (its tab would be preloaded, then routed again), the Basic sheet is up, a preload is already running, or
-    /// every tab in `tabs` already has a page or was attempted.
+    /// Returns the next web tab path to preload, in `tabs` order, or nil while no page has rendered, the selected tab's
+    /// page is still loading (a tab tapped, routed or retried: one request at a time; one that failed isn't), an
+    /// App-Mitteilung is `holding` to be routed (its tab would be preloaded, then routed again), the Basic sheet is up,
+    /// a preload is already running, or every tab in `tabs` already has a page or was attempted.
     public mutating func next(tabs: [DepotTab], selected: String, loaded: Set<String>, sheetUp: Bool = false,
                               holding: Bool = false) -> String? {
         let paths = Set(tabs.map(\.path))
         attempted.formIntersection(paths)
         if let current = inFlight, !paths.contains(current) { inFlight = nil }
-        guard !rendered.isEmpty, rendered.contains(selected) || settled.contains(selected), !holding, !sheetUp, inFlight == nil else { return nil }
+        guard !rendered.isEmpty, rendered.contains(selected) || settled.contains(selected), !holding, !sheetUp,
+              inFlight == nil else { return nil }
         guard let tab = tabs.first(where: { !loaded.contains($0.path) && !attempted.contains($0.path) }) else {
             return nil
         }
