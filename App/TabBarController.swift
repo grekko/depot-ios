@@ -19,6 +19,16 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
     private unowned let navigatorDelegate: NavigatorDelegate
     /// Opens the ☰ list (the router knows the menus).
     var openList: () -> Void = {}
+    /// The problem dot where the badge isn't drawn: iPad's top tab bar draws neither badges nor tab images (ADR 0008).
+    private let topBarDot: UIView = {
+        let dot = UIView(frame: CGRect(x: 0, y: 0, width: 9, height: 9))
+        dot.backgroundColor = .problemOrange
+        dot.layer.cornerRadius = 4.5
+        dot.isUserInteractionEnabled = false
+        dot.isAccessibilityElement = false
+        dot.isHidden = true
+        return dot
+    }()
 
     private(set) lazy var menuTab: UITab = {
         let navigator = Navigator(configuration: .init(name: Self.menuKey, startLocation: AppConfig.base),
@@ -33,6 +43,22 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         super.init(nibName: nil, bundle: nil)
         mode = .tabBar  // no sidebar on iPad
         update(depotTabs)
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.addSubview(topBarDot)
+    }
+
+    /// The top bar's dot follows the ☰ tab: a tab-list change and a rotation move it.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let topBar = traitCollection.userInterfaceIdiom == .pad && traitCollection.horizontalSizeClass == .regular
+        let frame = menuTab.frame(in: view) ?? .null
+        topBarDot.isHidden = !topBar || menuTab.badgeValue == nil || frame.isNull || frame.isEmpty
+        guard !topBarDot.isHidden else { return }
+        topBarDot.center = CGPoint(x: frame.maxX - 10, y: frame.minY + 6)
+        view.bringSubviewToFront(topBarDot)
     }
 
     @available(*, unavailable)
@@ -67,6 +93,7 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
             return item
         } + [menuTab]
         selectedTab = tabs.first { $0.identifier == selected } ?? tabs.first
+        view.setNeedsLayout()
     }
 
     /// The selected tab's identifier.
@@ -108,10 +135,14 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         if activeNavigator.rootViewController.viewControllers.isEmpty { activeNavigator.start() }
     }
 
-    /// The orange dot on the ☰ tab (spec AB-18): a badge, orange through the tab bar's appearance.
+    /// The orange dot on the ☰ tab (spec AB-18): a badge, orange through the tab bar's appearance; on iPad's top bar
+    /// `topBarDot`.
     func showProblems(_ problems: Bool) {
         guard (menuTab.badgeValue != nil) != problems else { return }
         menuTab.badgeValue = problems ? "" : nil
+        view.setNeedsLayout()
+        menuTab.viewController?.tabBarItem.accessibilityLabel = problems
+            ? String(localized: "menu.label.problems", defaultValue: "Menü, Probleme") : nil
         if problems, tabBar.standardAppearance.stackedLayoutAppearance.normal.badgeBackgroundColor != .problemOrange {
             let appearance = tabBar.standardAppearance.copy()
             for layout in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance,
@@ -162,7 +193,6 @@ final class MenuList: UITableViewController, UIPopoverPresentationControllerDele
         modalPresentationStyle = .popover
         popoverPresentationController?.sourceItem = tab
         popoverPresentationController?.delegate = self
-        preferredContentSize = CGSize(width: 260, height: 44 * CGFloat(items.count))
     }
 
     @available(*, unavailable)
@@ -173,8 +203,18 @@ final class MenuList: UITableViewController, UIPopoverPresentationControllerDele
     override func viewDidLoad() {
         super.viewDidLoad()
         tableView.isScrollEnabled = false
-        tableView.rowHeight = 44
         tableView.backgroundColor = .clear
+        // iOS 26 blurs the rows at the popover's edges, as if there were more to scroll to.
+        tableView.topEdgeEffect.isHidden = true
+        tableView.bottomEdgeEffect.isHidden = true
+    }
+
+    /// As tall as its rows, whatever the text size and the popover's insets.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let insets = tableView.adjustedContentInset
+        let size = CGSize(width: 260, height: tableView.contentSize.height + insets.top + insets.bottom)
+        if preferredContentSize != size { preferredContentSize = size }
     }
 
     /// A popover on the iPhone too, not a sheet.
@@ -190,8 +230,9 @@ final class MenuList: UITableViewController, UIPopoverPresentationControllerDele
         var content = cell.defaultContentConfiguration()
         content.text = item.title
         if dot(item) {
-            content.image = UIImage(systemName: "circle.fill")?.withTintColor(.problemOrange, renderingMode: .alwaysOriginal)
-            content.imageProperties.maximumSize = CGSize(width: 10, height: 10)
+            let text = NSMutableAttributedString(string: "\(item.title)  ")
+            text.append(NSAttributedString(string: "●", attributes: [.foregroundColor: UIColor.problemOrange]))
+            content.attributedText = text
             cell.accessibilityLabel = String(localized: "menu.item.problems", defaultValue: "\(item.title), Probleme")
         }
         cell.contentConfiguration = content

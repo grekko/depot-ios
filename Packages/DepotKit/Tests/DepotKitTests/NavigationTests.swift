@@ -192,6 +192,14 @@ extension DepotTabTests {
         #expect(!DepotTab.isShown(url("/"), top: url("/trades")))
         #expect(!DepotTab.isShown(url("/"), top: nil))
     }
+
+    /// The share page's "← Portfolio" carries the row (`#ISIN`): the tab's page is shown already, the app only scrolls.
+    @Test func theFragmentIsNoOtherPage() {
+        let url = { (s: String) in URL(string: "https://depot.grekko.de\(s)")! }
+        #expect(DepotTab.isShown(url("/#DE0007164600"), top: url("/")))
+        #expect(DepotTab.isShown(url("/charts?jahr=2024#US0378331005"), top: url("/charts?jahr=2024#DE0007164600")))
+        #expect(!DepotTab.isShown(url("/?jahr=2024#DE0007164600"), top: url("/")))
+    }
 }
 
 extension DepotMenuTests {

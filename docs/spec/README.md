@@ -73,5 +73,5 @@ Copy approved 2026-12-03 with the native tab bar and ☰ menu (ADR 0006; screens
 | Key | Text | Where |
 |---|---|---|
 | `menu.label` | Menü | Title of the ☰ tab (AB-16, AB-20; ADR 0008) |
-| `menu.label.problems` | Menü, Probleme | VoiceOver label of the ☰ tab with the orange dot (AB-18) |
+| `menu.label.problems` | Menü, Probleme | VoiceOver label of the ☰ tab with the orange dot, iPhone (AB-18) |
 | `menu.item.problems` | %@, Probleme | VoiceOver label of the ☰ list's item with the dot (%@ is its title from the Depot: "Status, Probleme") |

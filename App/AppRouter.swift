@@ -59,13 +59,19 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     }
 
     /// A link or a ☰ item: selects `url`'s tab, which keeps its page when it is that page already (query included),
-    /// else `url` replaces it (spec AB-17, AB-19).
+    /// scrolled to the row the fragment names (the share page's "← Portfolio"), else `url` replaces it (spec AB-17,
+    /// AB-19).
     private func go(_ url: URL) {
         guard let tabBar else { return }
         let key = tabBar.key(for: url)
         let top = tabBar.navigators[key]?.rootViewController.topViewController as? Visitable
         if DepotTab.isShown(url, top: top?.currentVisitableURL) {
             tabBar.select(key)
+            // Hotwire turns a route to the page on screen into a refresh that keeps the scroll position: scroll here.
+            if let row = url.fragment(), let webView = tabBar.navigators[key]?.session.webView {
+                let id = String(data: try! JSONEncoder().encode(row), encoding: .utf8)!
+                webView.evaluateJavaScript("document.getElementById(\(id))?.scrollIntoView()")
+            }
         } else {
             show(url)
         }

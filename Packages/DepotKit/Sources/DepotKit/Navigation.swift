@@ -55,10 +55,14 @@ public struct DepotTab: Hashable, Codable, Sendable {
         URL(string: path, relativeTo: base)!.absoluteURL
     }
 
-    /// Whether a tab whose page is `top` shows `url` already, query included: a link to it only selects the tab, which
-    /// keeps the page as it is (spec AB-19).
+    /// Whether a tab whose page is `top` shows `url` already, query included, the fragment not: a link to it only
+    /// selects the tab, which keeps the page as it is, scrolled to the fragment's row if it has one (spec AB-19).
     public static func isShown(_ url: URL, top: URL?) -> Bool {
-        top?.absoluteString == url.absoluteString
+        top.map(withoutFragment) == withoutFragment(url)
+    }
+
+    private static func withoutFragment(_ url: URL) -> String {
+        url.absoluteString.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0].description
     }
 }
 
