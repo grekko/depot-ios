@@ -178,3 +178,31 @@ public struct HeldTarget: Equatable, Sendable {
         return url
     }
 }
+
+/// What the app does with a visit Hotwire proposes (`handle(proposal:)`), in this order (spec AB-17, AB-19, AB-23).
+public enum ProposalRoute: Equatable, Sendable {
+    /// Hotwire opens it: a page of this tab, or a sheet's page (modal context) as the sheet.
+    case accept
+    /// „Fertig“ in a sheet closes it and reloads the page behind. Hotwire screenshots a page only when it is left, and a
+    /// sheet doesn't leave it, so the page would show blank until the reload has rendered (G-HSHEET-3).
+    case screenshotAndAccept
+    /// A link out of a sheet (Status, from a refused Vorschau) closes it first, then goes where any link goes: Hotwire
+    /// would push the page onto the one behind the sheet, and a tab switch would leave the sheet standing.
+    case closeThenGo
+    /// A page of another tab, or one that shows under ☰, goes there (ADR 0008).
+    case go
+
+    /// - Parameters:
+    ///   - refresh: the proposal's presentation is refresh (`/refresh_historical_location`, from „Fertig“).
+    ///   - modal: its context is modal (`/exit-orders/…`). Only the default context is routed: a sheet's page is no
+    ///     web tab's, so it would go under ☰ instead of opening as the sheet the path configuration makes of it.
+    ///   - presented: something is presented over the tab bar (the sheet).
+    ///   - sameTab: the page shows in the proposing navigator's tab.
+    public init(refresh: Bool, modal: Bool, presented: Bool, sameTab: Bool) {
+        if refresh { self = .screenshotAndAccept }
+        else if modal { self = .accept }
+        else if presented { self = .closeThenGo }
+        else if !sameTab { self = .go }
+        else { self = .accept }
+    }
+}

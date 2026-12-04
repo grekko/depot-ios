@@ -160,25 +160,21 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// (spec AB-17, AB-19). A replace visit on a tab's stack (every Depot link, Depot ADR 0008, and every page the app
     /// opens) shows the page on screen until the next one has rendered (spec AB-15, AM-6).
     func handle(proposal: VisitProposal, from navigator: Navigator) -> ProposalResult {
-        // „Fertig“ in a sheet closes it and reloads the page behind. Hotwire screenshots a page only when it is left, and
-        // a sheet doesn't leave it, so the page would show blank until the reload has rendered (G-HSHEET-3).
-        if proposal.presentation == .refresh {
+        // Why each route and its order: `ProposalRoute` (DepotKit).
+        let url = proposal.url
+        switch ProposalRoute(refresh: proposal.presentation == .refresh, modal: proposal.context == .modal,
+                             presented: tabBar?.presentedViewController != nil,
+                             sameTab: tabBar?.key(for: url) == tabBar?.key(of: navigator)) {
+        case .screenshotAndAccept:
             (navigator.rootViewController.topViewController as? Visitable)?.visitableView.updateScreenshot()
             return .accept
-        }
-        // A link out of a sheet (Status, from a refused Vorschau) closes it first, then goes where any link goes: Hotwire
-        // would push the page onto the one behind the sheet, and a tab switch would leave the sheet standing (AB-23).
-        if proposal.context == .default, let tabBar, tabBar.presentedViewController != nil {
-            let url = proposal.url
-            DispatchQueue.main.async { [weak self] in tabBar.dismiss(animated: true) { self?.go(url) } }
+        case .closeThenGo:
+            DispatchQueue.main.async { [weak self, tabBar] in tabBar?.dismiss(animated: true) { self?.go(url) } }
             return .reject
-        }
-        // Default context only: a sheet's page (`/exit-orders/…`) is no web tab's page, so it would go under ☰ instead of
-        // opening as the sheet the path configuration makes of it.
-        if let tabBar, proposal.context == .default, tabBar.key(for: proposal.url) != tabBar.key(of: navigator) {
-            let url = proposal.url
+        case .go:
             DispatchQueue.main.async { [weak self] in self?.go(url) }
             return .reject
+        case .accept: break
         }
         guard proposal.options.action == .replace, proposal.context == .default,
               let previous = navigator.rootViewController.topViewController else { return .accept }
