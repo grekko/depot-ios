@@ -183,7 +183,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host", "").startswith("127.0.0.1"):  # Cloudflare Access
             back = query.get("redirect_url", ["/"])[0]
             form = (f'<form method="post" action="/cdn-cgi/access/pin?redirect_url={quote(back)}">'
-                    '<p>Fake Access login: any PIN.</p><input name="pin" autofocus><button>Sign in</button></form>')
+                    '<p>Fake Access login: any PIN.</p><input name="pin" autofocus style="font-size:16px"><button style="font-size:16px">Sign in</button></form>')
             del ctx.path  # Access has no Depot bar
             return self.send(200, page("Access login", form).replace('<script type="module" src="/turbo.min.js"></script>', "").encode())
         if url.path == "/turbo.min.js" and TURBO:
