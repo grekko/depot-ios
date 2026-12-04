@@ -16,7 +16,8 @@ Port guard: on a simulator, it checks `simulator port <udid>` (the script next t
 $SIMULATOR_BIN overrides it) before every tool, and stops on a shared port. When no agent runs yet, it sends
 mobile_list_elements_on_screen as a warm-up (retried once on a failure, which is usually a timeout: G-SIM-1), runs no
 tool and exits 4: the warm-up leaves the App behind the Home Screen, so relaunch it (`xcrun simctl launch <udid>
-<bundle id>`) and run the same command again. Before the warm-up, it waits up to $MCP_TIMEOUT for an `agent install`
+<bundle id>`) and run the same command again. Before each tap, it dismisses an iOS "Save Password?" sheet with
+"Not Now" so the sheet cannot swallow that tap. Before the warm-up, it waits up to $MCP_TIMEOUT for an `agent install`
 for this device that an earlier call left running, and stops if it still runs, rather than start a second one.
 A real iPhone skips the guard.
 Timeouts: every answer from the server waits at most $MCP_TIMEOUT seconds (default 60; the warm-up's two tries share
@@ -37,9 +38,11 @@ mobile_swipe_on_screen, mobile_double_tap_on_screen, mobile_drag_on_screen (x1, 
 mobile_launch_app, mobile_take_screenshot. On a simulator, screenshots are more reliable
 with `xcrun simctl io <udid> screenshot f.png`.
 """.replace("MOBILE_MCP", MOBILE_MCP).replace("{mobilecli}", MOBILECLI)
-import json, os, queue, shlex, signal, subprocess, sys, tempfile, threading, time
+import json, os, queue, re, shlex, signal, subprocess, sys, tempfile, threading, time
 
 WARM_UP = "mobile_list_elements_on_screen"
+TAP_TOOLS = {"mobile_click_on_screen_at_coordinates", "mobile_double_tap_on_screen",
+             "mobile_long_press_on_screen_at_coordinates"}
 INSTALL_TIMEOUT = 60  # a first install took 25-45 s on an idle Mac
 DAEMON_HOME = os.path.expanduser("~/.mobilecli-" + MOBILECLI.split("@")[1])  # one mobilecli daemon per version (G-SIM-8)
 ENV = {**os.environ, "DO_NOT_TRACK": "1",  # mobile-mcp's telemetry off, whoever calls
@@ -65,6 +68,7 @@ for line in sys.stdin:
     else:
         name, args = msg["params"]["name"], msg["params"]["arguments"]
         open(os.environ["FAKE_DIR"] + "/tools", "a").write(name + "\n")
+        open(os.environ["FAKE_DIR"] + "/args", "a").write(json.dumps(args, sort_keys=True) + "\n")
         if name == "hang" or (name == "mobile_list_elements_on_screen" and os.environ.get("FAKE_WARMUP_HANG")):
             open(os.environ["FAKE_DIR"] + "/pids", "a").write(f"{os.getpid()}\n")
             import time; time.sleep(600)
@@ -77,7 +81,14 @@ for line in sys.stdin:
             warmups += 1
             reply = {"result": {"isError": True, "content": [{"type": "text", "text": "timed out waiting for WebDriverAgent"}]}}
         else:
-            reply = {"result": {"content": [{"type": "text", "text": json.dumps(args, sort_keys=True)}]}}
+            text = json.dumps(args, sort_keys=True)
+            dismissed = os.environ["FAKE_DIR"] + "/password-dismissed"
+            if name == "mobile_list_elements_on_screen" and os.environ.get("FAKE_SAVE_PASSWORD") and not os.path.exists(dismissed):
+                text = ('@e1 Sheet label="Save Password?" name="Save Password?" at=41,315 size=320x272\n'
+                        '@e4 Button label="Not Now" name="Not Now" at=57,523 size=140x48')
+            if name == "mobile_click_on_screen_at_coordinates" and args.get("x") == 127 and args.get("y") == 547:
+                open(dismissed, "w").close()
+            reply = {"result": {"content": [{"type": "text", "text": text}]}}
     print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], **reply}), flush=True)
 '''
 
@@ -145,7 +156,7 @@ def self_test():
             return open(path).read().splitlines() if os.path.exists(path) else []
 
         def clear():
-            for name in ("started", "tools", "ports", "mobilecli", "pids", "env", "home"):
+            for name in ("started", "tools", "args", "ports", "mobilecli", "pids", "env", "home", "password-dismissed"):
                 if os.path.exists(os.path.join(tmp, name)):
                     os.remove(os.path.join(tmp, name))
 
@@ -176,6 +187,11 @@ def self_test():
         assert r.returncode == 1 and "[ok] " in r.stdout and "[bad] ERROR" in r.stdout, r
         r = run("ok", "{}", "iserr", "{}")
         assert r.returncode == 1 and "[iserr] timed out" in r.stdout, r
+        r = run(click, '{"x": 9, "y": 8}', FAKE_SAVE_PASSWORD="1")
+        assert r.returncode == 0 and read("tools") == [WARM_UP, click, click], r
+        assert read("args") == [f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 127, "y": 547}}',
+                                f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
+        assert 'dismissed "Save Password?" with "Not Now"' in r.stdout, r
         r = run("ok", "{}", "die", "{}")
         assert r.returncode == 1 and "server exited (code 3) before answering die" in r.stderr and "boom" in r.stderr, r
         r = run("ok", "{}", server="false")
@@ -191,8 +207,8 @@ def self_test():
         assert r.returncode == 1 and "Port guard" in r.stderr and read("started") == [], r
         # port guard: checked before every tool
         r = run("ok", "{}", click, '{"x": 1}', "ok", "{}", click, "{}")
-        assert r.returncode == 0 and read("tools") == ["ok", click, "ok", click], r
-        assert read("ports") == [f"port {dev}"] * 4, read("ports")
+        assert r.returncode == 0 and read("tools") == ["ok", WARM_UP, click, "ok", WARM_UP, click], r
+        assert read("ports") == [f"port {dev}"] * 6, read("ports")
         r = run("ok", "{}", "ok", "{}", FAKE_PORT="0,1")  # a tool mobile-mcp may add later is guarded too
         assert r.returncode == 1 and read("tools") == ["ok"] and "copy both blueprint scripts again" in r.stderr, r
         r = run(click, "{}", FAKE_PORT="1")
@@ -300,14 +316,14 @@ def self_test():
         q = earlier_install("slow")
         r = run(click, "{}", FAKE_PORT="4,0", MCP_TIMEOUT="15")
         q.wait()
-        assert r.returncode == 0 and read("tools") == [click] and read("ports") == [f"port {dev}"] * 2, r
+        assert r.returncode == 0 and read("tools") == [WARM_UP, click] and read("ports") == [f"port {dev}"] * 3, r
         r = run(click, "{}", click, "{}", FAKE_PORT="3")
-        assert r.returncode == 0 and read("tools") == [click, click] and read("ports") == [f"port {dev}"], r
+        assert r.returncode == 0 and read("tools") == [WARM_UP, click, WARM_UP, click] and read("ports") == [f"port {dev}"], r
         plain = os.path.join(tmp, "simulator-644")  # a copy that lost its executable bit
         with open(plain, "w") as f:
             f.write(FAKE_SIMULATOR % sys.executable)
         r = run(click, "{}", SIMULATOR_BIN=plain)
-        assert r.returncode == 0 and read("tools") == [click] and read("ports") == [f"port {dev}"], r
+        assert r.returncode == 0 and read("tools") == [WARM_UP, click] and read("ports") == [f"port {dev}"] * 2, r
         r = run(click, "{}", SIMULATOR_BIN=os.path.join(tmp, "missing"))
         assert r.returncode == 1 and "missing" in r.stderr and read("tools") == [], r
     print("self-test OK")
@@ -547,6 +563,31 @@ def main():
             agent_started()
         port_failed(p)
 
+    def dismiss_save_password(guard):
+        """Dismisses the delayed iOS password sheet before it can consume the requested tap."""
+        msg = call(next(ids), "tools/call", {"name": WARM_UP, "arguments": {"device": device}}, WARM_UP,
+                   until(limit))
+        if msg is None:
+            stop(1, f"mcp.py: checking for the Save Password alert gave no answer within {limit:g} s: tapped nothing.")
+        if "error" in msg or msg["result"].get("isError"):
+            stop(1, "mcp.py: checking for the Save Password alert failed: tapped nothing.")
+        elements = "\n".join(part.get("text", "") for part in msg["result"].get("content", []))
+        if 'Sheet label="Save Password?"' not in elements:
+            return guard
+        button = re.search(r'^@\S+ Button label="Not Now".* at=(\d+),(\d+) size=(\d+)x(\d+)', elements, re.MULTILINE)
+        if not button:
+            stop(1, 'mcp.py: the "Save Password?" sheet is present but its "Not Now" button was not found: tapped nothing.')
+        x, y, width, height = map(int, button.groups())
+        if guard:
+            guard = check_port()
+        dismissed = tool_call("mobile_click_on_screen_at_coordinates", {"x": x + width // 2, "y": y + height // 2},
+                              "save-password", until(limit))
+        if dismissed is not False:
+            stop(1, 'mcp.py: could not dismiss "Save Password?": ran no further tool.')
+        print('mcp.py: dismissed "Save Password?" with "Not Now".')
+        time.sleep(0.5)  # let the sheet's dismissal animation finish before forwarding the requested tap
+        return guard
+
     if call(0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                               "clientInfo": {"name": "mcp.py", "version": "0"}}, "initialize",
             until(limit)) is None:
@@ -558,6 +599,10 @@ def main():
 
     failed = False
     for tool, args in calls:
+        if tool in TAP_TOOLS:
+            if guard:
+                guard = check_port()
+            guard = dismiss_save_password(guard)
         # before every tool: whatever call starts the agent hides the App (G-SIM-1), and any tool may tap
         if guard:
             guard = check_port()
