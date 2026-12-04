@@ -567,4 +567,44 @@ struct TabPreloaderTests {
         preloader.pageRendered(in: "/")
         #expect(preloader.next(tabs: [], selected: "/", loaded: []) == nil)
     }
+
+    /// The selected tab's page failed after Portfolio rendered: it isn't loading any more, so the rest still preload
+    /// (QA Finding 1), whether the Main Operator stays on the error page or goes back to Portfolio.
+    @Test(arguments: ["menu", "/charts"])
+    func aFailedSelectedTabStillLetsTheRestPreload(selected: String) {
+        var preloader = TabPreloader()
+        preloader.pageRendered(in: "/")
+        let loaded: Set<String> = selected == "menu" ? ["/"] : ["/", "/charts"]
+        #expect(preloader.next(tabs: tabs, selected: selected, loaded: loaded) == nil)
+        preloader.visitFailed(in: selected)
+        let first = preloader.next(tabs: tabs, selected: selected, loaded: loaded)
+        #expect(first == (selected == "menu" ? "/charts" : "/verlierer"))
+        // Back on Portfolio: still going.
+        preloader.pageRendered(in: first)
+        #expect(preloader.next(tabs: tabs, selected: "/", loaded: loaded.union([first!])) == (selected == "menu" ? "/verlierer" : nil))
+    }
+
+    /// A failed first page alone is no sign-in: nothing preloads while no page has rendered.
+    @Test func aFailedSelectedTabAloneEnablesNothing() {
+        var preloader = TabPreloader()
+        preloader.visitFailed(in: "/")
+        #expect(preloader.next(tabs: tabs, selected: "/", loaded: ["/"]) == nil)
+    }
+
+    /// "Erneut versuchen" on the failed selected tab loads it again: nothing preloads next to that retry until it
+    /// renders or fails.
+    @Test func aRetryOnTheFailedTabHoldsBackTheNextPreload() {
+        var preloader = TabPreloader()
+        preloader.pageRendered(in: "/")
+        preloader.visitFailed(in: "menu")
+        preloader.visitStarted(in: "menu")
+        #expect(preloader.next(tabs: tabs, selected: "menu", loaded: ["/"]) == nil)
+        preloader.visitFailed(in: "menu")
+        #expect(preloader.next(tabs: tabs, selected: "menu", loaded: ["/"]) == "/charts")
+        preloader.pageRendered(in: "/charts")
+        preloader.visitStarted(in: "menu")
+        #expect(preloader.next(tabs: tabs, selected: "menu", loaded: ["/", "/charts"]) == nil)
+        preloader.pageRendered(in: "menu")
+        #expect(preloader.next(tabs: tabs, selected: "menu", loaded: ["/", "/charts"]) == "/verlierer")
+    }
 }

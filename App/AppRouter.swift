@@ -202,7 +202,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         if let target = held.pageLoaded(url, sheetUp: !basicWaiting.isEmpty) {
             show(target)
         } else {
-            preloadNext()  // the held target was this page, which may have rendered first: preloading waited for it
+            preloadNext()  // nothing held to open: preloading may go on (it waited while a held target was to be routed)
         }
     }
 
@@ -265,7 +265,12 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             reloadForLogin()
             return
         }
-        ConnectionErrorView.present(on: visitable.visitableViewController, retry: retryHandler)
+        ConnectionErrorView.present(on: visitable.visitableViewController, retry: retryHandler.map { retry in
+            { [weak self] in
+                self?.preloader.visitStarted(in: failedKey)  // no preload next to the retry
+                retry()
+            }
+        })
         preloadNext()
     }
 }
