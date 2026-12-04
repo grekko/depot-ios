@@ -149,8 +149,9 @@ struct PositionenView: View {
 
 /// Sizes of a row, per widget family (Depot ADR 0015 rule 6): no figure shrinks below 10 pt; a wider one is cut
 /// ("+1.234,…") instead. Medium's percent column fits "−100,0 %", its lock "123,5 % 🔒". Small's percent fits
-/// "−12,3 %" and its lock "12,5 % 🔒" (no "/", Main Operator 2026-11-13) with an 8 pt 🔒 and 2 pt gaps, which leaves its
-/// ticker about 25 pt: four letters whole ("NVDA"), five cut ("GO…").
+/// "−12,3 %" and its lock "12,5 % 🔒" (no "/", Main Operator 2026-11-13) with an 8 pt 🔒 and 2 pt gaps, which on an iPhone 17
+/// leaves its ticker about 27 pt: four letters whole, also wide ones ("AMZN", "MRNA"), and "BRK.B"; "GOOGL" is cut
+/// ("GO…"). On an iPhone SE's narrower small widget every ticker next to a lock column is cut to "…" (PW-9).
 struct RowMetrics {
     var spacing: CGFloat
     var percentSize: CGFloat, percentWidth: CGFloat
