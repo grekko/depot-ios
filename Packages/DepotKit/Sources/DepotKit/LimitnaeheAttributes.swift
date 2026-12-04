@@ -55,6 +55,23 @@ extension LimitnaeheAttributes: ActivityAttributes {}
 
 // MARK: Text (Depot ADR 0015, as the Positionen-Widget)
 
+extension LimitnaeheAttributes {
+    /// Maximum characters of `name` shown before appending „…“.
+    public static let maxDisplayNameLength = 15
+
+    /// The share's name for the Live Activity, truncated to 15 characters with „…“, or `nil` when empty or identical
+    /// to `ticker` (Depot sends the name as `ticker` when it knows no ticker).
+    public var displayName: String? {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedTicker = ticker.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty, trimmedName != trimmedTicker else { return nil }
+        guard trimmedName.count > Self.maxDisplayNameLength else { return trimmedName }
+        var prefix = Substring(trimmedName.prefix(Self.maxDisplayNameLength))
+        while prefix.last?.isWhitespace == true { prefix = prefix.dropLast() }
+        return "\(prefix)…"
+    }
+}
+
 extension LimitnaeheAttributes.ContentState {
     /// Where the bar starts: 2 % below the limit, where the NAS ends the activity.
     static let barStart: Decimal = -0.02
