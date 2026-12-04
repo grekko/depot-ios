@@ -581,7 +581,8 @@ struct TabPreloaderTests {
         #expect(first == (selected == "menu" ? "/charts" : "/verlierer"))
         // Back on Portfolio: still going.
         preloader.pageRendered(in: first)
-        #expect(preloader.next(tabs: tabs, selected: "/", loaded: loaded.union([first!])) == (selected == "menu" ? "/verlierer" : nil))
+        #expect(preloader.next(tabs: tabs, selected: "/", loaded: loaded.union([first!]))
+                == (selected == "menu" ? "/verlierer" : nil))
     }
 
     /// A failed first page alone is no sign-in: nothing preloads while no page has rendered.
