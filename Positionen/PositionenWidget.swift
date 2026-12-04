@@ -161,7 +161,7 @@ struct RowMetrics {
     var rowScale: CGFloat, labelScale: CGFloat, percentScale: CGFloat, lockScale: CGFloat
     var labelPriority: Double
 
-    static let small = RowMetrics(spacing: 2, percentSize: 12, percentWidth: 48, lockSize: 10,
+    static let small = RowMetrics(spacing: 2, percentSize: 12, percentWidth: 46, lockSize: 10,
                                   lockWidth: 50, lockIconSize: 8, rowScale: 0.85, labelScale: 0.7,
                                   percentScale: 0.85, lockScale: 1, labelPriority: 1)
     static let medium = RowMetrics(spacing: 6, percentSize: 12, percentWidth: 60, lockSize: 11,
