@@ -33,7 +33,7 @@ enum DebugOpen {
     }
 }
 
-/// The only place the app starts a Limitnähe itself (spec LN-5): the simulator can't receive a Live Activity push
+/// The only place the app starts a Limitnähe itself (spec LN-8): the simulator can't receive a Live Activity push
 /// (G-PUSH-1), so a check starts one locally, as the NAS's would arrive. `xcrun simctl spawn <udid> defaults write
 /// de.grekko.depot-ios debugLimitnaehe near` (`near`, `reached`, `stale`, `order_gone`, `order_gone_live`), then
 /// `xcrun simctl spawn <udid> notifyutil -p de.grekko.depot-ios.debug-limitnaehe` with the app in the foreground.
