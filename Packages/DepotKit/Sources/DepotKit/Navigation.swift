@@ -210,12 +210,14 @@ public enum ProposalRoute: Equatable, Sendable {
     }
 }
 
-/// Preloads the other web tabs' pages one at a time once the selected tab's signed-in page has rendered (spec AB-16,
-/// ADR 0009). A tab that already has a page (the selected one, one a route or tap started, or one already preloaded) is
+/// Preloads the other web tabs' pages one at a time once a signed-in page has rendered and the selected tab's page has
+/// rendered or failed (spec AB-16, ADR 0009). A tab that already has a page (the selected one, one a route or tap started, or one already preloaded) is
 /// skipped; the ☰ tab is never in `tabs` and is never preloaded.
 public struct TabPreloader: Equatable, Sendable {
     /// Tabs (☰ included) whose page has rendered signed in.
     private var rendered: Set<String> = []
+    /// Tabs whose last visit failed: not loading any more, but no proof of sign-in either.
+    private var settled: Set<String> = []
     private var inFlight: String?
     private var attempted: Set<String> = []
 
@@ -226,17 +228,28 @@ public struct TabPreloader: Equatable, Sendable {
     public mutating func pageRendered(in key: String?) {
         guard let key else { return }
         rendered.insert(key)
+        settled.remove(key)
         if key == inFlight { inFlight = nil }
     }
 
-    /// A visit in `key` failed. Never enables preloading (a failed first page hasn't proved sign-in), and if `key` was
-    /// the in-flight preload, clears it so the remaining tabs can still preload.
+    /// A visit in `key` failed. Never enables preloading (a failed first page hasn't proved sign-in), but the tab no
+    /// longer counts as loading for the selected-tab gate; if `key` was the in-flight preload, clears it so the
+    /// remaining tabs can still preload.
     public mutating func visitFailed(in key: String?) {
-        if let key, key == inFlight { inFlight = nil }
+        guard let key else { return }
+        settled.insert(key)
+        if key == inFlight { inFlight = nil }
     }
 
-    /// Returns the next web tab path to preload, in `tabs` order, or nil while the `selected` tab's page hasn't
-    /// rendered (a tab tapped or routed is still loading: one request at a time), an App-Mitteilung is `holding` to be
+    /// A failed tab loads again ("Erneut versuchen"): it counts as loading until it renders or fails, so no preload
+    /// starts next to it.
+    public mutating func visitStarted(in key: String?) {
+        guard let key else { return }
+        settled.remove(key)
+    }
+
+    /// Returns the next web tab path to preload, in `tabs` order, or nil while no page has rendered, the `selected`
+    /// tab's page is still loading (a tab tapped, routed or retried: one request at a time; one that failed isn't), an App-Mitteilung is `holding` to be
     /// routed (its tab would be preloaded, then routed again), the Basic sheet is up, a preload is already running, or
     /// every tab in `tabs` already has a page or was attempted.
     public mutating func next(tabs: [DepotTab], selected: String, loaded: Set<String>, sheetUp: Bool = false,
@@ -244,7 +257,7 @@ public struct TabPreloader: Equatable, Sendable {
         let paths = Set(tabs.map(\.path))
         attempted.formIntersection(paths)
         if let current = inFlight, !paths.contains(current) { inFlight = nil }
-        guard rendered.contains(selected), !holding, !sheetUp, inFlight == nil else { return nil }
+        guard !rendered.isEmpty, rendered.contains(selected) || settled.contains(selected), !holding, !sheetUp, inFlight == nil else { return nil }
         guard let tab = tabs.first(where: { !loaded.contains($0.path) && !attempted.contains($0.path) }) else {
             return nil
         }
