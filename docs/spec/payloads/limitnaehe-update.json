@@ -1,0 +1,2 @@
+{ "aps": { "timestamp": 1796300060, "event": "update", "stale-date": 1796300360,
+    "content-state": { "state": "reached", "price": "325.60", "limit": "325.50", "distance": "0.0003", "checked_at": 1796300060 } } }

@@ -1,6 +1,33 @@
 {
   "sourceLanguage" : "de",
   "strings" : {
+    "limitnaehe.limit" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Limit" } } }
+    },
+    "limitnaehe.near" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "%@ bis Limit" } } }
+    },
+    "limitnaehe.orderGone" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Verkaufsorder nicht mehr offen" } } }
+    },
+    "limitnaehe.orderGone.compact" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "beendet" } } }
+    },
+    "limitnaehe.price" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Kurs" } } }
+    },
+    "limitnaehe.reached" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Limit erreicht" } } }
+    },
+    "limitnaehe.reached.compact" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "erreicht" } } }
+    },
+    "limitnaehe.stale" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Kurs von %@, veraltet" } } }
+    },
+    "limitnaehe.stale.compact" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "veraltet" } } }
+    },
     "widget.description" : {
       "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Die wertvollsten Positionen und wie weit sie im Plus oder Minus sind." } } }
     },

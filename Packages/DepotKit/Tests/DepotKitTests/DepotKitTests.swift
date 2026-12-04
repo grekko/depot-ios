@@ -107,6 +107,12 @@ struct NativeAPITests {
         #expect(body == ["apns_token": "ab01ff", "environment": "production"])
     }
 
+    @Test func theStartTokenGoesAlongWhenThereIsOne() throws {
+        let request = api.registerDevice(apnsToken: Data([0xAB]), environment: .sandbox, startToken: Data([0x0F, 0xC0]))
+        let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
+        #expect(body == ["apns_token": "ab", "environment": "sandbox", "start_token": "0fc0"])
+    }
+
     @Test func onlyTheDepotsOwnSuccessCounts() {
         #expect(api.classify(response(204)) == .ok)
         #expect(api.classify(response(200, type: "application/json")) == .ok)

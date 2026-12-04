@@ -5,7 +5,10 @@ import WidgetKit
 
 @main
 struct PositionenBundle: WidgetBundle {
-    var body: some Widget { PositionenWidget() }
+    var body: some Widget {
+        PositionenWidget()
+        LimitnaeheLiveActivity()
+    }
 }
 
 /// The Positionen-Widget (docs/spec/widget.md): the Depot's most valuable positions from the Widget-API and how far
