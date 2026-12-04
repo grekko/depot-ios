@@ -132,3 +132,11 @@ Needs the TestFlight build with ADR 0006 and the Depot's change deployed. Before
     - A link removed: another selected tab stays; removing the selected one lands on Portfolio.
     - With the changed list: App-Mitteilungen (Debug open hook) open in their tab or the current one, tapping the selected tab brings its page back, with two tabs one Basic sheet answers both and the Access login replaces the tab bar. The problem dot and a page link to `/` (iPhone only).
     - iPhone with six top links: the fifth and sixth are behind iOS's "Mehr", where their pages don't show (the limit in ADR 0007).
+
+## After the Depot's server stage sends a test activity (Depot ADR 0025, `bin/rails limitnaehe:test`)
+
+Needs the TestFlight build with the Limitnähe on the iPhone and the iPad, the App ID's broadcast capability on, and the Depot's server stage deployed. Open the app once on each device after installing it (the Start-Token is registered then) and allow Live Activities when iOS asks.
+
+23. **LN-7.** Open the app on both devices; ask the Depot's `Device` rows (or its log) for a `start_token` on each. Force the change: reinstall on one device and open it, the row gets a new one.
+24. **LN-2 to LN-6, on both devices at once.** Run `bin/rails limitnaehe:test` with the app closed: the activity starts on the iPhone Lock Screen and Dynamic Island and on the iPad Lock Screen together, updates through near, Limit erreicht, then ends with „Verkaufsorder nicht mehr offen“ (gone from the Island, on the Lock Screen 15 minutes). Tap it on the Lock Screen and in the Island: Portfolio opens, from the background and, after a swipe-away, from a cold start.
+25. **Open questions of the Handoff.** (a) The start alert has no `sound`: is the start silent on a locked device? (b) With the app swiped away (force-quit), does the push-to-start still start the activity? (c) Is „Do you want to continue to allow Live Activities from Depot?“ asked, and does „Always Allow“ end it? Write the three answers into the Depot's Handoff report.
