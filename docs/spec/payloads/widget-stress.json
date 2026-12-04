@@ -3,4 +3,4 @@
 {"isin":"A1","ticker":"GOOGL","depot":"ing","price":"1","value":"45678.00","unrealized":"40000.00","unrealized_ratio":"12.3456","sell_order_ratio":"0.0230"},
 {"isin":"B","ticker":"BRK.B","depot":"scalable","price":"1","value":"23456.00","unrealized":"2000.00","unrealized_ratio":"0.9999","sell_order_ratio":"1.2345"},
 {"isin":"C","ticker":null,"name":"Vanguard FTSE All-World","depot":"ing","price":"1","value":"12000.00","unrealized":"-100.00","unrealized_ratio":"-0.0080"},
-{"isin":"D","ticker":"MSFT","depot":"ing","price":"1","value":"9000.00","unrealized":"-9000.00","unrealized_ratio":"-0.9999"}]}
+{"isin":"D","ticker":"AMZN","depot":"scalable","price":"1","value":"9000.00","unrealized":"-9000.00","unrealized_ratio":"-0.9999","sell_order_ratio":"0.1250"}]}
