@@ -111,9 +111,10 @@ struct LimitnaeheTextTests {
             LimitnaeheAttributes(isin: "NO0013191015", ticker: ticker, name: name)
         }
 
-        // Shorter than 15 characters: unchanged.
+        // Shorter than 15 characters: unchanged (surrounding whitespace trimmed).
         #expect(attrs(ticker: "AAPL", name: "Apple").displayName == "Apple")
         #expect(attrs(ticker: "ASML", name: "ASML Holding").displayName == "ASML Holding")
+        #expect(attrs(ticker: "SOMA", name: " Solstad ").displayName == "Solstad")
 
         // Exactly 15 characters: unchanged.
         #expect(attrs(ticker: "ASML", name: "ASML Holding NV").displayName == "ASML Holding NV")
@@ -128,6 +129,11 @@ struct LimitnaeheTextTests {
         // Missing ticker (Depot sends name as ticker too): nothing shown so it is not repeated.
         #expect(attrs(ticker: "Solstad Maritime ASA", name: "Solstad Maritime ASA").displayName == nil)
         #expect(attrs(ticker: "Apple", name: "Apple").displayName == nil)
+        #expect(attrs(ticker: "SOMA ", name: "SOMA").displayName == nil)
+        #expect(attrs(ticker: "Solstad Maritime ASA", name: "Solstad Maritime ASA").usesNameAsTicker)
+        #expect(attrs(ticker: "SOMA ", name: "SOMA").usesNameAsTicker)
+        #expect(!attrs(ticker: "SOMA", name: "Solstad Maritime ASA").usesNameAsTicker)
+        #expect(!attrs(ticker: "AAPL", name: "").usesNameAsTicker)
 
         // Empty or whitespace-only name: nothing shown.
         #expect(attrs(ticker: "AAPL", name: "").displayName == nil)

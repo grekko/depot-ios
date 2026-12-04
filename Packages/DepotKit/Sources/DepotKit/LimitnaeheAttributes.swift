@@ -56,17 +56,21 @@ extension LimitnaeheAttributes: ActivityAttributes {}
 // MARK: Text (Depot ADR 0015, as the Positionen-Widget)
 
 extension LimitnaeheAttributes {
-    /// Maximum characters of `name` shown before appending „…“.
-    public static let maxDisplayNameLength = 15
+    /// Whether Depot sent the share's name as `ticker` too because it knows no ticker.
+    public var usesNameAsTicker: Bool {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedTicker = ticker.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmedName.isEmpty && trimmedName == trimmedTicker
+    }
 
     /// The share's name for the Live Activity, truncated to 15 characters with „…“, or `nil` when empty or identical
     /// to `ticker` (Depot sends the name as `ticker` when it knows no ticker).
     public var displayName: String? {
+        let maxLength = 15
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedTicker = ticker.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty, trimmedName != trimmedTicker else { return nil }
-        guard trimmedName.count > Self.maxDisplayNameLength else { return trimmedName }
-        var prefix = Substring(trimmedName.prefix(Self.maxDisplayNameLength))
+        guard !trimmedName.isEmpty, !usesNameAsTicker else { return nil }
+        guard trimmedName.count > maxLength else { return trimmedName }
+        var prefix = trimmedName.prefix(maxLength)
         while prefix.last?.isWhitespace == true { prefix = prefix.dropLast() }
         return "\(prefix)…"
     }
