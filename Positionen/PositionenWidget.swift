@@ -149,20 +149,23 @@ struct PositionenView: View {
 
 /// Sizes of a row, per widget family (Depot ADR 0015 rule 6): no figure shrinks below 10 pt; a wider one is cut
 /// ("+1.234,…") instead. Medium's percent column fits "−100,0 %", its lock "123,5 % 🔒". Small's percent fits
-/// "−12,3 %" and its lock "12,5 % 🔒" (no "/", Main Operator 2026-11-13), which leaves its ticker about 22 pt.
+/// "−12,3 %" and its lock "12,5 % 🔒" (no "/", Main Operator 2026-11-13) with an 8 pt 🔒 and 2 pt gaps, which leaves its
+/// ticker about 25 pt: four letters whole ("NVDA"), five cut ("GO…").
 struct RowMetrics {
     var spacing: CGFloat
     var percentSize: CGFloat, percentWidth: CGFloat
     var lockSize: CGFloat, lockWidth: CGFloat
+    /// The 🔒 itself; small's is smaller so the ticker keeps its room.
+    var lockIconSize: CGFloat
     /// The floor a too-wide figure shrinks to; the ticker has its own, below which it is cut ("GOO…").
     var rowScale: CGFloat, labelScale: CGFloat, percentScale: CGFloat, lockScale: CGFloat
     var labelPriority: Double
 
-    static let small = RowMetrics(spacing: 3, percentSize: 12, percentWidth: 48, lockSize: 10,
-                                  lockWidth: 52, rowScale: 0.85, labelScale: 0.7,
+    static let small = RowMetrics(spacing: 2, percentSize: 12, percentWidth: 48, lockSize: 10,
+                                  lockWidth: 50, lockIconSize: 8, rowScale: 0.85, labelScale: 0.7,
                                   percentScale: 0.85, lockScale: 1, labelPriority: 1)
     static let medium = RowMetrics(spacing: 6, percentSize: 12, percentWidth: 60, lockSize: 11,
-                                   lockWidth: 64, rowScale: 10.0 / 11, labelScale: 0.6,
+                                   lockWidth: 64, lockIconSize: 11, rowScale: 10.0 / 11, labelScale: 0.6,
                                    percentScale: 0.85, lockScale: 10.0 / 11, labelPriority: 0)
 }
 
@@ -204,7 +207,7 @@ struct PositionRow: View {
                 HStack(spacing: 0) {
                     if let order = row.order {
                         Text(order).minimumScaleFactor(m.lockScale)
-                        Text("\u{00A0}🔒").fixedSize()
+                        Text("\u{00A0}🔒").font(.system(size: m.lockIconSize)).fixedSize()
                     }
                 }
                 .font(.system(size: m.lockSize).monospacedDigit())
