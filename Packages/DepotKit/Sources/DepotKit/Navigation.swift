@@ -210,8 +210,8 @@ public enum ProposalRoute: Equatable, Sendable {
     }
 }
 
-/// Preloads the other web tabs' pages one at a time once the selected tab's signed-in page has rendered (spec AB-16,
-/// ADR 0009). A tab that already has a page (the selected one, one a route or tap started, or one already preloaded) is
+/// Preloads the other web tabs' pages one at a time once a signed-in page has rendered and the selected tab's page has
+/// rendered or failed (spec AB-16, ADR 0009). A tab that already has a page (the selected one, one a route or tap started, or one already preloaded) is
 /// skipped; the ☰ tab is never in `tabs` and is never preloaded.
 public struct TabPreloader: Equatable, Sendable {
     /// Tabs (☰ included) whose page has rendered signed in.

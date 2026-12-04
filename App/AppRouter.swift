@@ -150,8 +150,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         tabBar.showProblems(menus.problems)
     }
 
-    /// Starts the next unloaded web tab in the background, one at a time, once the selected tab's signed-in page has
-    /// rendered and no App-Mitteilung waits to open (ADR 0009).
+    /// Starts the next unloaded web tab in the background, one at a time, once a signed-in page has rendered, the
+    /// selected tab's page has rendered or failed, and no App-Mitteilung waits to open (ADR 0009).
     private func preloadNext() {
         guard let tabBar,
               let key = preloader.next(tabs: tabBar.depotTabs, selected: tabBar.currentKey, loaded: tabBar.loadedKeys,
@@ -180,6 +180,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
                              sameTab: tabBar?.key(for: url) == tabBar?.key(of: navigator)) {
         case .screenshotAndAccept:
             (navigator.rootViewController.topViewController as? Visitable)?.visitableView.updateScreenshot()
+            preloader.visitStarted(in: tabBar?.key(of: navigator))
             return .accept
         case .closeThenGo:
             DispatchQueue.main.async { [weak self, tabBar] in tabBar?.dismiss(animated: true) { self?.go(url) } }
@@ -189,6 +190,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             return .reject
         case .accept: break
         }
+        preloader.visitStarted(in: tabBar?.key(of: navigator))  // a failed tab loading again holds back the next preload
         guard proposal.options.action == .replace, proposal.context == .default,
               let previous = navigator.rootViewController.topViewController else { return .accept }
         return .acceptCustom(DepotWebViewController(url: proposal.url, replacing: previous))
