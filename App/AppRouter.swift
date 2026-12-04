@@ -4,8 +4,8 @@ import SafariServices
 import UIKit
 import WebKit
 
-/// Owns the window's root: the tab bar with one Hotwire Navigator per tab (ADR 0006, ADR 0007), or the Access login
-/// before it.
+/// Owns the window's root: the tab bar with one Hotwire Navigator per tab, ☰ included (ADR 0006, ADR 0007, ADR 0008),
+/// or the Access login before it.
 /// Sends a page to its tab, answers the Depot's Basic Auth challenge with the native sheet (ADR 0002), opens PDFs and
 /// the CSV export natively, holds an App-Mitteilung's target until a page has loaded signed in (spec AM-3) or the Basic
 /// sheet is answered, and keeps the tabs and each tab's ☰ menu as the pages report them.
@@ -29,8 +29,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         startTabs()
     }
 
-    /// An App-Mitteilung's target replaces the page in its tab, or in the current tab when it is no tab's page; the
-    /// page already there reloads in place (spec AM-1, AM-6). Held while the Access login or the Basic sheet is up: a
+    /// An App-Mitteilung's target replaces the page in its tab, or under ☰ when it is no web tab's page; the page
+    /// already there reloads in place (spec AM-1, AM-6). Held while the Access login or the Basic sheet is up: a
     /// route would take the sheet away unanswered and leave every tab waiting for it (AB-21).
     func open(_ target: PushTarget) {
         let url = target.url(base: AppConfig.base)
@@ -44,8 +44,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         show(url)
     }
 
-    /// Replaces the page of `url`'s tab, or of the current tab when it is no tab's page, and selects that tab
-    /// (spec AB-17, AB-19, AM-1). A tab not shown yet starts at `url` instead of its own page.
+    /// Replaces the page of `url`'s tab, ☰ when it is no web tab's page, and selects that tab (spec AB-17, AB-19,
+    /// AM-1). A tab not shown yet starts at `url` instead of its own page.
     func show(_ url: URL) {
         guard let tabBar else { return }
         // Hotwire pushes a visit while its stack has something presented (the PDF preview, a Safari sheet): close it.
@@ -53,9 +53,35 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             tabBar.dismiss(animated: false) { [weak self] in self?.show(url) }
             return
         }
-        let tab = tabBar.depotTabs.tab(for: url, base: AppConfig.base) ?? tabBar.current
-        tabBar.navigators[tab.path]!.route(url, options: VisitOptions(action: .replace))
-        tabBar.select(tab)  // after the route, so the tab's first show finds its page and doesn't load its own first
+        let key = tabBar.key(for: url)
+        tabBar.navigators[key]!.route(url, options: VisitOptions(action: .replace))
+        tabBar.select(key)  // after the route, so the tab's first show finds its page and doesn't load its own first
+    }
+
+    /// A link or a ☰ item: selects `url`'s tab, which keeps its page when it is that page already (query included),
+    /// scrolled to the row the fragment names (the share page's "← Portfolio"), else `url` replaces it (spec AB-17,
+    /// AB-19).
+    private func go(_ url: URL) {
+        guard let tabBar else { return }
+        let key = tabBar.key(for: url)
+        let top = tabBar.navigators[key]?.rootViewController.topViewController as? Visitable
+        if DepotTab.isShown(url, top: top?.currentVisitableURL) {
+            tabBar.select(key)
+            // Hotwire turns a route to the page on screen into a refresh that keeps the scroll position: scroll here.
+            if let row = url.fragment(), let webView = tabBar.navigators[key]?.session.webView {
+                let id = String(data: try! JSONEncoder().encode(row), encoding: .utf8)!
+                webView.evaluateJavaScript("document.getElementById(\(id))?.scrollIntoView()")
+            }
+        } else {
+            show(url)
+        }
+    }
+
+    /// The ☰ list over the page on screen (spec AB-20); nothing before any page reported a menu.
+    private func openList() {
+        guard let tabBar, tabBar.presentedViewController == nil,
+              let items = menus.list(for: tabBar.currentKey, tabs: tabBar.depotTabs, base: AppConfig.base) else { return }
+        tabBar.present(MenuList(items, dot: menus.dot, at: tabBar.menuTab) { [weak self] url in self?.go(url) }, animated: true)
     }
 
     /// A file download met a login answer: reload the page as a cold boot, which meets Access (the route handler
@@ -99,6 +125,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// Every tab starts fresh: at launch and after the Access login (spec AB-21).
     private func startTabs(landedAt landed: URL? = nil) {
         let tabBar = TabBarController(DepotTab.stored(in: .standard), navigatorDelegate: self)
+        tabBar.openList = { [weak self] in self?.openList() }
         self.tabBar = tabBar
         window?.rootViewController = tabBar
         // The held target stays until a page has loaded signed in: if Access takes over first, the next tab bar opens it.
@@ -109,28 +136,16 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     /// The page script's `depotMenu` message from one tab's web view: the tabs (spec AB-16) and its ☰ (AB-17, AB-18).
     func menuArrived(_ body: Any, from webView: WKWebView?) {
-        guard let tabBar, let path = tabBar.navigators.first(where: { $0.value.session.webView === webView })?.key
+        guard let tabBar, let key = tabBar.navigators.first(where: { $0.value.session.webView === webView })?.key
         else { return }
         if let tabs = DepotTab.list(message: body, base: AppConfig.base), tabs != tabBar.depotTabs {
             DepotTab.store(tabs, in: .standard)
-            tabBar.depotTabs.filter { old in !tabs.contains { $0.path == old.path } }
-                .forEach { _ = menus.take(nil, from: $0.path) }
             tabBar.update(tabs)
             tabBar.startSelected()
-            guard tabBar.navigators[path] != nil else { return }  // the page's own tab is gone
+            guard tabBar.navigators[key] != nil else { return }  // the page's own tab is gone
         }
-        // Only the buttons that change: a new one would close the ☰ while the page reloads itself (Portfolio).
-        menus.take(DepotMenu(message: body, base: AppConfig.base, tabs: tabBar.depotTabs), from: path)
-            .forEach(updateMenuButton)
-    }
-
-    private func updateMenuButton(_ path: String) {
-        tabBar?.navigators[path]?.rootViewController.topViewController?.navigationItem.rightBarButtonItem = menuButton(path)
-    }
-
-    /// A new button each time: one bar button item can't sit in two navigation items, the old page's and the new one's.
-    private func menuButton(_ path: String) -> UIBarButtonItem? {
-        menus.menus[path].map { MenuButton.make($0, in: menus) { [weak self] url in self?.show(url) } }
+        menus.take(DepotMenu(message: body, base: AppConfig.base), from: key)
+        tabBar.showProblems(menus.problems)
     }
 
     private func topController() -> UIViewController? {
@@ -141,9 +156,9 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     // MARK: NavigatorDelegate
 
-    /// A link to another tab's page selects that tab instead (spec AB-19). A replace visit on a tab's stack (every Depot
-    /// link, Depot ADR 0008, and every page the app opens) shows the page on screen until the next one has rendered
-    /// (spec AB-15, AM-6).
+    /// A link to a page of another tab (a web tab's page, or any other page from a web tab) selects that tab instead
+    /// (spec AB-17, AB-19). A replace visit on a tab's stack (every Depot link, Depot ADR 0008, and every page the app
+    /// opens) shows the page on screen until the next one has rendered (spec AB-15, AM-6).
     func handle(proposal: VisitProposal, from navigator: Navigator) -> ProposalResult {
         // „Fertig“ in a sheet closes it and reloads the page behind. Hotwire screenshots a page only when it is left, and
         // a sheet doesn't leave it, so the page would show blank until the reload has rendered (G-HSHEET-3).
@@ -151,36 +166,23 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             (navigator.rootViewController.topViewController as? Visitable)?.visitableView.updateScreenshot()
             return .accept
         }
-        // A link out of a sheet (Status, from a refused Vorschau): Hotwire closes the sheet and then pushes the page onto
-        // the one behind it. Replace instead, as `show` does for everything else (ADR 0006).
-        if proposal.context == .default, navigator.rootViewController.presentedViewController != nil {
+        // A link out of a sheet (Status, from a refused Vorschau) closes it first, then goes where any link goes: Hotwire
+        // would push the page onto the one behind the sheet, and a tab switch would leave the sheet standing (AB-23).
+        if proposal.context == .default, let tabBar, tabBar.presentedViewController != nil {
             let url = proposal.url
-            DispatchQueue.main.async { [weak self] in self?.show(url) }
+            DispatchQueue.main.async { [weak self] in tabBar.dismiss(animated: true) { self?.go(url) } }
             return .reject
         }
-        if let tabBar, let tab = tabBar.depotTabs.tab(for: proposal.url, base: AppConfig.base),
-           tab.path != tabBar.path(of: navigator) {
+        // Default context only: a sheet's page (`/exit-orders/…`) is no web tab's page, so it would go under ☰ instead of
+        // opening as the sheet the path configuration makes of it.
+        if let tabBar, proposal.context == .default, tabBar.key(for: proposal.url) != tabBar.key(of: navigator) {
             let url = proposal.url
-            DispatchQueue.main.async { [weak self] in self?.switchTab(to: tab, url: url) }
+            DispatchQueue.main.async { [weak self] in self?.go(url) }
             return .reject
         }
         guard proposal.options.action == .replace, proposal.context == .default,
               let previous = navigator.rootViewController.topViewController else { return .accept }
-        let controller = DepotWebViewController(url: proposal.url, replacing: previous)
-        // The ☰ stays on screen while the next page loads; its message updates it after the render (AB-17).
-        controller.navigationItem.rightBarButtonItem = tabBar?.path(of: navigator).flatMap(menuButton)
-        return .acceptCustom(controller)
-    }
-
-    /// The tab's page stays as it is when it is that page already; else `url` replaces it.
-    private func switchTab(to tab: DepotTab, url: URL) {
-        guard let tabBar else { return }
-        let top = tabBar.navigators[tab.path]?.rootViewController.topViewController as? Visitable
-        if DepotTab.isShown(url, top: top?.currentVisitableURL) {
-            tabBar.select(tab)
-        } else {
-            show(url)
-        }
+        return .acceptCustom(DepotWebViewController(url: proposal.url, replacing: previous))
     }
 
     /// Hotwire reports a cancelled or failed visit as finished too. The cold boot that Access cancelled reports from
