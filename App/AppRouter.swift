@@ -145,6 +145,19 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// link, Depot ADR 0008, and every page the app opens) shows the page on screen until the next one has rendered
     /// (spec AB-15, AM-6).
     func handle(proposal: VisitProposal, from navigator: Navigator) -> ProposalResult {
+        // „Fertig“ in a sheet closes it and reloads the page behind. Hotwire screenshots a page only when it is left, and
+        // a sheet doesn't leave it, so the page would show blank until the reload has rendered (G-HSHEET-3).
+        if proposal.presentation == .refresh {
+            (navigator.rootViewController.topViewController as? Visitable)?.visitableView.updateScreenshot()
+            return .accept
+        }
+        // A link out of a sheet (Status, from a refused Vorschau): Hotwire closes the sheet and then pushes the page onto
+        // the one behind it. Replace instead, as `show` does for everything else (ADR 0006).
+        if proposal.context == .default, navigator.rootViewController.presentedViewController != nil {
+            let url = proposal.url
+            DispatchQueue.main.async { [weak self] in self?.show(url) }
+            return .reject
+        }
         if let tabBar, let tab = tabBar.depotTabs.tab(for: proposal.url, base: AppConfig.base),
            tab.path != tabBar.path(of: navigator) {
             let url = proposal.url

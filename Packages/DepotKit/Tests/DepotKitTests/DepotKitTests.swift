@@ -192,9 +192,12 @@ struct PathConfigurationTests {
         let data = try Data(contentsOf: repo.appending(path: "App/path-configuration.json"))
         let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         let rules = json["rules"] as! [[String: Any]]
-        #expect(rules.map { $0["patterns"] as! [String] } == [[".*"]])
+        #expect(rules.map { $0["patterns"] as! [String] } == [[".*"], ["/exit-orders/.*"]])
         let properties = rules[0]["properties"] as! [String: Any]
         #expect(properties["context"] as? String == "default")
         #expect(properties["pull_to_refresh_enabled"] as? Bool == true)
+        let exitOrders = rules[1]["properties"] as! [String: Any]
+        #expect(exitOrders["context"] as? String == "modal")
+        #expect(exitOrders["pull_to_refresh_enabled"] as? Bool == false)
     }
 }
