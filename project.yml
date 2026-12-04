@@ -35,6 +35,10 @@ targets:
       path: App/Depot.entitlements
       properties:
         aps-environment: $(APS_ENVIRONMENT)
+        # Links the app to depot.grekko.de (Depot ADR 0029 AASA) so WKWebView offers AutoFill and 1Password
+        # one-time codes (ASOneTimeCodeCredential) on autocomplete="one-time-code" fields (spec AB-23).
+        com.apple.developer.associated-domains:
+          - webcredentials:depot.grekko.de
         # No `com.apple.developer.usernotifications.time-sensitive`: skipped 2026-11-11 by the Main Operator,
         # so a time-sensitive App-Mitteilung arrives as a normal one.
     info:
