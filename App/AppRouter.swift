@@ -160,10 +160,21 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// (spec AB-17, AB-19). A replace visit on a tab's stack (every Depot link, Depot ADR 0008, and every page the app
     /// opens) shows the page on screen until the next one has rendered (spec AB-15, AM-6).
     func handle(proposal: VisitProposal, from navigator: Navigator) -> ProposalResult {
-        if let tabBar, tabBar.key(for: proposal.url) != tabBar.key(of: navigator) {
-            let url = proposal.url
+        // Why each route and its order: `ProposalRoute` (DepotKit).
+        let url = proposal.url
+        switch ProposalRoute(refresh: proposal.presentation == .refresh, modal: proposal.context == .modal,
+                             presented: tabBar?.presentedViewController != nil,
+                             sameTab: tabBar?.key(for: url) == tabBar?.key(of: navigator)) {
+        case .screenshotAndAccept:
+            (navigator.rootViewController.topViewController as? Visitable)?.visitableView.updateScreenshot()
+            return .accept
+        case .closeThenGo:
+            DispatchQueue.main.async { [weak self, tabBar] in tabBar?.dismiss(animated: true) { self?.go(url) } }
+            return .reject
+        case .go:
             DispatchQueue.main.async { [weak self] in self?.go(url) }
             return .reject
+        case .accept: break
         }
         guard proposal.options.action == .replace, proposal.context == .default,
               let previous = navigator.rootViewController.topViewController else { return .accept }
