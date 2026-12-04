@@ -101,7 +101,6 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         basicWaiting.forEach { $0(.cancelAuthenticationChallenge, nil) }
         basicWaiting = []
         menus = DepotMenus()
-        preloader = TabPreloader()
         window?.rootViewController = AccessLoginViewController(url: url) { [weak self] landed in
             FilePreview.lastLoginAnswer = nil
             self?.startTabs(landedAt: landed)
@@ -151,10 +150,12 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         tabBar.showProblems(menus.problems)
     }
 
-    /// Starts the next unloaded web tab in the background, one at a time, once a signed-in page has rendered (ADR 0009).
+    /// Starts the next unloaded web tab in the background, one at a time, once the selected tab's signed-in page has
+    /// rendered and no App-Mitteilung waits to open (ADR 0009).
     private func preloadNext() {
         guard let tabBar,
-              let key = preloader.next(tabs: tabBar.depotTabs, loaded: tabBar.loadedKeys, sheetUp: !basicWaiting.isEmpty)
+              let key = preloader.next(tabs: tabBar.depotTabs, selected: tabBar.currentKey, loaded: tabBar.loadedKeys,
+                                       sheetUp: !basicWaiting.isEmpty, holding: held.waiting)
         else { return }
         log.info("Preloading tab \(key, privacy: .public)")
         tabBar.start(key)
@@ -198,7 +199,11 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// which the next tab bar opens (spec AM-3).
     func requestDidFinish(at url: URL) {
         guard tabBar != nil, AppConfig.destination(of: url) == .app else { return }
-        if let target = held.pageLoaded(url, sheetUp: !basicWaiting.isEmpty) { show(target) }
+        if let target = held.pageLoaded(url, sheetUp: !basicWaiting.isEmpty) {
+            show(target)
+        } else {
+            preloadNext()  // the held target was this page, which may have rendered first: preloading waited for it
+        }
     }
 
     /// A page rendered, `landed` as the web view ended up. Only this proves the sign-in (spec AB-9): a visit that
