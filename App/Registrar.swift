@@ -4,7 +4,7 @@ import UIKit
 import UserNotifications
 
 /// Asks for notification permission after the Anmeldung and keeps the Depot's copy of this device's Geräte-Token and
-/// Start-Token current (spec AB-9, LN-5). A registration that couldn't be sent waits for the next signed-in page load.
+/// Start-Token current (spec AB-9, LN-7). A registration that couldn't be sent waits for the next signed-in page load.
 @MainActor
 final class Registrar {
     static let shared = Registrar()
@@ -12,6 +12,8 @@ final class Registrar {
     private var apnsToken: Data?
     private var startToken: Data?
     private var sent = false
+    /// Counts sends: only the newest may set `sent`, so an older success can't hide a failed send of a new Start-Token.
+    private var sends = 0
 
     /// From launch: re-register when permission was given before (APNs hands a token on every launch).
     func start() {
@@ -57,7 +59,10 @@ final class Registrar {
 
     private func send() async {
         guard let apnsToken else { return }
-        sent = await NativeClient.send(AppConfig.api.registerDevice(apnsToken: apnsToken, environment: AppConfig.environment,
-                                                                    startToken: startToken)) == .ok
+        sends += 1
+        let this = sends
+        let ok = await NativeClient.send(AppConfig.api.registerDevice(apnsToken: apnsToken, environment: AppConfig.environment,
+                                                                      startToken: startToken)) == .ok
+        if this == sends { sent = ok }
     }
 }

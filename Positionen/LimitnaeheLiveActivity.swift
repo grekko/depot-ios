@@ -15,7 +15,7 @@ struct LimitnaeheLiveActivity: Widget {
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(PushTarget.portfolioLink)
         } dynamicIsland: { context in
-            let view = LimitnaeheView(state: context.state, stale: context.isStale)
+            let tone = context.state.tone(stale: context.isStale)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     LimitnaeheTicker(attributes: context.attributes, state: context.state)
@@ -23,57 +23,49 @@ struct LimitnaeheLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.trailing) {
                     // Short on purpose: the Island's top corners clip a long line (the full headline is below).
                     Text(context.state.distanceText).font(.system(size: 17, weight: .bold).monospacedDigit())
-                        .foregroundStyle(view.tone.color).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(tone.color).lineLimit(1).minimumScaleFactor(0.7)
                         .padding(.trailing, 6)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 8) {
-                        LimitnaeheHeadline(view: view)
-                        LimitnaeheGauge(state: context.state, tone: view.tone)
+                        LimitnaeheHeadline(state: context.state, stale: context.isStale)
+                        LimitnaeheGauge(state: context.state, tone: tone)
                     }
                     .padding(.trailing, 6)  // the Island's mask cuts the last pixel of a glyph at its edge
                 }
             } compactLeading: {
                 Text(context.attributes.ticker).font(.system(size: 12, weight: .bold)).lineLimit(1)
             } compactTrailing: {
-                Text(view.compact).font(.system(size: 12, weight: .bold).monospacedDigit())
-                    .foregroundStyle(view.tone.color).lineLimit(1).minimumScaleFactor(0.85)
+                Text(context.state.compactText(stale: context.isStale)).font(.system(size: 12, weight: .bold).monospacedDigit())
+                    .foregroundStyle(tone.color).lineLimit(1).minimumScaleFactor(0.85)
             } minimal: {
                 Text(context.attributes.ticker).font(.system(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .widgetURL(PushTarget.portfolioLink)
-            .keylineTint(view.tone.color)
+            .keylineTint(tone.color)
         }
     }
 }
 
-/// What a state says, in words: the headline, and the short text of the compact Island.
-struct LimitnaeheView {
-    let state: LimitnaeheAttributes.ContentState
-    let stale: Bool
-
-    /// Stale grey beats everything: a Kurs that old is no longer news. An ended activity is grey too.
-    var tone: WidgetSummary.Tone { stale ? .stale : state.tone }
-
-    var headline: String {
-        let time = state.checkedTime()
-        if stale && state.state != .orderGone {
-            return String(localized: "limitnaehe.stale", defaultValue: "Kurs von \(time), veraltet")
-        }
-        switch state.state {
-        case .near: return String(localized: "limitnaehe.near", defaultValue: "\(state.distanceText) bis Limit")
-        case .reached: return String(localized: "limitnaehe.reached", defaultValue: "Limit erreicht")
-        case .orderGone: return String(localized: "limitnaehe.orderGone", defaultValue: "Verkaufsorder nicht mehr offen")
+/// What a state says, in words: the headline, and the short text of the compact Island. Which one wins is the Kit's
+/// `headline(stale:)`.
+extension LimitnaeheAttributes.ContentState {
+    func headlineText(stale: Bool) -> String {
+        switch headline(stale: stale) {
+        case .distance: String(localized: "limitnaehe.near", defaultValue: "\(distanceText) bis Limit")
+        case .reached: String(localized: "limitnaehe.reached", defaultValue: "Limit erreicht")
+        case .stale: String(localized: "limitnaehe.stale", defaultValue: "Kurs von \(checkedTime()), veraltet")
+        case .orderGone: String(localized: "limitnaehe.orderGone", defaultValue: "Verkaufsorder nicht mehr offen")
         }
     }
 
     /// The compact Island's right side: the distance, or one word where it would say nothing true.
-    var compact: String {
-        if stale && state.state != .orderGone { return String(localized: "limitnaehe.stale.compact", defaultValue: "veraltet") }
-        switch state.state {
-        case .near: return state.distanceText
-        case .reached: return String(localized: "limitnaehe.reached.compact", defaultValue: "erreicht")
-        case .orderGone: return String(localized: "limitnaehe.orderGone.compact", defaultValue: "beendet")
+    func compactText(stale: Bool) -> String {
+        switch headline(stale: stale) {
+        case .distance: distanceText
+        case .reached: String(localized: "limitnaehe.reached.compact", defaultValue: "erreicht")
+        case .stale: String(localized: "limitnaehe.stale.compact", defaultValue: "veraltet")
+        case .orderGone: String(localized: "limitnaehe.orderGone.compact", defaultValue: "beendet")
         }
     }
 }
@@ -86,16 +78,14 @@ struct LimitnaeheLockScreen: View {
     let stale: Bool
 
     var body: some View {
-        let view = LimitnaeheView(state: state, stale: stale)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 LimitnaeheTicker(attributes: attributes, state: state)
                 Spacer(minLength: 8)
-                LimitnaeheHeadline(view: view)
+                LimitnaeheHeadline(state: state, stale: stale)
             }
-            LimitnaeheGauge(state: state, tone: view.tone)
+            LimitnaeheGauge(state: state, tone: state.tone(stale: stale))
         }
-        .lineLimit(1)
         .environment(\.colorScheme, .dark)
     }
 }
@@ -116,12 +106,13 @@ struct LimitnaeheTicker: View {
 
 /// „−0,4 % bis Limit“, „Limit erreicht“, „Kurs von 14:32, veraltet“ or „Verkaufsorder nicht mehr offen“, in the tone.
 struct LimitnaeheHeadline: View {
-    let view: LimitnaeheView
+    let state: LimitnaeheAttributes.ContentState
+    let stale: Bool
 
     var body: some View {
-        Text(view.headline)
+        Text(state.headlineText(stale: stale))
             .font(.system(size: 15, weight: .bold).monospacedDigit())
-            .foregroundStyle(view.tone.color)
+            .foregroundStyle(state.tone(stale: stale).color)
             .multilineTextAlignment(.trailing)
             .lineLimit(1)
             .minimumScaleFactor(0.7)

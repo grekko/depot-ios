@@ -79,9 +79,24 @@ struct LimitnaeheTextTests {
     }
 
     @Test func theToneIsCyanOrangeOrGreyNeverByColourAlone() {
-        #expect(state(.near).tone == .loss)  // orange, below the limit; the sign and the words say it too
-        #expect(state(.reached, distance: "0.0003").tone == .gain)  // cyan
-        #expect(state(.orderGone).tone == .stale)  // grey
+        #expect(state(.near).tone(stale: false) == .loss)  // orange, below the limit; the sign and the words say it too
+        #expect(state(.reached, distance: "0.0003").tone(stale: false) == .gain)  // cyan
+        #expect(state(.orderGone).tone(stale: false) == .stale)  // grey
+    }
+
+    @Test func staleBeatsNearAndReachedButNotOrderGone() {
+        #expect(state(.near).headline(stale: false) == .distance)
+        #expect(state(.near).headline(stale: true) == .stale)
+        #expect(state(.reached).headline(stale: false) == .reached)
+        #expect(state(.reached).headline(stale: true) == .stale)
+        #expect(state(.orderGone).headline(stale: false) == .orderGone)
+        #expect(state(.orderGone).headline(stale: true) == .orderGone)  // „Verkaufsorder nicht mehr offen“ stays
+    }
+
+    @Test func staleIsGreyWhateverTheState() {
+        #expect(state(.near).tone(stale: true) == .stale)
+        #expect(state(.reached).tone(stale: true) == .stale)
+        #expect(state(.orderGone).tone(stale: true) == .stale)
     }
 
     @Test func theTimeIsTheCheckedAtInTheDevicesZone() {

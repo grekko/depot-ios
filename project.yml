@@ -45,7 +45,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
-        # The Limitnähe Live Activity (spec LN-5); the NAS starts it, the app never does outside Debug.
+        # The Limitnähe Live Activity (spec LN-8); the NAS starts it, the app never does outside Debug.
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
         # A tap on the Live Activity opens depot-ios://portfolio (spec LN-6).

@@ -73,16 +73,28 @@ extension LimitnaeheAttributes.ContentState {
         return min(max(NSDecimalNumber(decimal: fraction).doubleValue, 0), 1)
     }
 
-    /// Cyan reached, orange near, grey when the order is gone; the words and the sign say it too.
-    public var tone: WidgetSummary.Tone {
+    /// What the headline and the compact Island say (spec LN-2 to LN-5); `Positionen` puts it in words.
+    public enum Headline: Hashable, Sendable { case distance, reached, stale, orderGone }
+
+    /// Stale beats near and reached: a Kurs that old is no longer news. It never hides that the order is gone.
+    public func headline(stale: Bool) -> Headline {
         switch state {
-        case .near: .loss
-        case .reached: .gain
-        case .orderGone: .stale
+        case .orderGone: .orderGone
+        case _ where stale: .stale
+        case .near: .distance
+        case .reached: .reached
         }
     }
 
-    public var checkedDate: Date { Date(timeIntervalSince1970: TimeInterval(checkedAt)) }
+    /// Cyan reached, orange near, grey when stale or the order is gone; the words and the sign say it too.
+    public func tone(stale: Bool) -> WidgetSummary.Tone {
+        if stale { return .stale }
+        switch state {
+        case .near: return .loss
+        case .reached: return .gain
+        case .orderGone: return .stale
+        }
+    }
 
     /// "14:32", in `zone`: an activity never lives past one Handelstag.
     public func checkedTime(in zone: TimeZone = .current) -> String {
@@ -90,7 +102,7 @@ extension LimitnaeheAttributes.ContentState {
         formatter.locale = Format.de
         formatter.timeZone = zone
         formatter.dateFormat = "HH:mm"
-        return formatter.string(from: checkedDate)
+        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(checkedAt)))
     }
 
     private static func euro(_ value: String) -> String {
