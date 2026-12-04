@@ -6,9 +6,10 @@ import WebKit
 /// The tab bar (spec AB-16, ADR 0007, ADR 0008, ADR 0009): one tab per link of the Depot's top navigation, then the
 /// Menü (☰), each with its own Navigator, so a tab keeps its page while another shows. A web tab shows only its own
 /// page; every other page shows under ☰. Only the selected tab starts at launch so a cold start meets the Access and
-/// Basic Auth challenges once; once a signed-in page has rendered, the remaining web tabs preload one at a time in the
-/// background. The ☰ Navigator never loads a page of its own. Not Hotwire's `HotwireTabBarController`: a tap on ☰
-/// must be able to open the list instead of selecting the tab, which needs the delegate that one keeps for itself.
+/// Basic Auth challenges once; once the selected tab's signed-in page has rendered, the other web tabs preload one at a
+/// time in the background. The ☰ Navigator never loads a page of its own. Not Hotwire's `HotwireTabBarController`: a
+/// tap on ☰ must be able to open the list instead of selecting the tab, which needs the delegate that one keeps for
+/// itself.
 @MainActor
 final class TabBarController: UITabBarController, UITabBarControllerDelegate {
     /// The ☰ tab's identifier, which no path can be.

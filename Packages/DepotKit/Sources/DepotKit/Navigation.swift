@@ -154,6 +154,9 @@ public struct HeldTarget: Equatable, Sendable {
 
     public init() {}
 
+    /// Held and not routed yet: it opens once the Basic sheet is answered and a page has loaded.
+    public var waiting: Bool { url != nil && !isRouted }
+
     public mutating func hold(_ url: URL) {
         self.url = url
         isRouted = false
@@ -207,21 +210,23 @@ public enum ProposalRoute: Equatable, Sendable {
     }
 }
 
-/// Preloads the other web tabs' pages one at a time after the first signed-in page has rendered (spec AB-16, ADR 0009).
-/// A tab that already has a page (the selected one, one a route or tap started, or one already preloaded) is skipped;
-/// the ☰ tab is never in `tabs` and is never preloaded.
+/// Preloads the other web tabs' pages one at a time once the selected tab's signed-in page has rendered (spec AB-16,
+/// ADR 0009). A tab that already has a page (the selected one, one a route or tap started, or one already preloaded) is
+/// skipped; the ☰ tab is never in `tabs` and is never preloaded.
 public struct TabPreloader: Equatable, Sendable {
-    private var enabled = false
-    public private(set) var inFlight: String?
+    /// Tabs (☰ included) whose page has rendered signed in.
+    private var rendered: Set<String> = []
+    private var inFlight: String?
     private var attempted: Set<String> = []
 
     public init() {}
 
-    /// A signed-in page rendered in `key` (nil for a modal sheet). Enables preloading and, if `key` was the in-flight
-    /// preload, clears it so the next tab can start.
+    /// A signed-in page rendered in `key` (nil for a modal sheet). If `key` was the in-flight preload, clears it so the
+    /// next tab can start.
     public mutating func pageRendered(in key: String?) {
-        enabled = true
-        if let key, key == inFlight { inFlight = nil }
+        guard let key else { return }
+        rendered.insert(key)
+        if key == inFlight { inFlight = nil }
     }
 
     /// A visit in `key` failed. Never enables preloading (a failed first page hasn't proved sign-in), and if `key` was
@@ -230,13 +235,16 @@ public struct TabPreloader: Equatable, Sendable {
         if let key, key == inFlight { inFlight = nil }
     }
 
-    /// Returns the next web tab path to preload, in `tabs` order, or nil when preloading isn't enabled yet, the Basic
-    /// sheet is up, a preload is already running, or every tab in `tabs` already has a page or was attempted.
-    public mutating func next(tabs: [DepotTab], loaded: Set<String>, sheetUp: Bool = false) -> String? {
+    /// Returns the next web tab path to preload, in `tabs` order, or nil while the `selected` tab's page hasn't
+    /// rendered (a tab tapped or routed is still loading: one request at a time), an App-Mitteilung is `holding` to be
+    /// routed (its tab would be preloaded, then routed again), the Basic sheet is up, a preload is already running, or
+    /// every tab in `tabs` already has a page or was attempted.
+    public mutating func next(tabs: [DepotTab], selected: String, loaded: Set<String>, sheetUp: Bool = false,
+                              holding: Bool = false) -> String? {
         let paths = Set(tabs.map(\.path))
         attempted.formIntersection(paths)
         if let current = inFlight, !paths.contains(current) { inFlight = nil }
-        guard enabled, !sheetUp, inFlight == nil else { return nil }
+        guard rendered.contains(selected), !holding, !sheetUp, inFlight == nil else { return nil }
         guard let tab = tabs.first(where: { !loaded.contains($0.path) && !attempted.contains($0.path) }) else {
             return nil
         }
