@@ -342,3 +342,42 @@ struct HeldTargetTests {
         #expect(held.pageLoaded(status, sheetUp: false) == nil)
     }
 }
+
+@Suite("Where a visit proposal goes: the sheet, ☰ and „Fertig“ (AB-17, AB-19, AB-23)")
+struct ProposalRouteTests {
+    func route(refresh: Bool = false, modal: Bool = false, presented: Bool = false, sameTab: Bool = true)
+        -> ProposalRoute {
+        ProposalRoute(refresh: refresh, modal: modal, presented: presented, sameTab: sameTab)
+    }
+
+    /// „Fertig“ in the sheet: `/refresh_historical_location`.
+    @Test func aRefreshTakesTheScreenshotFirst() {
+        #expect(route(refresh: true) == .screenshotAndAccept)
+    }
+
+    /// A link out of the sheet (Status from a refused Vorschau).
+    @Test func aLinkOutOfTheSheetClosesItFirst() {
+        #expect(route(presented: true) == .closeThenGo)
+        #expect(route(presented: true, sameTab: false) == .closeThenGo)
+    }
+
+    /// The ☰ rule (ADR 0008).
+    @Test func aPageOfAnotherTabGoesThere() {
+        #expect(route(sameTab: false) == .go)
+    }
+
+    @Test func aPageOfThisTabIsAccepted() {
+        #expect(route() == .accept)
+    }
+
+    @Test func aRefreshWhileTheSheetIsUpStaysAScreenshot() {
+        #expect(route(refresh: true, presented: true) == .screenshotAndAccept)
+        #expect(route(refresh: true, presented: true, sameTab: false) == .screenshotAndAccept)
+    }
+
+    /// `/exit-orders/…` is no web tab's page, but opens as the sheet, also from inside it.
+    @Test func aModalProposalForANonTabPathIsAccepted() {
+        #expect(route(modal: true, sameTab: false) == .accept)
+        #expect(route(modal: true, presented: true, sameTab: false) == .accept)
+    }
+}
