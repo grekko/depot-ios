@@ -18,7 +18,17 @@ struct LimitnaeheLiveActivity: Widget {
             let tone = context.state.tone(stale: context.isStale)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    LimitnaeheTicker(attributes: context.attributes, state: context.state)
+                    Group {
+                        if context.attributes.usesNameAsTicker {
+                            // Missing ticker: leave only the time beside the cutout so the full name fits below.
+                            Text(context.state.checkedTime())
+                                .font(.system(size: 12).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        } else {
+                            LimitnaeheTicker(attributes: context.attributes, state: context.state)
+                        }
+                    }
+                    .padding(.leading, 6)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     // Short on purpose: the Island's top corners clip a long line (the full headline is below).
@@ -27,11 +37,20 @@ struct LimitnaeheLiveActivity: Widget {
                         .padding(.trailing, 6)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if context.attributes.usesNameAsTicker {
+                            Text(context.attributes.ticker.trimmingCharacters(in: .whitespacesAndNewlines))
+                                .font(.system(size: 17, weight: .bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else if let name = context.attributes.displayName {
+                            LimitnaeheName(displayName: name, fullName: context.attributes.name)
+                        }
                         LimitnaeheHeadline(state: context.state, stale: context.isStale)
                         LimitnaeheGauge(state: context.state, tone: tone)
                     }
-                    .padding(.trailing, 6)  // the Island's mask cuts the last pixel of a glyph at its edge
+                    .padding(.horizontal, 6)  // the Island's mask cuts glyphs at its rounded edges
                 }
             } compactLeading: {
                 Text(context.attributes.ticker).font(.system(size: 12, weight: .bold)).lineLimit(1)
@@ -70,8 +89,8 @@ extension LimitnaeheAttributes.ContentState {
     }
 }
 
-/// Lock Screen on iPhone and iPad: ticker and time, the headline, Kurs and Limit, the bar from −2 % to the limit. The
-/// expanded Island shows the same three parts in its regions. No figure under 10 pt (Depot ADR 0015 rule 6).
+/// Lock Screen on iPhone and iPad: ticker, share name and time, the headline, Kurs and Limit, the bar from −2 % to the
+/// limit. The expanded Island shows the same parts in its regions. No figure under 10 pt (Depot ADR 0015 rule 6).
 struct LimitnaeheLockScreen: View {
     let attributes: LimitnaeheAttributes
     let state: LimitnaeheAttributes.ContentState
@@ -79,10 +98,15 @@ struct LimitnaeheLockScreen: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                LimitnaeheTicker(attributes: attributes, state: state)
-                Spacer(minLength: 8)
-                LimitnaeheHeadline(state: state, stale: stale)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    LimitnaeheTicker(attributes: attributes, state: state)
+                    Spacer(minLength: 8)
+                    LimitnaeheHeadline(state: state, stale: stale)
+                }
+                if let name = attributes.displayName {
+                    LimitnaeheName(displayName: name, fullName: attributes.name)
+                }
             }
             LimitnaeheGauge(state: state, tone: state.tone(stale: stale))
         }
@@ -97,10 +121,31 @@ struct LimitnaeheTicker: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(attributes.ticker).font(.system(size: 17, weight: .bold))
-            Text(state.checkedTime()).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
+            Text(attributes.ticker)
+                .font(.system(size: 17, weight: .bold))
+                .minimumScaleFactor(0.8)
+            Text(state.checkedTime())
+                .font(.system(size: 12).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .fixedSize()
         }
         .lineLimit(1)
+    }
+}
+
+/// The share's name (truncated to 15 characters in DepotKit), lighter than the bold ticker.
+struct LimitnaeheName: View {
+    let displayName: String
+    let fullName: String
+
+    var body: some View {
+        Text(displayName)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .accessibilityLabel(fullName.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
 
@@ -116,6 +161,7 @@ struct LimitnaeheHeadline: View {
             .multilineTextAlignment(.trailing)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

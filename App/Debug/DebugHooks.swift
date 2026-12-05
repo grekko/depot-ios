@@ -62,7 +62,9 @@ enum DebugLimitnaehe {
         }
         let staleDate = Date.now.addingTimeInterval(300)
         do {
-            let attributes = LimitnaeheAttributes(isin: "US0378331005", ticker: "AAPL", name: "Apple")
+            let ticker = UserDefaults.standard.string(forKey: "debugLimitnaeheTicker") ?? "AAPL"
+            let name = UserDefaults.standard.string(forKey: "debugLimitnaeheName") ?? "Apple"
+            let attributes = LimitnaeheAttributes(isin: "US0378331005", ticker: ticker, name: name)
             let activity = try Activity.request(attributes: attributes, content: .init(state: first, staleDate: staleDate), pushType: nil)
             log.notice("Limitnähe started locally: \(kind, privacy: .public)")
             if kind == "stale" {

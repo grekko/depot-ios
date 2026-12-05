@@ -105,6 +105,40 @@ struct LimitnaeheTextTests {
         #expect(state(checkedAt: 1796300000 + 3600 * 9).checkedTime(in: berlin) == "22:13")
         #expect(state().checkedTime(in: TimeZone(identifier: "UTC")!) == "12:13")
     }
+
+    @Test func displayNameTruncatesPastFifteenCharactersAndHidesDuplicateTicker() {
+        func attrs(ticker: String, name: String) -> LimitnaeheAttributes {
+            LimitnaeheAttributes(isin: "NO0013191015", ticker: ticker, name: name)
+        }
+
+        // Shorter than 15 characters: unchanged (surrounding whitespace trimmed).
+        #expect(attrs(ticker: "AAPL", name: "Apple").displayName == "Apple")
+        #expect(attrs(ticker: "ASML", name: "ASML Holding").displayName == "ASML Holding")
+        #expect(attrs(ticker: "SOMA", name: " Solstad ").displayName == "Solstad")
+
+        // Exactly 15 characters: unchanged.
+        #expect(attrs(ticker: "ASML", name: "ASML Holding NV").displayName == "ASML Holding NV")
+
+        // Longer than 15 characters: 15 characters + „…“.
+        #expect(attrs(ticker: "SOMA", name: "Solstad Maritime ASA").displayName == "Solstad Maritim…")
+        #expect(attrs(ticker: "ASML", name: "ASML Holding N.V").displayName == "ASML Holding N.…")
+
+        // Trailing space at the 15-character cut is trimmed before „…“.
+        #expect(attrs(ticker: "ENR", name: "Siemens Energy AG").displayName == "Siemens Energy…")
+
+        // Missing ticker (Depot sends name as ticker too): nothing shown so it is not repeated.
+        #expect(attrs(ticker: "Solstad Maritime ASA", name: "Solstad Maritime ASA").displayName == nil)
+        #expect(attrs(ticker: "Apple", name: "Apple").displayName == nil)
+        #expect(attrs(ticker: "SOMA ", name: "SOMA").displayName == nil)
+        #expect(attrs(ticker: "Solstad Maritime ASA", name: "Solstad Maritime ASA").usesNameAsTicker)
+        #expect(attrs(ticker: "SOMA ", name: "SOMA").usesNameAsTicker)
+        #expect(!attrs(ticker: "SOMA", name: "Solstad Maritime ASA").usesNameAsTicker)
+        #expect(!attrs(ticker: "AAPL", name: "").usesNameAsTicker)
+
+        // Empty or whitespace-only name: nothing shown.
+        #expect(attrs(ticker: "AAPL", name: "").displayName == nil)
+        #expect(attrs(ticker: "AAPL", name: "   ").displayName == nil)
+    }
 }
 
 @Suite("Limitnähe: a tap opens Portfolio (LN-6)")
