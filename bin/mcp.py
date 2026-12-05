@@ -83,13 +83,34 @@ for line in sys.stdin:
         else:
             text = json.dumps(args, sort_keys=True)
             dismissed = os.environ["FAKE_DIR"] + "/password-dismissed"
+            notification_dismissed = os.environ["FAKE_DIR"] + "/notification-dismissed"
+            case = os.environ.get("FAKE_PROMPT_CASE")
+            if name == "mobile_list_elements_on_screen" and case == "queued":
+                if os.environ.get("FAKE_PROMPT_ORDER", "save,notification").startswith("notification") and not os.path.exists(notification_dismissed):
+                    text = ('@e1 Alert label="“Depot” Would Like to Send You Notifications" at=41,315 size=320x272\n'
+                            '@e4 Button label="Allow" name="Allow" at=100,400 size=140x48')
+                elif not os.path.exists(dismissed):
+                    text = ('@e1 Sheet label="Save Password?" at=41,315 size=320x272\n'
+                            '@e4 Button label="Not Now" name="Not Now" at=300,600 size=140x48')
+            if name == "mobile_list_elements_on_screen" and case == "static":
+                text = 'StaticText label="“Depot” Would Like to Send You Notifications"\nButton label="Allow" at=100,400 size=140x48'
+            if name == "mobile_list_elements_on_screen" and case == "other":
+                text = '@e1 Alert label="“Other” Would Like to Send You Notifications" at=41,315 size=320x272\n@e4 Button label="Allow" at=100,400 size=140x48'
+            if name == "mobile_list_elements_on_screen" and case == "missing":
+                text = '@e1 Alert label="“Depot” Would Like to Send You Notifications" at=41,315 size=320x272\nStaticText label="Allow" at=100,400 size=140x48'
+            if name == "mobile_list_elements_on_screen" and case == "persistent":
+                text = '@e1 Sheet label="Save Password?" at=41,315 size=320x272\n@e4 Button label="Not Now" at=300,600 size=140x48'
             if name == "mobile_list_elements_on_screen" and os.environ.get("FAKE_SAVE_PASSWORD") and not os.path.exists(dismissed):
                 text = ('@e1 Sheet label="Save Password?" name="Save Password?" at=41,315 size=320x272\n'
                         '@e4 Button label="Not Now" name="Not Now" at=57,523 size=140x48')
             if name == "mobile_list_elements_on_screen" and os.environ.get("FAKE_NOTIFICATION_ALERT") and not os.path.exists(dismissed):
-                text = ('@e1 Alert label="\\"Depot\\" Would Like to Send You Notifications" name="\\"Depot\\" Would Like to Send You Notifications" at=41,315 size=320x272\n'
+                text = ('@e1 Alert label="“Depot” Would Like to Send You Notifications" name="“Depot” Would Like to Send You Notifications" at=41,315 size=320x272\n'
                         '@e4 Button label="Allow" name="Allow" at=57,523 size=140x48')
             if name == "mobile_click_on_screen_at_coordinates" and args.get("x") == 127 and args.get("y") == 547:
+                open(dismissed, "w").close()
+            if name == "mobile_click_on_screen_at_coordinates" and args.get("x") == 170 and args.get("y") == 424:
+                open(notification_dismissed, "w").close()
+            if name == "mobile_click_on_screen_at_coordinates" and args.get("x") == 370 and args.get("y") == 624:
                 open(dismissed, "w").close()
             reply = {"result": {"content": [{"type": "text", "text": text}]}}
     print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], **reply}), flush=True)
@@ -191,15 +212,29 @@ def self_test():
         r = run("ok", "{}", "iserr", "{}")
         assert r.returncode == 1 and "[iserr] timed out" in r.stdout, r
         r = run(click, '{"x": 9, "y": 8}', FAKE_SAVE_PASSWORD="1")
-        assert r.returncode == 0 and read("tools") == [WARM_UP, click, click], r
-        assert read("args") == [f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 127, "y": 547}}',
+        assert r.returncode == 0 and read("tools") == [WARM_UP, click, WARM_UP, click], r
+        assert read("args") == [f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 127, "y": 547}}', f'{{"device": "{dev}"}}',
                                 f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
-        assert 'dismissed "Save Password?" with "Not Now"' in r.stdout, r
+        assert 'answered Save Password? with "Not Now"' in r.stdout, r
         r = run(click, '{"x": 9, "y": 8}', FAKE_NOTIFICATION_ALERT="1")
-        assert r.returncode == 0 and read("tools") == [WARM_UP, click, click], r
-        assert read("args") == [f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 127, "y": 547}}',
+        assert r.returncode == 0 and read("tools") == [WARM_UP, click, WARM_UP, click], r
+        assert read("args") == [f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 127, "y": 547}}', f'{{"device": "{dev}"}}',
                                 f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
-        assert 'allowed the notification alert with "Allow"' in r.stdout, r
+        assert 'answered notification permission with "Allow"' in r.stdout, r
+        r = run(click, '{"x": 9, "y": 8}', FAKE_NOTIFICATION_ALERT="1", FAKE_PORT="3")
+        assert r.returncode == 0 and read("tools") == [click], r
+        assert read("args") == [f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
+        for order in ("save,notification", "notification,save"):
+            r = run(click, '{"x": 9, "y": 8}', FAKE_PROMPT_CASE="queued", FAKE_PROMPT_ORDER=order)
+            assert r.returncode == 0 and read("args")[-1] == f'{{"device": "{dev}", "x": 9, "y": 8}}', r
+            assert read("args").count(f'{{"device": "{dev}", "x": 9, "y": 8}}') == 1, r
+        for case in ("static", "other"):
+            r = run(click, '{"x": 9, "y": 8}', FAKE_PROMPT_CASE=case)
+            assert r.returncode == 0 and read("args") == [f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
+        r = run(click, '{"x": 9, "y": 8}', FAKE_PROMPT_CASE="missing")
+        assert r.returncode == 1 and read("args") == [f'{{"device": "{dev}"}}'], r
+        r = run(click, '{"x": 9, "y": 8}', FAKE_PROMPT_CASE="persistent")
+        assert r.returncode == 1 and read("args").count(f'{{"device": "{dev}", "x": 9, "y": 8}}') == 0, r
         r = run("ok", "{}", "die", "{}")
         assert r.returncode == 1 and "server exited (code 3) before answering die" in r.stderr and "boom" in r.stderr, r
         r = run("ok", "{}", server="false")
@@ -571,36 +606,39 @@ def main():
             agent_started()
         port_failed(p)
 
-    def dismiss_save_password(guard):
-        """Answers delayed iOS alerts before they can consume the requested tap."""
-        msg = call(next(ids), "tools/call", {"name": WARM_UP, "arguments": {"device": device}}, WARM_UP,
-                   until(limit))
-        if msg is None:
-            stop(1, f"mcp.py: checking for the Save Password alert gave no answer within {limit:g} s: tapped nothing.")
-        if "error" in msg or msg["result"].get("isError"):
-            stop(1, "mcp.py: checking for the Save Password alert failed: tapped nothing.")
-        elements = "\n".join(part.get("text", "") for part in msg["result"].get("content", []))
-        if 'Sheet label="Save Password?"' in elements:
-            label, action, pattern = 'Save Password?', 'Not Now', r'^@\S+ Button label="Not Now".* at=(\d+),(\d+) size=(\d+)x(\d+)'
-            message = 'dismissed "Save Password?" with "Not Now"'
-        elif 'Would Like to Send You Notifications' in elements:
-            label, action, pattern = 'notification permission', 'Allow', r'^@\S+ Button label="Allow".* at=(\d+),(\d+) size=(\d+)x(\d+)'
-            message = 'allowed the notification alert with "Allow"'
-        else:
+    def answer_prompts(guard):
+        """Answers known simulator prompts until the screen is clear before forwarding a tap."""
+        if not guard:
             return guard
-        button = re.search(pattern, elements, re.MULTILINE)
-        if not button:
-            stop(1, f'mcp.py: the {label} alert is present but its "{action}" button was not found: tapped nothing.')
-        x, y, width, height = map(int, button.groups())
-        if guard:
-            guard = check_port()
-        dismissed = tool_call("mobile_click_on_screen_at_coordinates", {"x": x + width // 2, "y": y + height // 2},
-                              action, until(limit))
-        if dismissed is not False:
-            stop(1, f'mcp.py: could not answer the {label} alert: ran no further tool.')
-        print(f'mcp.py: {message}.')
-        time.sleep(0.5)  # let the sheet's dismissal animation finish before forwarding the requested tap
-        return guard
+        answered = set()
+        while True:
+            msg = call(next(ids), "tools/call", {"name": WARM_UP, "arguments": {"device": device}}, WARM_UP,
+                       until(limit))
+            if msg is None:
+                stop(1, f"mcp.py: checking for an iOS prompt gave no answer within {limit:g} s: tapped nothing.")
+            if "error" in msg or msg["result"].get("isError"):
+                stop(1, "mcp.py: checking for an iOS prompt failed: tapped nothing.")
+            elements = "\n".join(part.get("text", "") for part in msg["result"].get("content", []))
+            if 'Sheet label="Save Password?"' in elements:
+                prompt, action = 'Save Password?', 'Not Now'
+            elif re.search(r'^@\S+ Alert label="“Depot” Would Like to Send You Notifications"', elements, re.MULTILINE):
+                prompt, action = 'notification permission', 'Allow'
+            else:
+                return guard
+            if prompt in answered:
+                stop(1, f'mcp.py: the {prompt} prompt persisted after "{action}": tapped nothing.')
+            button = re.search(r'^@\S+ Button label="' + re.escape(action) + r'".* at=(\d+),(\d+) size=(\d+)x(\d+)',
+                               elements, re.MULTILINE)
+            if not button:
+                stop(1, f'mcp.py: the {prompt} prompt is present but its "{action}" button was not found: tapped nothing.')
+            answered.add(prompt)
+            x, y, width, height = map(int, button.groups())
+            dismissed = tool_call("mobile_click_on_screen_at_coordinates", {"x": x + width // 2, "y": y + height // 2},
+                                  action, until(limit))
+            if dismissed is not False:
+                stop(1, f'mcp.py: could not answer the {prompt} prompt: ran no further tool.')
+            print(f'mcp.py: answered {prompt} with "{action}".')
+            time.sleep(0.5)
 
     if call(0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                               "clientInfo": {"name": "mcp.py", "version": "0"}}, "initialize",
@@ -616,7 +654,7 @@ def main():
         if tool in TAP_TOOLS:
             if guard:
                 guard = check_port()
-            guard = dismiss_save_password(guard)
+            guard = answer_prompts(guard)
         # before every tool: whatever call starts the agent hides the App (G-SIM-1), and any tool may tap
         if guard:
             guard = check_port()
