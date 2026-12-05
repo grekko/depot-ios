@@ -62,3 +62,7 @@ One line per changed security. `path` is `/wertpapiere/<ISIN>` when one security
 ## Kit tests
 
 `HeldTarget` (`AM-3`: the newest target wins, opens once, waits while the Basic sheet is up). Parsing `userInfo` into a target (`.page(path)`, `.status`) with every case of `AM-1`, `AM-2`, from the payload files in `docs/spec/payloads/` (`kursalarm.apns` and `analysten.apns` among them), which also feed `xcrun simctl push`. Which tab a target opens in (`[DepotTab].tab(for:)`, `anmeldung-and-browse.md`): `""` and `/` are both Portfolio, the query doesn't count, no web tab means ☰.
+
+## Checked on the simulator
+
+- **2026-11-17** (iPhone simulator, `bin/stub-server` with `PAGE_DELAY=2`, Debug open hook): AM-6 passed for Portfolio fresh after launch (page stays during reload, one `GET /`), Portfolio after the web nav, the Verlierer sheet open over either, Status, Status pushed over Portfolio (one `GET /`, old Portfolio on screen during load), and an open 2 s into a cold launch. Not checkable on the simulator: app in the background and a real tap with the app closed (Notification Centre taps don't reach the simulator app).

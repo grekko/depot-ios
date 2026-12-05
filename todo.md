@@ -4,6 +4,7 @@ Only steps nobody else can take. Workers and the Orchestrator do the rest. Tick 
 
 ## Now
 
+- [ ] **Run the open device checks in `docs/spec/manual-checks.md`** on build 1.0 (216): iPhone and iPad checks 22, 23, 24, 25; iPhone (or iPad) check 18; iPhone checks 13, 14, 15, 26; iPad checks 19, 20, 21.
 - [x] **Create the APNs key.** Done 2026-11-08: Key ID `2KDWVWC8JA`, Sandbox & Production, at `~/.apns/depot/AuthKey_2KDWVWC8JA.p8` (mode 600).
 - [x] **Create the app record in App Store Connect.** Done 2026-11-08: "Depot iOS", Apple ID `6832317499`, bundle `de.grekko.depot-ios` (App ID `6M669V7RF2`, Push Notifications on), primary language en-US.
 - [x] **Cloudflare Access for depot.grekko.de.** Checked 2026-11-08 via the Cloudflare API, nothing to change: depot.grekko.de is in Access app "more dsm services" (app session 24h), whose reusable policy "Auth via E-Mail" (`466653d3`, email domain grekko.de, also on cc.grekko.de) sets `session_duration: 730h`, which overrides the app's; the only login method is One-time PIN.
@@ -15,7 +16,7 @@ Only steps nobody else can take. Workers and the Orchestrator do the rest. Tick 
 
 - [x] **Approve the Specification.** Approved 2026-11-08 as written.
 - [x] **Approve the App Store Connect writes in one batch.** Approved 2026-11-08 in the Worker's chat: profile "Depot iOS App Store", TestFlight group "Main Operator" with you, build 1.0 (12) uploaded.
-- [x] **Once the Orchestrator says #485 is deployed: install from TestFlight, do the Anmeldung once and allow notifications.** Then the manual checks in `docs/spec/manual-checks.md`. Done 2026-11-12; all manual checks passed.
+- [x] **Once the Orchestrator says #485 is deployed: install from TestFlight, do the Anmeldung once and allow notifications.** Then the manual checks in `docs/spec/manual-checks.md`. Done 2026-11-12: checks 1 to 8 and 10 passed on build 1.0 (43) (the four superseded v1 navigation checks passed then too; check 16 passed 2026-11-16 on build 1.0 (104)).
 - [x] **Approve the TestFlight Stage.** Approved 2026-11-12.
 
 ## Decided (2026-11-08)
