@@ -16,8 +16,7 @@ Port guard: on a simulator, it checks `simulator port <udid>` (the script next t
 $SIMULATOR_BIN overrides it) before every tool, and stops on a shared port. When no agent runs yet, it sends
 mobile_list_elements_on_screen as a warm-up (retried once on a failure, which is usually a timeout: G-SIM-1), runs no
 tool and exits 4: the warm-up leaves the App behind the Home Screen, so relaunch it (`xcrun simctl launch <udid>
-<bundle id>`) and run the same command again. Before each tap, it dismisses an iOS "Save Password?" sheet with
-"Not Now" so the sheet cannot swallow that tap. Before the warm-up, it waits up to $MCP_TIMEOUT for an `agent install`
+<bundle id>`) and run the same command again. Before each tap, it answers "Save Password?" with "Not Now" on all devices and Depot's notification permission alert with "Allow" on simulators. Before the warm-up, it waits up to $MCP_TIMEOUT for an `agent install`
 for this device that an earlier call left running, and stops if it still runs, rather than start a second one.
 A real iPhone skips the guard.
 Timeouts: every answer from the server waits at most $MCP_TIMEOUT seconds (default 60; the warm-up's two tries share
@@ -86,11 +85,18 @@ for line in sys.stdin:
             notification_dismissed = os.environ["FAKE_DIR"] + "/notification-dismissed"
             case = os.environ.get("FAKE_PROMPT_CASE")
             if name == "mobile_list_elements_on_screen" and case == "queued":
-                if os.environ.get("FAKE_PROMPT_ORDER", "save,notification").startswith("notification") and not os.path.exists(notification_dismissed):
+                order = os.environ.get("FAKE_PROMPT_ORDER", "save,notification").split(",")
+                if order[0] == "notification" and not os.path.exists(notification_dismissed):
                     text = ('@e1 Alert label="“Depot” Would Like to Send You Notifications" at=41,315 size=320x272\n'
                             '@e4 Button label="Allow" name="Allow" at=100,400 size=140x48')
-                elif not os.path.exists(dismissed):
+                elif order[0] == "save" and not os.path.exists(dismissed):
                     text = ('@e1 Sheet label="Save Password?" at=41,315 size=320x272\n'
+                            '@e4 Button label="Not Now" name="Not Now" at=300,600 size=140x48')
+                elif order[1] == "notification" and not os.path.exists(notification_dismissed):
+                    text = ('@e1 Alert label="“Depot” Would Like to Send You Notifications" at=41,315 size=320x272\n'
+                            '@e4 Button label="Allow" name="Allow" at=100,400 size=140x48')
+                elif order[1] == "save" and not os.path.exists(dismissed):
+                    text = ('@e1 Alert label="Save Password?" at=41,315 size=320x272\n'
                             '@e4 Button label="Not Now" name="Not Now" at=300,600 size=140x48')
             if name == "mobile_list_elements_on_screen" and case == "static":
                 text = 'StaticText label="“Depot” Would Like to Send You Notifications"\nButton label="Allow" at=100,400 size=140x48'
@@ -180,7 +186,7 @@ def self_test():
             return open(path).read().splitlines() if os.path.exists(path) else []
 
         def clear():
-            for name in ("started", "tools", "args", "ports", "mobilecli", "pids", "env", "home", "password-dismissed"):
+            for name in ("started", "tools", "args", "ports", "mobilecli", "pids", "env", "home", "password-dismissed", "notification-dismissed"):
                 if os.path.exists(os.path.join(tmp, name)):
                     os.remove(os.path.join(tmp, name))
 
@@ -222,12 +228,21 @@ def self_test():
                                 f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
         assert 'answered notification permission with "Allow"' in r.stdout, r
         r = run(click, '{"x": 9, "y": 8}', FAKE_NOTIFICATION_ALERT="1", FAKE_PORT="3")
-        assert r.returncode == 0 and read("tools") == [click], r
-        assert read("args") == [f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
+        assert r.returncode == 0 and read("tools") == [WARM_UP, click], r
+        assert read("args") == [f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
+        r = run(click, '{"x": 9, "y": 8}', FAKE_SAVE_PASSWORD="1", FAKE_PORT="3")
+        assert r.returncode == 0 and read("args") == [f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 127, "y": 547}}',
+                                                        f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
         for order in ("save,notification", "notification,save"):
             r = run(click, '{"x": 9, "y": 8}', FAKE_PROMPT_CASE="queued", FAKE_PROMPT_ORDER=order)
-            assert r.returncode == 0 and read("args")[-1] == f'{{"device": "{dev}", "x": 9, "y": 8}}', r
-            assert read("args").count(f'{{"device": "{dev}", "x": 9, "y": 8}}') == 1, r
+            save = f'{{"device": "{dev}", "x": 370, "y": 624}}'
+            notification = f'{{"device": "{dev}", "x": 170, "y": 424}}'
+            requested = f'{{"device": "{dev}", "x": 9, "y": 8}}'
+            expected = [f'{{"device": "{dev}"}}', save, f'{{"device": "{dev}"}}', notification,
+                        f'{{"device": "{dev}"}}', requested]
+            if order.startswith("notification"):
+                expected = [expected[0], notification, expected[2], save, expected[4], requested]
+            assert r.returncode == 0 and read("args") == expected, r
         for case in ("static", "other"):
             r = run(click, '{"x": 9, "y": 8}', FAKE_PROMPT_CASE=case)
             assert r.returncode == 0 and read("args") == [f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
@@ -251,7 +266,7 @@ def self_test():
         # port guard: checked before every tool
         r = run("ok", "{}", click, '{"x": 1}', "ok", "{}", click, "{}")
         assert r.returncode == 0 and read("tools") == ["ok", WARM_UP, click, "ok", WARM_UP, click], r
-        assert read("ports") == [f"port {dev}"] * 6, read("ports")
+        assert read("ports") == [f"port {dev}"] * 8, read("ports")
         r = run("ok", "{}", "ok", "{}", FAKE_PORT="0,1")  # a tool mobile-mcp may add later is guarded too
         assert r.returncode == 1 and read("tools") == ["ok"] and "copy both blueprint scripts again" in r.stderr, r
         r = run(click, "{}", FAKE_PORT="1")
@@ -607,11 +622,11 @@ def main():
         port_failed(p)
 
     def answer_prompts(guard):
-        """Answers known simulator prompts until the screen is clear before forwarding a tap."""
-        if not guard:
-            return guard
+        """Answers known prompts until the screen is clear before forwarding a tap."""
         answered = set()
         while True:
+            if guard:
+                check_port()
             msg = call(next(ids), "tools/call", {"name": WARM_UP, "arguments": {"device": device}}, WARM_UP,
                        until(limit))
             if msg is None:
@@ -619,9 +634,9 @@ def main():
             if "error" in msg or msg["result"].get("isError"):
                 stop(1, "mcp.py: checking for an iOS prompt failed: tapped nothing.")
             elements = "\n".join(part.get("text", "") for part in msg["result"].get("content", []))
-            if 'Sheet label="Save Password?"' in elements:
+            if re.search(r'^(?:@\S+ )?(?:Sheet|Alert) label="Save Password\?"', elements, re.MULTILINE):
                 prompt, action = 'Save Password?', 'Not Now'
-            elif re.search(r'^@\S+ Alert label="“Depot” Would Like to Send You Notifications"', elements, re.MULTILINE):
+            elif guard and re.search(r'^@\S+ Alert label="“Depot” Would Like to Send You Notifications"', elements, re.MULTILINE):
                 prompt, action = 'notification permission', 'Allow'
             else:
                 return guard
@@ -633,6 +648,8 @@ def main():
                 stop(1, f'mcp.py: the {prompt} prompt is present but its "{action}" button was not found: tapped nothing.')
             answered.add(prompt)
             x, y, width, height = map(int, button.groups())
+            if guard:
+                check_port()
             dismissed = tool_call("mobile_click_on_screen_at_coordinates", {"x": x + width // 2, "y": y + height // 2},
                                   action, until(limit))
             if dismissed is not False:
