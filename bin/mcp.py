@@ -361,7 +361,7 @@ def self_test():
         q.wait()
         assert r.returncode == 0 and read("tools") == [WARM_UP, click] and read("ports") == [f"port {dev}"] * 3, r
         r = run(click, "{}", click, "{}", FAKE_PORT="3")
-        assert r.returncode == 0 and read("tools") == [WARM_UP, click, WARM_UP, click] and read("ports") == [f"port {dev}"], r
+        assert r.returncode == 0 and read("tools") == [click, click] and read("ports") == [f"port {dev}"], r
         plain = os.path.join(tmp, "simulator-644")  # a copy that lost its executable bit
         with open(plain, "w") as f:
             f.write(FAKE_SIMULATOR % sys.executable)
