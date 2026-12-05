@@ -86,6 +86,9 @@ for line in sys.stdin:
             if name == "mobile_list_elements_on_screen" and os.environ.get("FAKE_SAVE_PASSWORD") and not os.path.exists(dismissed):
                 text = ('@e1 Sheet label="Save Password?" name="Save Password?" at=41,315 size=320x272\n'
                         '@e4 Button label="Not Now" name="Not Now" at=57,523 size=140x48')
+            if name == "mobile_list_elements_on_screen" and os.environ.get("FAKE_NOTIFICATION_ALERT") and not os.path.exists(dismissed):
+                text = ('@e1 Alert label="\\"Depot\\" Would Like to Send You Notifications" name="\\"Depot\\" Would Like to Send You Notifications" at=41,315 size=320x272\n'
+                        '@e4 Button label="Allow" name="Allow" at=57,523 size=140x48')
             if name == "mobile_click_on_screen_at_coordinates" and args.get("x") == 127 and args.get("y") == 547:
                 open(dismissed, "w").close()
             reply = {"result": {"content": [{"type": "text", "text": text}]}}
@@ -192,6 +195,11 @@ def self_test():
         assert read("args") == [f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 127, "y": 547}}',
                                 f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
         assert 'dismissed "Save Password?" with "Not Now"' in r.stdout, r
+        r = run(click, '{"x": 9, "y": 8}', FAKE_NOTIFICATION_ALERT="1")
+        assert r.returncode == 0 and read("tools") == [WARM_UP, click, click], r
+        assert read("args") == [f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 127, "y": 547}}',
+                                f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
+        assert 'allowed the notification alert with "Allow"' in r.stdout, r
         r = run("ok", "{}", "die", "{}")
         assert r.returncode == 1 and "server exited (code 3) before answering die" in r.stderr and "boom" in r.stderr, r
         r = run("ok", "{}", server="false")
@@ -564,7 +572,7 @@ def main():
         port_failed(p)
 
     def dismiss_save_password(guard):
-        """Dismisses the delayed iOS password sheet before it can consume the requested tap."""
+        """Answers delayed iOS alerts before they can consume the requested tap."""
         msg = call(next(ids), "tools/call", {"name": WARM_UP, "arguments": {"device": device}}, WARM_UP,
                    until(limit))
         if msg is None:
@@ -572,19 +580,25 @@ def main():
         if "error" in msg or msg["result"].get("isError"):
             stop(1, "mcp.py: checking for the Save Password alert failed: tapped nothing.")
         elements = "\n".join(part.get("text", "") for part in msg["result"].get("content", []))
-        if 'Sheet label="Save Password?"' not in elements:
+        if 'Sheet label="Save Password?"' in elements:
+            label, action, pattern = 'Save Password?', 'Not Now', r'^@\S+ Button label="Not Now".* at=(\d+),(\d+) size=(\d+)x(\d+)'
+            message = 'dismissed "Save Password?" with "Not Now"'
+        elif 'Would Like to Send You Notifications' in elements:
+            label, action, pattern = 'notification permission', 'Allow', r'^@\S+ Button label="Allow".* at=(\d+),(\d+) size=(\d+)x(\d+)'
+            message = 'allowed the notification alert with "Allow"'
+        else:
             return guard
-        button = re.search(r'^@\S+ Button label="Not Now".* at=(\d+),(\d+) size=(\d+)x(\d+)', elements, re.MULTILINE)
+        button = re.search(pattern, elements, re.MULTILINE)
         if not button:
-            stop(1, 'mcp.py: the "Save Password?" sheet is present but its "Not Now" button was not found: tapped nothing.')
+            stop(1, f'mcp.py: the {label} alert is present but its "{action}" button was not found: tapped nothing.')
         x, y, width, height = map(int, button.groups())
         if guard:
             guard = check_port()
         dismissed = tool_call("mobile_click_on_screen_at_coordinates", {"x": x + width // 2, "y": y + height // 2},
-                              "save-password", until(limit))
+                              action, until(limit))
         if dismissed is not False:
-            stop(1, 'mcp.py: could not dismiss "Save Password?": ran no further tool.')
-        print('mcp.py: dismissed "Save Password?" with "Not Now".')
+            stop(1, f'mcp.py: could not answer the {label} alert: ran no further tool.')
+        print(f'mcp.py: {message}.')
         time.sleep(0.5)  # let the sheet's dismissal animation finish before forwarding the requested tap
         return guard
 
