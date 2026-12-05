@@ -88,7 +88,8 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 - **Device:** iPhone and iPad.
 - **First build:** 1.0 (171) (newest: 1.0 (216)).
 - **Depot:** Limitnähe server stage (Depot ADR 0025) and App ID broadcast capability, both live on the NAS (`22d52c5`).
-- **Why open:** Both devices registered a `start_token` during the 2026-12-04 test runs, but the reinstall/token-change check has not been run and no full pass is recorded.
+- **Why open:** Open only for the reinstall/token-change check.
+- **Previous pass:** 2026-12-04 on iPhone and iPad (both devices registered a `start_token`).
 - **Steps:** Open the app once on both devices after installing (and allow Live Activities when iOS asks); ask the Depot's `Device` rows (or its log) for a `start_token` on each. Force the change: reinstall on one device and open it, the row gets a new one.
 
 ### Check 24. Limitnähe Live Activity on both devices (LN-2 to LN-6)
@@ -96,16 +97,9 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 - **Device:** iPhone and iPad.
 - **First build:** 1.0 (171) for Limitnähe, 1.0 (216) for the share name under the ticker.
 - **Depot:** Limitnähe server stage (`bin/rails limitnaehe:test`, Depot ADR 0025), live on the NAS (`22d52c5`).
-- **Why open:** Test runs on 2026-12-04 showed the activity on iPhone and iPad before build 1.0 (216) added the share name, and the Lock Screen and Dynamic Island taps (background and cold start) were not recorded.
+- **Why open:** Open again only for the new share name under the ticker in build 1.0 (216) (not seen on a device yet).
+- **Previous pass:** 2026-12-04 on iPhone and iPad (start, update to „Limit erreicht“, end and tap opening Portfolio all confirmed).
 - **Steps:** Run `bin/rails limitnaehe:test` with the app closed: the activity starts on the iPhone Lock Screen and Dynamic Island and on the iPad Lock Screen together, updates through near, Limit erreicht, then ends with „Verkaufsorder nicht mehr offen“ (gone from the Island, on the Lock Screen 15 minutes). Tap it on the Lock Screen and in the Island: Portfolio opens, from the background and, after a swipe-away, from a cold start.
-
-### Check 25. Limitnähe Handoff open questions
-
-- **Device:** iPhone and iPad.
-- **First build:** 1.0 (171) (newest: 1.0 (216)).
-- **Depot:** Limitnähe server stage (`bin/rails limitnaehe:test`, Depot ADR 0025), live on the NAS (`22d52c5`).
-- **Why open:** None of the three answers is recorded yet.
-- **Steps:** During a `bin/rails limitnaehe:test` run, answer: (a) The start alert has no `sound`: is the start silent on a locked device? (b) With the app swiped away (force-quit), does the push-to-start still start the activity? (c) Is „Do you want to continue to allow Live Activities from Depot?“ asked, and does „Always Allow“ end it? Write the three answers into the Depot's Handoff report.
 
 ## Passed
 
@@ -138,3 +132,6 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 
 - **16. DF-3.** Airplane mode on, on Status tap a PDF: the alert "Datei konnte nicht geladen werden."; Airplane mode off, tap it again: the preview opens. The login answer (Access login after an expired Access session, the sheet "Bei Depot anmelden" after `depot_auth` is gone, then the file on the next tap) is simulator-only: on the iPhone, Access lasts 730 h and dropping `depot_auth` means changing the Depot's password (`docs/spec/files.md`).
   Passed 2026-11-16 on build 1.0 (104).
+
+- **25. Open questions of the Handoff.** During a `bin/rails limitnaehe:test` run, answer: (a) The start alert has no `sound`: is the start silent on a locked device? (b) With the app swiped away (force-quit), does the push-to-start still start the activity? (c) Is „Do you want to continue to allow Live Activities from Depot?“ asked, and does „Always Allow“ end it? Write the three answers into the Depot's Handoff report.
+  Passed 2026-12-04 on iPhone and iPad (builds 1.0 (171) to (204)): (a) silent start confirmed; (b) push-to-start still started the activity after a force-quit; (c) iOS asked „Do you want to continue to allow Live Activities from Depot?“ and „Always Allow“ ended it.
