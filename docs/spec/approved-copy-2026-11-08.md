@@ -1,0 +1,79 @@
+# Approved copy: Depot-App v1
+
+Part of `docs/spec/README.md`. New copy approvals go here until `bin/md-size` warns.
+
+## 2026-11-08
+
+Specification approved 2026-11-08 as written, with its defaulted questions and copy ("approve spec").
+
+### Anmeldung and browsing the web UI (`anmeldung-and-browse.md`)
+
+| Key | Text | Where |
+|---|---|---|
+| App display name | Depot | Home Screen |
+| `login.title` | Bei Depot anmelden | Basic Auth sheet title |
+| `login.user` | Benutzer | Field label |
+| `login.password` | Passwort | Field label |
+| `login.submit` | Anmelden | Button |
+| `login.failed` | Benutzer oder Passwort stimmt nicht. | Under the fields after a 401 |
+| `error.offline.title` | Depot nicht erreichbar | Connection error screen |
+| `error.offline.body` | Prüfe die Verbindung und versuch es noch einmal. | Connection error screen |
+| `error.retry` | Erneut versuchen | Connection error screen |
+
+### Open a PDF or the CSV export (`files.md`)
+
+| Key | Text | Where |
+|---|---|---|
+| `file.failed` | Datei konnte nicht geladen werden. | Alert when a PDF or CSV download fails |
+
+## 2026-11-15
+
+Copy approved 2026-11-15 (Main Operator: "yes approve both").
+
+### The Positionen-Widget on the Home Screen (`widget.md`)
+
+| Key | Text | Where |
+|---|---|---|
+| `widget.stale` | %@ · nicht aktualisiert | Widget footer, medium, offline (%@ is the last answer's time, with the date when not today: "13.11. 17:04") |
+| `widget.stale.small` | nicht aktualisiert | Widget footer, small, offline: a line of its own above time and total |
+
+## 2026-12-03
+
+Copy approved 2026-12-03 with the native tab bar and ☰ menu (ADR 0006; screenshots approved the same day; the three `tab.*` strings are gone since ADR 0007, the tab titles are the web's).
+
+### Anmeldung and browsing the web UI (`anmeldung-and-browse.md`)
+
+| Key | Text | Where |
+|---|---|---|
+| `menu.label` | Menü | Title of the ☰ tab (AB-16, AB-20; ADR 0008) |
+| `menu.label.problems` | Menü, Probleme | VoiceOver label of the ☰ tab with the orange dot, iPhone (AB-18) |
+| `menu.item.problems` | %@, Probleme | VoiceOver label of the ☰ list's item with the dot (%@ is its title from the Depot: "Status, Probleme") |
+
+## 2026-12-05
+
+Copy approved 2026-12-05 (Main Operator: "Approve all 15 rows as they are", Needs you entry m0vh).
+
+### The Positionen-Widget on the Home Screen (`widget.md`)
+
+| Key | Text | Where |
+|---|---|---|
+| `widget.name` | Positionen | Widget gallery, Widget bearbeiten |
+| `widget.description` | Die wertvollsten Positionen und wie weit sie im Plus oder Minus sind. | Widget gallery, Widget bearbeiten |
+| `widget.key` | Schlüssel | Widget bearbeiten, the token field |
+| `widget.needsKey` | Schlüssel fehlt oder falsch | Widget, no or wrong Schlüssel |
+| `widget.needsKey.detail` | Lange drücken › Widget bearbeiten | Widget, under it |
+| `widget.offline` | Depot nicht erreichbar | Widget, offline and no earlier answer |
+| `widget.offline.detail` | Neuer Versuch in 15 Minuten | Widget, under it |
+| `widget.empty` | Keine Positionen | Widget, the Depot sends none |
+| (missing value) | – | Widget, the en dash as the Depot's `Fmt` (Depot ADR 0015 rule 7) |
+
+### The Limitnähe Live Activity and its Start-Token (`limitnaehe.md`)
+
+| Key | Text | Where |
+|---|---|---|
+| `limitnaehe.near` | %@ bis Limit | Limitnähe, the headline while near (%@ is the distance with its sign: „−0,4 % bis Limit“) |
+| `limitnaehe.reached` | Limit erreicht | Limitnähe, the headline when the Kurs reached the limit (never „verkauft“) |
+| `limitnaehe.orderGone` | Verkaufsorder nicht mehr offen | Limitnähe, the headline after the end |
+| `limitnaehe.stale` | Kurs von %@, veraltet | Limitnähe, the headline when the system marks it stale (%@ is the time of the Kurs: „Kurs von 14:32, veraltet“) |
+| `limitnaehe.price` / `limitnaehe.limit` | Kurs / Limit | Limitnähe, the labels of the two figures; „Limit“ also names the bar's right end |
+| `limitnaehe.reached.compact` / `.stale.compact` / `.orderGone.compact` | erreicht / veraltet / beendet | Limitnähe, the compact Dynamic Island's right side in place of the distance |
