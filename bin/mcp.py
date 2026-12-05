@@ -16,8 +16,11 @@ Port guard: on a simulator, it checks `simulator port <udid>` (the script next t
 $SIMULATOR_BIN overrides it) before every tool, and stops on a shared port. When no agent runs yet, it sends
 mobile_list_elements_on_screen as a warm-up (retried once on a failure, which is usually a timeout: G-SIM-1), runs no
 tool and exits 4: the warm-up leaves the App behind the Home Screen, so relaunch it (`xcrun simctl launch <udid>
-<bundle id>`) and run the same command again. Before each tap, it answers "Save Password?" with "Not Now" on all devices and Depot's notification permission alert with "Allow" on simulators. Before the warm-up, it waits up to $MCP_TIMEOUT for an `agent install`
-for this device that an earlier call left running, and stops if it still runs, rather than start a second one.
+<bundle id>`) and run the same command again. Before each tap, it answers "Save Password?" with "Not Now" on all
+devices and Depot's notification permission alert with "Allow" on simulators, and stops if the screen lists only the
+status bar (the iPad after an alert: relaunch the App). Before the warm-up, it waits up to $MCP_TIMEOUT for an
+`agent install` for this device that an earlier call left running, and stops if it still runs, rather than start a
+second one.
 A real iPhone skips the guard.
 Timeouts: every answer from the server waits at most $MCP_TIMEOUT seconds (default 60; the warm-up's two tries share
 one budget), so no outer `timeout` is needed. When the warm-up fails or times out, it runs `npx -y {mobilecli}
@@ -68,6 +71,7 @@ screens = {
     "static": f'@e1 StaticText label="{title}" at=41,344 size=320x214\n' + allow,
     "other": alert.replace("Depot", "Other") + "\n" + allow,
     "missing": alert + '\n@e2 Button label="Allow" at=10,80 size=70x30',
+    "statusbar": '@e1 StaticText label="14:42" at=25,7 size=38x17\n@e2 Image label="Wi-Fi" at=756,9 size=18x13',
 }
 centers = {"notification": (275, 518), "sheet": (127, 547), "ipad": (343, 704)}
 for line in sys.stdin:
@@ -232,6 +236,8 @@ def self_test():
             r = run(click, requested, FAKE_PORT=port, FAKE_PROMPTS="notification")
             assert r.returncode == 1 and "shared" in r.stderr and trace() == expected, (r, trace())
             assert len(read("ports")) == len(expected) + 1, r
+        r = run(click, requested, FAKE_PROMPTS="notification,statusbar")  # the iPad after Allow
+        assert r.returncode == 1 and "Relaunch" in r.stderr and trace() == [screen, allow, screen], (r, trace())
         r = run(click, requested, FAKE_PROMPTS="missing")
         assert r.returncode == 1 and '"Allow"' in r.stderr and trace() == [screen], r
         r = run(click, requested, FAKE_PROMPTS="sheet", FAKE_PROMPT_CASE="persistent")
@@ -631,6 +637,11 @@ def main():
             # mobile-mcp lists the active modal first and its controls in screen coordinates.
             modal = re.search(r'^@\S+ (Sheet|Alert) label="([^"]*)"([^\n]*)', elements, re.MULTILINE)
             if not modal:
+                tops = [int(y) for y in re.findall(r'^@\S+ .* at=-?\d+,(-?\d+) ', elements, re.MULTILINE)]
+                if tops and max(tops) < 50:  # only the status bar: the iPad after an alert, where taps are lost
+                    stop(1, f"mcp.py: the screen lists only the status bar, so the App takes no taps: tapped nothing. "
+                            f"Relaunch it (`xcrun simctl terminate {device} <bundle id>`, then launch) and run this "
+                            f"command again.")
                 return
             kind, title, row = modal.groups()
             if title == "Save Password?":
