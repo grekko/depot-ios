@@ -16,9 +16,11 @@ Port guard: on a simulator, it checks `simulator port <udid>` (the script next t
 $SIMULATOR_BIN overrides it) before every tool, and stops on a shared port. When no agent runs yet, it sends
 mobile_list_elements_on_screen as a warm-up (retried once on a failure, which is usually a timeout: G-SIM-1), runs no
 tool and exits 4: the warm-up leaves the App behind the Home Screen, so relaunch it (`xcrun simctl launch <udid>
-<bundle id>`) and run the same command again. Before each tap, it dismisses an iOS "Save Password?" sheet with
-"Not Now" so the sheet cannot swallow that tap. Before the warm-up, it waits up to $MCP_TIMEOUT for an `agent install`
-for this device that an earlier call left running, and stops if it still runs, rather than start a second one.
+<bundle id>`) and run the same command again. Before each tap, it answers "Save Password?" with "Not Now" on all
+devices and Depot's notification permission alert with "Allow" on simulators, and stops if the screen lists only the
+status bar (the iPad after an alert: relaunch the App). Before the warm-up, it waits up to $MCP_TIMEOUT for an
+`agent install` for this device that an earlier call left running, and stops if it still runs, rather than start a
+second one.
 A real iPhone skips the guard.
 Timeouts: every answer from the server waits at most $MCP_TIMEOUT seconds (default 60; the warm-up's two tries share
 one budget), so no outer `timeout` is needed. When the warm-up fails or times out, it runs `npx -y {mobilecli}
@@ -56,6 +58,22 @@ open(os.environ["FAKE_DIR"] + "/env", "a").write(f"{os.environ.get('DO_NOT_TRACK
 open(os.environ["FAKE_DIR"] + "/home", "a").write(f"{os.environ.get('MOBILECLI_HOME')}\n")
 print("noise: not JSON", flush=True)
 warmups = 0
+mode = os.environ.get("FAKE_PROMPT_CASE")
+prompts = os.environ.get("FAKE_PROMPTS", "").split(",") if os.environ.get("FAKE_PROMPTS") else []
+delayed = False
+title = "“Depot” Would Like to Send You Notifications"
+alert = f'@e1 Alert label="{title}" at=41,344 size=320x214'
+allow = '@e5 Button label="Allow" at=205,494 size=140x48'
+screens = {
+    "notification": alert + "\n" + allow,
+    "sheet": '@e1 Sheet label="Save Password?" at=41,315 size=320x272\n@e4 Button label="Not Now" at=57,523 size=140x48',
+    "ipad": '@e1 Alert label="Save Password?" at=250,470 size=334x272\n@e4 Button label="Not Now" at=273,680 size=140x48',
+    "static": f'@e1 StaticText label="{title}" at=41,344 size=320x214\n' + allow,
+    "other": alert.replace("Depot", "Other") + "\n" + allow,
+    "missing": alert + '\n@e2 Button label="Allow" at=10,80 size=70x30',
+    "statusbar": '@e1 StaticText label="14:42" at=25,7 size=38x17\n@e2 Image label="Wi-Fi" at=756,9 size=18x13',
+}
+centers = {"notification": (275, 518), "sheet": (127, 547), "ipad": (343, 704)}
 for line in sys.stdin:
     msg = json.loads(line)
     if "id" not in msg:
@@ -82,12 +100,20 @@ for line in sys.stdin:
             reply = {"result": {"isError": True, "content": [{"type": "text", "text": "timed out waiting for WebDriverAgent"}]}}
         else:
             text = json.dumps(args, sort_keys=True)
-            dismissed = os.environ["FAKE_DIR"] + "/password-dismissed"
-            if name == "mobile_list_elements_on_screen" and os.environ.get("FAKE_SAVE_PASSWORD") and not os.path.exists(dismissed):
-                text = ('@e1 Sheet label="Save Password?" name="Save Password?" at=41,315 size=320x272\n'
-                        '@e4 Button label="Not Now" name="Not Now" at=57,523 size=140x48')
-            if name == "mobile_click_on_screen_at_coordinates" and args.get("x") == 127 and args.get("y") == 547:
-                open(dismissed, "w").close()
+            if name == "mobile_list_elements_on_screen" and prompts:
+                text = screens[prompts[0]]
+                if delayed:
+                    delayed = False
+                    prompts.pop(0)
+            if name == "mobile_click_on_screen_at_coordinates" and prompts:
+                point = (args.get("x"), args.get("y"))
+                if point == centers.get(prompts[0]):
+                    if mode == "delayed":
+                        delayed = True  # one more read still sees the dismissing prompt
+                    elif mode != "persistent":
+                        prompts.pop(0)
+                elif mode in ("queued", "delayed", "persistent"):
+                    sys.exit("caller tapped while a prompt still covered the app")
             reply = {"result": {"content": [{"type": "text", "text": text}]}}
     print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], **reply}), flush=True)
 '''
@@ -156,7 +182,7 @@ def self_test():
             return open(path).read().splitlines() if os.path.exists(path) else []
 
         def clear():
-            for name in ("started", "tools", "args", "ports", "mobilecli", "pids", "env", "home", "password-dismissed"):
+            for name in ("started", "tools", "args", "ports", "mobilecli", "pids", "env", "home"):
                 if os.path.exists(os.path.join(tmp, name)):
                     os.remove(os.path.join(tmp, name))
 
@@ -187,11 +213,36 @@ def self_test():
         assert r.returncode == 1 and "[ok] " in r.stdout and "[bad] ERROR" in r.stdout, r
         r = run("ok", "{}", "iserr", "{}")
         assert r.returncode == 1 and "[iserr] timed out" in r.stdout, r
-        r = run(click, '{"x": 9, "y": 8}', FAKE_SAVE_PASSWORD="1")
-        assert r.returncode == 0 and read("tools") == [WARM_UP, click, click], r
-        assert read("args") == [f'{{"device": "{dev}"}}', f'{{"device": "{dev}", "x": 127, "y": 547}}',
-                                f'{{"device": "{dev}", "x": 9, "y": 8}}'], r
-        assert 'dismissed "Save Password?" with "Not Now"' in r.stdout, r
+        requested = '{"x": 9, "y": 8}'
+        def trace():
+            return [(tool, json.loads(args)) for tool, args in zip(read("tools"), read("args"))]
+        def tap(x, y):
+            return click, {"device": dev, "x": x, "y": y}
+        screen = (WARM_UP, {"device": dev})
+        caller, allow, not_now, ipad_not_now = tap(9, 8), tap(275, 518), tap(127, 547), tap(343, 704)
+        for port, prompts, mode, expected in (
+                ("0", "notification", "", [screen, allow, screen, caller]),
+                ("3", "notification", "", [screen, caller]),
+                ("3", "sheet", "", [screen, not_now, screen, caller]),
+                ("0", "sheet,notification", "queued", [screen, not_now, screen, allow, screen, caller]),
+                ("0", "notification,ipad", "queued", [screen, allow, screen, ipad_not_now, screen, caller]),
+                ("0", "sheet", "delayed", [screen, not_now, screen, screen, caller]),
+                ("0", "static", "", [screen, caller]),
+                ("0", "other", "", [screen, caller])):
+            r = run(click, requested, FAKE_PORT=port, FAKE_PROMPTS=prompts, FAKE_PROMPT_CASE=mode)
+            assert r.returncode == 0 and trace() == expected, (r, trace())
+            assert read("ports") == [f"port {dev}"] * (1 if port == "3" else len(expected)), r
+        for port, expected in (("0,1", [screen]), ("0,0,1", [screen, allow])):
+            r = run(click, requested, FAKE_PORT=port, FAKE_PROMPTS="notification")
+            assert r.returncode == 1 and "shared" in r.stderr and trace() == expected, (r, trace())
+            assert len(read("ports")) == len(expected) + 1, r
+        r = run(click, requested, FAKE_PROMPTS="notification,statusbar")  # the iPad after Allow
+        assert r.returncode == 1 and "Relaunch" in r.stderr and trace() == [screen, allow, screen], (r, trace())
+        r = run(click, requested, FAKE_PROMPTS="missing")
+        assert r.returncode == 1 and '"Allow"' in r.stderr and trace() == [screen], r
+        r = run(click, requested, FAKE_PROMPTS="sheet", FAKE_PROMPT_CASE="persistent")
+        assert r.returncode == 1 and "persisted" in r.stderr, r
+        assert trace()[:2] == [screen, not_now] and trace()[2:] and all(t == screen for t in trace()[2:]), r
         r = run("ok", "{}", "die", "{}")
         assert r.returncode == 1 and "server exited (code 3) before answering die" in r.stderr and "boom" in r.stderr, r
         r = run("ok", "{}", server="false")
@@ -563,30 +614,68 @@ def main():
             agent_started()
         port_failed(p)
 
-    def dismiss_save_password(guard):
-        """Dismisses the delayed iOS password sheet before it can consume the requested tap."""
-        msg = call(next(ids), "tools/call", {"name": WARM_UP, "arguments": {"device": device}}, WARM_UP,
-                   until(limit))
-        if msg is None:
-            stop(1, f"mcp.py: checking for the Save Password alert gave no answer within {limit:g} s: tapped nothing.")
-        if "error" in msg or msg["result"].get("isError"):
-            stop(1, "mcp.py: checking for the Save Password alert failed: tapped nothing.")
-        elements = "\n".join(part.get("text", "") for part in msg["result"].get("content", []))
-        if 'Sheet label="Save Password?"' not in elements:
-            return guard
-        button = re.search(r'^@\S+ Button label="Not Now".* at=(\d+),(\d+) size=(\d+)x(\d+)', elements, re.MULTILINE)
-        if not button:
-            stop(1, 'mcp.py: the "Save Password?" sheet is present but its "Not Now" button was not found: tapped nothing.')
-        x, y, width, height = map(int, button.groups())
+    def before_tool(tool):
+        nonlocal guard
         if guard:
             guard = check_port()
-        dismissed = tool_call("mobile_click_on_screen_at_coordinates", {"x": x + width // 2, "y": y + height // 2},
-                              "save-password", until(limit))
-        if dismissed is not False:
-            stop(1, 'mcp.py: could not dismiss "Save Password?": ran no further tool.')
-        print('mcp.py: dismissed "Save Password?" with "Not Now".')
-        time.sleep(0.5)  # let the sheet's dismissal animation finish before forwarding the requested tap
-        return guard
+        if over():
+            ran_out(f"before {tool}")
+
+    def answer_prompts():
+        """Answers known prompts until the screen is clear before forwarding a tap."""
+        answered = set()
+        settle_by = 0
+        while True:
+            before_tool(WARM_UP)
+            msg = call(next(ids), "tools/call", {"name": WARM_UP, "arguments": {"device": device}}, WARM_UP,
+                       until(limit))
+            if msg is None:
+                stop(1, f"mcp.py: checking for an iOS prompt gave no answer within {limit:g} s: tapped nothing.")
+            if "error" in msg or msg["result"].get("isError"):
+                stop(1, "mcp.py: checking for an iOS prompt failed: tapped nothing.")
+            elements = "\n".join(part.get("text", "") for part in msg["result"].get("content", []))
+            # mobile-mcp lists the active modal first and its controls in screen coordinates.
+            modal = re.search(r'^@\S+ (Sheet|Alert) label="([^"]*)"([^\n]*)', elements, re.MULTILINE)
+            if not modal:
+                tops = [int(y) for y in re.findall(r'^@\S+ .* at=-?\d+,(-?\d+) ', elements, re.MULTILINE)]
+                if tops and max(tops) < 50:  # only the status bar: the iPad after an alert, where taps are lost
+                    stop(1, f"mcp.py: the screen lists only the status bar, so the App takes no taps: tapped nothing. "
+                            f"Relaunch it (`xcrun simctl terminate {device} <bundle id>`, then launch) and run this "
+                            f"command again.")
+                return
+            kind, title, row = modal.groups()
+            if title == "Save Password?":
+                action = "Not Now"
+            elif guard and kind == "Alert" and title == "“Depot” Would Like to Send You Notifications":
+                action = "Allow"
+            else:
+                return
+            if title in answered:
+                if time.monotonic() >= settle_by:
+                    stop(1, f'mcp.py: {title} persisted after "{action}": requested tap withheld.')
+                time.sleep(0.25)
+                continue
+            frame = r' at=(-?\d+),(-?\d+) size=(\d+)x(\d+)'
+            bounds = re.search(frame, row)
+            controls = re.split(r'^@\S+ (?:Alert|Sheet) ', elements[modal.end():], maxsplit=1, flags=re.MULTILINE)[0]
+            targets = []
+            if bounds:
+                left, top, width, height = map(int, bounds.groups())
+                for button in re.finditer(rf'^@\S+ Button label="{action}".*{frame}', controls, re.MULTILINE):
+                    x, y, w, h = map(int, button.groups())
+                    if left <= x and top <= y and x + w <= left + width and y + h <= top + height:
+                        targets.append({"x": x + w // 2, "y": y + h // 2})
+            if len(targets) != 1:
+                stop(1, f'mcp.py: could not locate one "{action}" button inside {title}: requested tap withheld.')
+            before_tool(action)
+            dismissed = tool_call("mobile_click_on_screen_at_coordinates", targets[0],
+                                  action, until(limit))
+            if dismissed is not False:
+                stop(1, f'mcp.py: could not answer {title}: ran no further tool.')
+            print(f'mcp.py: answered {title} with "{action}".')
+            answered.add(title)
+            settle_by = until(2)
+            time.sleep(0.5)
 
     if call(0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                               "clientInfo": {"name": "mcp.py", "version": "0"}}, "initialize",
@@ -600,14 +689,9 @@ def main():
     failed = False
     for tool, args in calls:
         if tool in TAP_TOOLS:
-            if guard:
-                guard = check_port()
-            guard = dismiss_save_password(guard)
+            answer_prompts()
         # before every tool: whatever call starts the agent hides the App (G-SIM-1), and any tool may tap
-        if guard:
-            guard = check_port()
-        if over():
-            ran_out(f"before {tool}")
+        before_tool(tool)
         result = tool_call(tool, args, tool, until(limit))
         if result is None and over():
             ran_out(f"during {tool}")
