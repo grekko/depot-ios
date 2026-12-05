@@ -11,7 +11,7 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 ### Check 22. Native tab bar and ☰ (AB-16 to AB-22, AM-1)
 
 - **Device:** iPhone and iPad.
-- **First build:** 1.0 (152) for the native tab bar, 1.0 (177) for ☰ as the last tab, 1.0 (204) for background tab preloading (newest: 1.0 (216)).
+- **First build:** 1.0 (152) for the native tab bar, 1.0 (177) for ☰ as the last tab, 1.0 (194) for background tab preloading (fixes through 1.0 (216)).
 - **Depot:** Web bar hidden for `Depot-App native-nav/` (`docs/briefs/handoff-depot-native-nav.md`), live on the NAS (`bfc38b0`).
 - **Why open:** Checked on simulators only (`docs/spec/anmeldung-and-browse.md`).
 - **Steps:** Open the app on iPhone and iPad: no web bar under the app's bar, the Jahr line right under it; tabs Portfolio, Charts, Losers, as in the web bar, then ☰ (iPhone at the bottom, iPad at the top); no ☰ in the app's bar. When the Depot gets a new top navigation entry, it shows up as a tab before ☰ after the next page, without an app update, and is there at the next launch. Switch tabs and back: each tab shows its page where you left it. In Portfolio, tap ☰: the list opens, Portfolio stays highlighted; close it: nothing changed. ☰ › Trades: ☰ highlighted, no back button. Tap Portfolio: same page, same place. Tap ☰: Trades again, no list; tap it again: the list. ☰ › Wertpapiere, choose 2024, ☰ › Trades: Trades shows 2024, the list ticks Trades. A share from Portfolio opens under ☰; its "← Portfolio" lands in Portfolio at the row. Jahr or Zeitreise in Portfolio stays in Portfolio. After a red Prüfung (or with one open): an orange dot on the ☰ tab and on Status in the list; once all are green again, the dot goes after the next page. Tap an App-Mitteilung: a Kursalarm opens Portfolio in the Portfolio tab, a Sync one Status under ☰, no back button.
@@ -19,23 +19,32 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 ### Check 18. Sync from the app and Analysten (AM-6, AM-1)
 
 - **Device:** iPhone (or iPad).
-- **First build:** 1.0 (177) for ☰ routing (newest: 1.0 (216)).
+- **First build:** 1.0 (177) for ☰ routing.
 - **Depot:** Sync on the NAS (Depot ADR 0022), live on the NAS.
 - **Why open:** No pass recorded on a device.
 - **Steps:** On Status, tap „Sync“: a spinner, then „Sync läuft seit …“ updating every few seconds with no white flash, no stacked screens, no back button. When „Freigabe in der Scalable-App ausstehend“ shows, switch to the Scalable app, approve and come back: within seconds Status shows the next step. When the run ends and it changed something (a Sync with nothing new sends none), an App-Mitteilung arrives; tap it: Status reloads in place (AM-6). An App-Mitteilung „Analysten“, when one comes: its tap opens the Wertpapier page (one security) or Wertpapiere under ☰, no back button.
 
+### Check 10. App-Mitteilung from closed app on iPhone (AM-3)
+
+- **Device:** iPhone.
+- **First build:** 1.0 (152) for ADR 0006, 1.0 (177) for ☰ routing, 1.0 (194) for preloading.
+- **Depot:** App-Mitteilungen from the NAS, live on the NAS.
+- **Why open:** Cold-start routing was rewritten by ADRs 0006, 0008 and 0009.
+- **Previous pass:** 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`).
+- **Steps:** Swipe the app away, send one (`docker exec depot bin/rails app_mitteilung:test` on the NAS), tap it on the Lock Screen: the app opens on Status.
+
 ### Check 26. Exit Order sheet and 1Password one-time code (AB-23)
 
 - **Device:** iPhone.
-- **First build:** 1.0 (182) for the Exit Order sheet, 1.0 (198) for `webcredentials:depot.grekko.de` (install newest: 1.0 (216)).
-- **Depot:** Exit Order pages (`ce8b357`) and `/.well-known/apple-app-site-association` (`01a578a`, Depot ADR 0029), live on the NAS. Apple's CDN (`curl -sI https://app-site-association.cdn-apple.com/a/v1/depot.grekko.de`) returned 200 on 2026-12-05 (15:05).
+- **First build:** 1.0 (182) for the Exit Order sheet, 1.0 (198) for `webcredentials:depot.grekko.de`.
+- **Depot:** Exit Order pages (`ce8b357`) and `/.well-known/apple-app-site-association` (`fb591f7`, Depot ADR 0029), live on the NAS. Apple's CDN (`curl -sI https://app-site-association.cdn-apple.com/a/v1/depot.grekko.de`) returned 200 on 2026-12-05.
 - **Why open:** No pass recorded on the iPhone.
 - **Steps:** On the iPhone, check Settings › General › AutoFill & Passwords › AutoFill Passwords and Passkeys on with 1Password enabled, and that the 1Password Login item carrying the TOTP is linked to `depot.grekko.de` (or has `https://depot.grekko.de` as a website). Install or update the build from TestFlight after Apple's CDN returns 200 (iOS fetches the AASA at install; a build installed while Apple's CDN still answered 404 has to be deleted and reinstalled before re-testing, because TestFlight offers no update for the same build). Open an Exit Order from Portfolio (🎯) to verify the sheet flow (Vorschau, code step, result, „Fertig“ reloading Portfolio, or „Zu Status“ closing into ☰). On the code step, tap the focused code field, choose „Automatisch ausfüllen“, then pick Passwords or 1Password: the one-time code fills the field without leaving the app.
 
 ### Check 19. iPad fullscreen and windowed mode (ADR 0005)
 
 - **Device:** iPad.
-- **First build:** 1.0 (152) (newest: 1.0 (216)).
+- **First build:** 1.0 (152).
 - **Depot:** No Depot change needed.
 - **Why open:** No pass recorded on the iPad.
 - **Steps:** On the iPad, open Depot: with Settings › Multitasking & Gestures › Full Screen Apps it fills the screen in portrait and landscape. With Windowed Apps it opens in a window: the rightmost of the three window buttons › Fill makes it full size, and it opens that size next time.
@@ -43,7 +52,7 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 ### Check 20. iPad App-Mitteilung from closed app
 
 - **Device:** iPad.
-- **First build:** 1.0 (152) (newest: 1.0 (216)).
+- **First build:** 1.0 (152).
 - **Depot:** App-Mitteilungen from the NAS, live on the NAS.
 - **Why open:** No pass recorded on the iPad.
 - **Steps:** With the app closed on the iPad, tap an App-Mitteilung: the app opens on its page.
@@ -51,7 +60,7 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 ### Check 21. iPad Positionen-Widget
 
 - **Device:** iPad.
-- **First build:** 1.0 (152) (newest: 1.0 (216)).
+- **First build:** 1.0 (152).
 - **Depot:** Widget-API, live on the NAS.
 - **Why open:** No pass recorded on the iPad.
 - **Steps:** On the iPad Home Screen, add the Positionen-Widget: only the medium size is offered; with the Schlüssel set it shows the positions.
@@ -59,7 +68,7 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 ### Check 13. Small Positionen-Widget (PW-1, PW-4, PW-7, PW-8, PW-9)
 
 - **Device:** iPhone.
-- **First build:** 1.0 (189) for the PW-9 small layout change (newest: 1.0 (216)).
+- **First build:** 1.0 (189) for the PW-9 small layout change.
 - **Depot:** Widget-API, live on the NAS.
 - **Why open:** Open again after the small widget's layout changed on 2026-12-04 (`71e0505`, PW-9) after the last pass on build 1.0 (86).
 - **Previous passes:** 2026-11-11 on build 1.0 (43) (old "/ 2 % 🔒" form; cyan/orange colours liked); 2026-11-13 on build 1.0 (74) (old "/ 2 % 🔒" form; lock readable); 2026-11-13 on build 1.0 (86).
@@ -68,7 +77,7 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 ### Check 14. Medium Positionen-Widget (PW-1)
 
 - **Device:** iPhone.
-- **First build:** 1.0 (189) (newest: 1.0 (216)).
+- **First build:** 1.0 (189).
 - **Depot:** Widget-API, live on the NAS.
 - **Why open:** Open again because `Positionen/PositionenWidget.swift` changed on 2026-12-04 (`71e0505`, PW-9) after the last pass on build 1.0 (86).
 - **Previous passes:** 2026-11-11 on build 1.0 (43) (before the bigger footer); 2026-11-13 on build 1.0 (81) (bigger total reads well); 2026-11-13 on build 1.0 (86).
@@ -77,7 +86,7 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 ### Check 15. Positionen-Widget offline and overnight date (PW-3, PW-10)
 
 - **Device:** iPhone.
-- **First build:** 1.0 (98) (newest: 1.0 (216)).
+- **First build:** 1.0 (98).
 - **Depot:** Widget-API, live on the NAS.
 - **Why open:** The date after a night offline has not been checked yet.
 - **Previous passes:** 2026-11-11 on build 1.0 (43) (before small's own stale line and PW-10); 2026-11-15 on build 1.0 (98) (all except the date after a night offline).
@@ -86,19 +95,19 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 ### Check 23. Limitnähe Start-Token registration and refresh (LN-7)
 
 - **Device:** iPhone and iPad.
-- **First build:** 1.0 (171) (newest: 1.0 (216)).
-- **Depot:** Limitnähe server stage (Depot ADR 0025) and App ID broadcast capability, both live on the NAS (`22d52c5`).
+- **First build:** 1.0 (171).
+- **Depot:** Limitnähe server stage (Depot ADR 0025, `4569914`, plus `06a254d` for the 30-minute schedule) and App ID broadcast capability, both live on the NAS.
 - **Why open:** Open only for the reinstall/token-change check.
-- **Previous pass:** 2026-12-04 on iPhone and iPad (both devices registered a `start_token`).
+- **Previous pass:** 2026-12-04 on iPhone and iPad (builds 1.0 (171) to (204); both devices registered a `start_token`).
 - **Steps:** Open the app once on both devices after installing (and allow Live Activities when iOS asks); ask the Depot's `Device` rows (or its log) for a `start_token` on each. Force the change: reinstall on one device and open it, the row gets a new one.
 
 ### Check 24. Limitnähe Live Activity on both devices (LN-2 to LN-6)
 
 - **Device:** iPhone and iPad.
 - **First build:** 1.0 (171) for Limitnähe, 1.0 (216) for the share name under the ticker.
-- **Depot:** Limitnähe server stage (`bin/rails limitnaehe:test`, Depot ADR 0025), live on the NAS (`22d52c5`).
+- **Depot:** Limitnähe server stage (`bin/rails limitnaehe:test`, Depot ADR 0025, `4569914`, plus `06a254d` for the 30-minute schedule), live on the NAS.
 - **Why open:** Open again only for the new share name under the ticker in build 1.0 (216) (not seen on a device yet).
-- **Previous pass:** 2026-12-04 on iPhone and iPad (start, update to „Limit erreicht“, end and tap opening Portfolio all confirmed).
+- **Previous pass:** 2026-12-04 on iPhone and iPad (builds 1.0 (171) to (204); start, update to „Limit erreicht“, end and tap opening Portfolio all confirmed).
 - **Steps:** Run `bin/rails limitnaehe:test` with the app closed: the activity starts on the iPhone Lock Screen and Dynamic Island and on the iPad Lock Screen together, updates through near, Limit erreicht, then ends with „Verkaufsorder nicht mehr offen“ (gone from the Island, on the Lock Screen 15 minutes). Tap it on the Lock Screen and in the Island: Portfolio opens, from the background and, after a swipe-away, from a cold start.
 
 ## Passed
@@ -126,9 +135,6 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 
 - **8. AB-12.** Pull down on any page: it reloads.
   Passed 2026-11-12 on build 1.0 (43).
-
-- **10. AM-3.** Swipe the app away, send one (`docker exec depot bin/rails app_mitteilung:test` on the NAS), tap it on the Lock Screen: the app opens on Status.
-  Passed 2026-11-12 on build 1.0 (43) (test App-Mitteilung from the Depot's `bin/push --test-notice`).
 
 - **16. DF-3.** Airplane mode on, on Status tap a PDF: the alert "Datei konnte nicht geladen werden."; Airplane mode off, tap it again: the preview opens. The login answer (Access login after an expired Access session, the sheet "Bei Depot anmelden" after `depot_auth` is gone, then the file on the next tap) is simulator-only: on the iPhone, Access lasts 730 h and dropping `depot_auth` means changing the Depot's password (`docs/spec/files.md`).
   Passed 2026-11-16 on build 1.0 (104).
