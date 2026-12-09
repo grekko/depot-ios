@@ -291,6 +291,30 @@ struct PreviewFileStoreTests {
         store.cleanAll()
         #expect(!FileManager.default.fileExists(atPath: root.path))
     }
+
+    @Test func refusesToRemoveOutsideRoot() throws {
+        let scratch = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        let root = scratch.appending(path: "FilePreview")
+        let store = PreviewFileStore(root: root)
+
+        let siblingFolder = scratch.appending(path: "Other")
+        try FileManager.default.createDirectory(at: siblingFolder, withIntermediateDirectories: true)
+        let siblingFile = siblingFolder.appending(path: "keep.pdf")
+        try Data("keep".utf8).write(to: siblingFile)
+
+        let parentFile = scratch.appending(path: "keep-parent.pdf")
+        try Data("keep".utf8).write(to: parentFile)
+
+        store.remove(siblingFile)
+        store.remove(parentFile)
+
+        #expect(FileManager.default.fileExists(atPath: siblingFolder.path))
+        #expect(FileManager.default.fileExists(atPath: siblingFile.path))
+        #expect(FileManager.default.fileExists(atPath: scratch.path))
+        #expect(FileManager.default.fileExists(atPath: parentFile.path))
+    }
 }
 
 @Suite("Entitlements (App/Depot.entitlements)")

@@ -45,20 +45,17 @@ enum NativeClient {
         let request = await withCookies(URLRequest(url: url, timeoutInterval: 60))
         do {
             let (file, response) = try await URLSession.shared.download(for: request, delegate: NoRedirects())
-            guard let http = response as? HTTPURLResponse else {
-                try? FileManager.default.removeItem(at: file)
-                return .failed
-            }
+            var keep = false
+            defer { if !keep { try? FileManager.default.removeItem(at: file) } }
+            guard let http = response as? HTTPURLResponse else { return .failed }
             let result = AppConfig.api.classifyDownload(http)
             log.info("download \(url.path(), privacy: .public) → \(String(describing: result), privacy: .public)")
             switch result {
-            case .ok: return .ok(file, http)
-            case .needsLogin:
-                try? FileManager.default.removeItem(at: file)
-                return .needsLogin
-            case .failed:
-                try? FileManager.default.removeItem(at: file)
-                return .failed
+            case .ok:
+                keep = true
+                return .ok(file, http)
+            case .needsLogin: return .needsLogin
+            case .failed: return .failed
             }
         } catch {
             log.error("download \(url.path(), privacy: .public) failed: \(error.localizedDescription, privacy: .public)")

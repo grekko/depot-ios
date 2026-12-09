@@ -21,7 +21,7 @@ final class FilePreview: NSObject, QLPreviewControllerDataSource, @preconcurrenc
     }
 
     static func open(_ url: URL, from presenter: UIViewController) {
-        guard !isLoading, current == nil, presenter.presentedViewController == nil else { return }
+        guard !isLoading else { return }
         isLoading = true
         let spinner = UIActivityIndicatorView(style: .large)
         spinner.center = CGPoint(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY)
