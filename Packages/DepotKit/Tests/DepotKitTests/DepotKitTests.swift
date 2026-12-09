@@ -192,6 +192,107 @@ struct FileNameTests {
     }
 }
 
+@Suite("Preview file store (DF-4)")
+struct PreviewFileStoreTests {
+    private func makeTempDir() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "PreviewFileStoreTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    @Test func stagesDownloadedFileIntoDedicatedFolder() throws {
+        let scratch = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        let root = scratch.appending(path: "FilePreview")
+        let store = PreviewFileStore(root: root)
+        let downloaded = scratch.appending(path: "CFNetworkDownload_1.tmp")
+        try Data("%PDF-1.4".utf8).write(to: downloaded)
+
+        let staged = try store.stage(downloaded: downloaded, name: "Abrechnung 2025-07-27.pdf")
+        #expect(!FileManager.default.fileExists(atPath: downloaded.path))
+        #expect(FileManager.default.fileExists(atPath: staged.path))
+        #expect(staged.lastPathComponent == "Abrechnung 2025-07-27.pdf")
+        #expect(staged.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL.path == root.standardizedFileURL.path)
+        #expect(try Data(contentsOf: staged) == Data("%PDF-1.4".utf8))
+    }
+
+    @Test func removesSourceFileWhenStagingFails() throws {
+        let scratch = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        // A file where the root directory should be forces staging to fail.
+        let blockedRoot = scratch.appending(path: "FilePreview")
+        try Data("not a directory".utf8).write(to: blockedRoot)
+        let store = PreviewFileStore(root: blockedRoot)
+
+        let downloaded = scratch.appending(path: "CFNetworkDownload_2.tmp")
+        try Data("secret".utf8).write(to: downloaded)
+
+        #expect(throws: Error.self) {
+            _ = try store.stage(downloaded: downloaded, name: "report.pdf")
+        }
+        #expect(!FileManager.default.fileExists(atPath: downloaded.path))
+    }
+
+    @Test func removesSourceAndEmptySubfolderWhenMoveFails() throws {
+        let scratch = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        let root = scratch.appending(path: "FilePreview")
+        let store = PreviewFileStore(root: root)
+        let downloaded = scratch.appending(path: "CFNetworkDownload_3.tmp")
+        try Data("secret".utf8).write(to: downloaded)
+
+        #expect(throws: Error.self) {
+            _ = try store.stage(downloaded: downloaded, name: "missing-dir/report.pdf")
+        }
+        #expect(!FileManager.default.fileExists(atPath: downloaded.path))
+        let leftover = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        #expect(leftover.isEmpty)
+    }
+
+    @Test func removesStagedFolderIdempotently() throws {
+        let scratch = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        let root = scratch.appending(path: "FilePreview")
+        let store = PreviewFileStore(root: root)
+        let firstSource = scratch.appending(path: "first.tmp")
+        let secondSource = scratch.appending(path: "second.tmp")
+        try Data("one".utf8).write(to: firstSource)
+        try Data("two".utf8).write(to: secondSource)
+
+        let first = try store.stage(downloaded: firstSource, name: "first.pdf")
+        let second = try store.stage(downloaded: secondSource, name: "second.pdf")
+
+        store.remove(first)
+        store.remove(first)  // idempotent: second call does nothing
+
+        #expect(!FileManager.default.fileExists(atPath: first.deletingLastPathComponent().path))
+        #expect(FileManager.default.fileExists(atPath: second.path))
+    }
+
+    @Test func cleanAllWipesLeftoverFolders() throws {
+        let scratch = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        let root = scratch.appending(path: "FilePreview")
+        let store = PreviewFileStore(root: root)
+        let source = scratch.appending(path: "stale.tmp")
+        try Data("stale".utf8).write(to: source)
+        let staged = try store.stage(downloaded: source, name: "stale.pdf")
+        #expect(FileManager.default.fileExists(atPath: staged.path))
+
+        store.cleanAll()
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+
+        // Idempotent when the folder is already absent.
+        store.cleanAll()
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+    }
+}
+
 @Suite("Entitlements (App/Depot.entitlements)")
 struct EntitlementsTests {
     @Test func keepsWebcredentialsAndPush() throws {

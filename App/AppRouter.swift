@@ -51,6 +51,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         guard let tabBar else { return }
         // Hotwire pushes a visit while its stack has something presented (the PDF preview, a Safari sheet): close it.
         if tabBar.presentedViewController != nil {
+            FilePreview.clear()
             tabBar.dismiss(animated: false) { [weak self] in self?.show(url) }
             return
         }
@@ -96,6 +97,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// The Access login took over (first launch, or the Access session expired mid-use).
     func showLogin(_ url: URL) {
         guard !(window?.rootViewController is AccessLoginViewController) else { return }
+        FilePreview.clear()
         tabBar = nil
         // The login replaced the window's root, the sheet with it: no challenge is left without an answer.
         basicWaiting.forEach { $0(.cancelAuthenticationChallenge, nil) }
