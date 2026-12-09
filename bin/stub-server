@@ -13,7 +13,7 @@
   and on a Wertpapier page `/wertpapiere/<isin>`, the share page, linked from Portfolio's rows and from Charts with
   `?zurueck=`, whose "← Portfolio" / "← Charts" goes back to that page at the share's row `#<isin>`), and the
   /native/* endpoints of the Handoff contract (204, 415 without JSON). Every link and form visit replaces, as in the
-  Depot's layout. PAGE_DELAY (seconds, default 0) slows every page, to watch what shows while one loads.
+  Depot's layout. PAGE_DELAY (seconds, default 0) slows every page and /dokumente/1, to watch what shows while one loads.
 - GET /__tabs?main=/,/charts,/verlierer,/dividenden sets the top navigation's links, in that order (also fewer; without
   `main`, the Depot's three again; `/trades` and `/status` may be among them). Pages show it from their next load.
 - Every page has the Depot's bar as in its layout (`nav.main` with Portfolio, Charts, Losers and the ☰ `.menu-items`,
@@ -268,6 +268,7 @@ class Handler(BaseHTTPRequestHandler):
                     'target="_blank" rel="noopener">onvista</a></p>')
             return self.send(200, page("Stub AG", body).encode(), headers=headers)
         if url.path == "/dokumente/1":
+            time.sleep(float(os.environ.get("PAGE_DELAY", 0)))
             return self.send(200, PDF, "application/pdf", [*headers, ("Content-Disposition", 'inline; filename="Abrechnung 2025-07-27.pdf"')])
         self.send(404, page("Nicht gefunden", "").encode(), headers=headers)
 

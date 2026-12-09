@@ -14,6 +14,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         Hotwire.config.debugLoggingEnabled = true
         DebugOpen.observe()
         #endif
+        FilePreview.cleanUpStaleFiles()
         // Set before launch finishes, so the tap that launched the app reaches it (spec AM-3).
         UNUserNotificationCenter.current().delegate = self
         Registrar.shared.start()
