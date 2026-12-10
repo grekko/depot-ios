@@ -47,6 +47,10 @@ Coding agents write all code here. The glossary and the ADRs are how a human ste
 
 - Native strings in the app are German, like the Depot's UI, in a String Catalog. Repo docs are English.
 
+### Colour
+
+- The Main Operator has a red/green colour deficiency. In any native UI, show gain/loss and good/bad as cyan/orange (or blue/yellow), never green/red, with a sign, word or icon as the second signal, on a high-contrast background (`docs/spec/widget.md`).
+
 ### Decisions: `docs/adr/`
 
 - Read the ADRs that touch the area you are changing.
