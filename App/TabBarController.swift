@@ -3,23 +3,21 @@ import DepotKit
 import UIKit
 import WebKit
 
-/// The tab bar (spec AB-16, ADR 0007, ADR 0008, ADR 0009): one tab per link of the Depot's top navigation, then the
-/// Menü (☰), each with its own Navigator, so a tab keeps its page while another shows. A web tab shows only its own
-/// page; every other page shows under ☰. Only the selected tab starts at launch so a cold start meets the Access and
-/// Basic Auth challenges once; once the selected tab's signed-in page has rendered, the other web tabs preload one at a
-/// time in the background. The ☰ Navigator never loads a page of its own. Not Hotwire's `HotwireTabBarController`: a
-/// tap on ☰ must be able to open the list instead of selecting the tab, which needs the delegate that one keeps for
-/// itself.
+/// The tab bar (spec AB-16, ADR 0007, ADR 0009, ADR 0010): one tab per link of the Depot's top navigation, then
+/// Status, each with its own Navigator, so a tab keeps its page while another shows. A tab shows only its own page;
+/// every other page shows in the Menü-Sheet, a Navigator of its own presented over the tab bar. Only the selected tab
+/// starts at launch so a cold start meets the Access and Basic Auth challenges once; once the selected tab's signed-in
+/// page has rendered, the other tabs preload one at a time in the background. Not Hotwire's `HotwireTabBarController`:
+/// it fixes its tabs at creation, and the tabs here are rebuilt from the page, keeping each Navigator (ADR 0007).
 @MainActor
 final class TabBarController: UITabBarController, UITabBarControllerDelegate {
-    /// The ☰ tab's identifier, which no path can be.
-    static let menuKey = "menu"
+    /// The Menü-Sheet's identifier, which no path can be.
+    static let sheetKey = "sheet"
+    static let statusPath = "/status"
 
-    private(set) var depotTabs: [DepotTab] = []  // `tabs` is UIKit's
-    private(set) var navigators: [String: Navigator] = [:]  // by the tab's identifier: a web tab's path, or `menuKey`
+    private(set) var depotTabs: [DepotTab] = []  // `tabs` is UIKit's; Status last
+    private(set) var navigators: [String: Navigator] = [:]  // by the tab's path, or `sheetKey`
     private unowned let navigatorDelegate: NavigatorDelegate
-    /// Opens the ☰ list (the router knows the menus).
-    var openList: () -> Void = {}
     /// The problem dot where the badge isn't drawn: iPad's top tab bar draws neither badges nor tab images (ADR 0008).
     private let topBarDot: UIView = {
         let dot = UIView(frame: CGRect(x: 0, y: 0, width: 9, height: 9))
@@ -29,14 +27,6 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         dot.isAccessibilityElement = false
         dot.isHidden = true
         return dot
-    }()
-
-    private(set) lazy var menuTab: UITab = {
-        let navigator = Navigator(configuration: .init(name: Self.menuKey, startLocation: AppConfig.base),
-                                  delegate: navigatorDelegate)
-        navigators[Self.menuKey] = navigator
-        return UITab(title: String(localized: "menu.label", defaultValue: "Menü"), image: UIImage(systemName: "line.3.horizontal"),
-                     identifier: Self.menuKey) { _ in navigator.rootViewController }
     }()
 
     init(_ depotTabs: [DepotTab], navigatorDelegate: NavigatorDelegate) {
@@ -51,12 +41,14 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         view.addSubview(topBarDot)
     }
 
-    /// The top bar's dot follows the ☰ tab: a tab-list change and a rotation move it.
+    private var statusTab: UITab? { tab(forIdentifier: Self.statusPath) }
+
+    /// The top bar's dot follows the Status tab: a tab-list change and a rotation move it.
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let topBar = traitCollection.userInterfaceIdiom == .pad && traitCollection.horizontalSizeClass == .regular
-        let frame = menuTab.frame(in: view) ?? .null
-        topBarDot.isHidden = !topBar || menuTab.badgeValue == nil || frame.isNull || frame.isEmpty
+        let frame = statusTab?.frame(in: view) ?? .null
+        topBarDot.isHidden = !topBar || statusTab?.badgeValue == nil || frame.isNull || frame.isEmpty
         guard !topBarDot.isHidden else { return }
         topBarDot.center = CGPoint(x: frame.maxX - 10, y: frame.minY + 6)
         view.bringSubviewToFront(topBarDot)
@@ -67,23 +59,24 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// A path that stays keeps its tab, Navigator and page, and stays selected if it was; when the selected one is gone
-    /// the first tab is selected. The ☰ tab stays last, with its page. The caller starts the selected tab
-    /// (`startSelected`).
-    /// ponytail: with ☰, at most four web tabs fit the iPhone before iOS's "Mehr" list, which doesn't show a
+    /// `read` is the page's top navigation; Status comes last. A path that stays keeps its tab, Navigator and page,
+    /// and stays selected if it was; when the selected one is gone the first tab is selected. The caller starts the
+    /// selected tab (`startSelected`).
+    /// ponytail: with Status, at most four read tabs fit the iPhone before iOS's "Mehr" list, which doesn't show a
     /// Navigator's page. Handle more when the Depot gets a fifth top link (ADR 0008).
-    func update(_ new: [DepotTab]) {
+    func update(_ read: [DepotTab]) {
+        let new = read.withStatus(title: String(localized: "status.label", defaultValue: "Status"))
         let selected = selectedTab?.identifier
         // UIKit reports a selection while the tabs change: that must not start a tab before the router has routed.
         delegate = nil
         defer { delegate = self }
         depotTabs = new
-        let menuTab = menuTab
-        navigators = Dictionary(uniqueKeysWithValues: new.map { tab in
-            (tab.path, navigators[tab.path] ?? Navigator(
-                configuration: .init(name: tab.path, startLocation: tab.url(base: AppConfig.base)),
-                delegate: navigatorDelegate))
-        }).merging([Self.menuKey: navigators[Self.menuKey]!]) { a, _ in a }
+        var kept = Dictionary(uniqueKeysWithValues: new.map { tab in
+            (tab.path, navigators[tab.path] ?? .depot(
+                .init(name: tab.path, startLocation: tab.url(base: AppConfig.base)), delegate: navigatorDelegate))
+        })
+        kept[Self.sheetKey] = navigators[Self.sheetKey]
+        navigators = kept
         tabs = new.map { tab in
             let navigator = navigators[tab.path]!
             let item = tabs.first { $0.identifier == tab.path }
@@ -92,14 +85,35 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
                 }
             item.title = tab.title
             return item
-        } + [menuTab]
+        }
         selectedTab = tabs.first { $0.identifier == selected } ?? tabs.first
         view.setNeedsLayout()
     }
 
+    /// Whether `read` (the page's top navigation) is the tab bar's.
+    func shows(_ read: [DepotTab]) -> Bool {
+        read.withStatus(title: String(localized: "status.label", defaultValue: "Status")) == depotTabs
+    }
+
     /// The selected tab's identifier.
     var currentKey: String { selectedTab?.identifier ?? depotTabs[0].path }
-    var activeNavigator: Navigator { navigators[currentKey]! }
+    /// The Menü-Sheet's Navigator while it is up, else the selected tab's.
+    var activeNavigator: Navigator { shownSheet ?? navigators[currentKey]! }
+
+    /// The Menü-Sheet's Navigator while the sheet is presented.
+    var shownSheet: Navigator? {
+        navigators[Self.sheetKey].flatMap { $0.rootViewController.presentingViewController == nil ? nil : $0 }
+    }
+
+    /// A fresh Navigator for the Menü-Sheet, so it never shows the page it had when it was last closed (ADR 0010). The
+    /// caller routes it, then presents it (`present(sheet:)`).
+    func newSheet() -> Navigator {
+        let navigator = Navigator.depot(.init(name: Self.sheetKey, startLocation: AppConfig.base),
+                                        delegate: navigatorDelegate)
+        navigator.rootViewController.modalPresentationStyle = .pageSheet
+        navigators[Self.sheetKey] = navigator
+        return navigator
+    }
 
     /// The identifier of the tab `navigator` belongs to.
     func key(of navigator: Navigator) -> String? {
@@ -127,34 +141,23 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         Set(depotTabs.map(\.path).filter { !(navigators[$0]?.rootViewController.viewControllers.isEmpty ?? true) })
     }
 
-    /// Where `url` shows: its web tab, else ☰ (spec AB-17, AB-19, AM-1).
+    /// Where `url` shows: its tab, else the Menü-Sheet (spec AB-17, AB-19, AM-1).
     func key(for url: URL) -> String {
-        depotTabs.tab(for: url, base: AppConfig.base)?.path ?? Self.menuKey
+        depotTabs.tab(for: url, base: AppConfig.base)?.path ?? Self.sheetKey
     }
 
     func select(_ key: String) {
         selectedTab = tab(forIdentifier: key)
     }
 
-    /// The ☰ tab goes back to its page; while it is selected, or before anything opened under it, a tap opens the list
-    /// and the selection stays (spec AB-20).
-    func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
-        guard tab == menuTab else { return true }
-        if tab == selectedTab || navigators[Self.menuKey]!.rootViewController.viewControllers.isEmpty {
-            openList()
-            return false
-        }
-        return true
-    }
-
     func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
         startSelected()
     }
 
-    /// Starts the web tab `key` with its root URL if it has no page yet; a tab that a route or preload already gave a
-    /// page keeps it. The ☰ tab never loads a page of its own.
+    /// Starts the tab `key` with its root URL if it has no page yet; a tab that a route or preload already gave a page
+    /// keeps it.
     func start(_ key: String) {
-        guard key != Self.menuKey, let navigator = navigators[key],
+        guard key != Self.sheetKey, let navigator = navigators[key],
               navigator.rootViewController.viewControllers.isEmpty else { return }
         navigator.start()
     }
@@ -164,14 +167,14 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         start(currentKey)
     }
 
-    /// The orange dot on the ☰ tab (spec AB-18): a badge, orange through the tab bar's appearance; on iPad's top bar
-    /// `topBarDot`.
+    /// The orange dot on the Status tab (spec AB-18): a badge, orange through the tab bar's appearance; on iPad's top
+    /// bar `topBarDot`.
     func showProblems(_ problems: Bool) {
-        guard (menuTab.badgeValue != nil) != problems else { return }
-        menuTab.badgeValue = problems ? "" : nil
+        guard let statusTab, (statusTab.badgeValue != nil) != problems else { return }
+        statusTab.badgeValue = problems ? "" : nil
         view.setNeedsLayout()
-        menuTab.viewController?.tabBarItem.accessibilityLabel = problems
-            ? String(localized: "menu.label.problems", defaultValue: "Menü, Probleme") : nil
+        statusTab.viewController?.tabBarItem.accessibilityLabel = problems
+            ? String(localized: "status.label.problems", defaultValue: "Status, Probleme") : nil
         if problems, tabBar.standardAppearance.stackedLayoutAppearance.normal.badgeBackgroundColor != .problemOrange {
             let appearance = tabBar.standardAppearance.copy()
             for layout in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance,
@@ -192,6 +195,7 @@ extension DepotTab {
         case "/": "briefcase"
         case "/charts": "chart.xyaxis.line"
         case "/verlierer": "chart.line.downtrend.xyaxis"
+        case TabBarController.statusPath: "checklist"
         default: "doc.text"
         }
     }
@@ -205,75 +209,9 @@ extension UIColor {
     }
 }
 
-/// The ☰ list (spec AB-17, AB-18): the Depot's menu items of the page on screen, that page ticked, the orange problem
-/// dot on the item that carries it (Status), in a popover at the ☰ tab on both devices. Orange, never red: the Main
-/// Operator needs cyan/orange.
+/// The page script that reads the Depot's top navigation and ☰ (spec AB-16, AB-17).
 @MainActor
-final class MenuList: UITableViewController, UIPopoverPresentationControllerDelegate {
-    private let items: [DepotMenu.Item]
-    private let dot: (DepotMenu.Item) -> Bool
-    private let pick: (URL) -> Void
-
-    init(_ items: [DepotMenu.Item], dot: @escaping (DepotMenu.Item) -> Bool, at tab: UITab, pick: @escaping (URL) -> Void) {
-        self.items = items
-        self.dot = dot
-        self.pick = pick
-        super.init(style: .plain)
-        modalPresentationStyle = .popover
-        popoverPresentationController?.sourceItem = tab
-        popoverPresentationController?.delegate = self
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        tableView.backgroundColor = .clear
-        // iOS 26 blurs the rows at the popover's edges, as if there were more to scroll to.
-        tableView.topEdgeEffect.isHidden = true
-        tableView.bottomEdgeEffect.isHidden = true
-    }
-
-    /// As tall as its rows, whatever the text size and the popover's insets.
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        let insets = tableView.adjustedContentInset
-        let size = CGSize(width: 260, height: tableView.contentSize.height + insets.top + insets.bottom)
-        if preferredContentSize != size { preferredContentSize = size }
-    }
-
-    /// A popover on the iPhone too, not a sheet.
-    func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection)
-        -> UIModalPresentationStyle { .none }
-
-    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { items.count }
-
-    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let item = items[indexPath.row]
-        let cell = UITableViewCell()
-        cell.backgroundColor = .clear
-        var content = cell.defaultContentConfiguration()
-        content.text = item.title
-        if dot(item) {
-            let text = NSMutableAttributedString(string: "\(item.title)  ")
-            text.append(NSAttributedString(string: "●", attributes: [.foregroundColor: UIColor.problemOrange]))
-            content.attributedText = text
-            cell.accessibilityLabel = String(localized: "menu.item.problems", defaultValue: "\(item.title), Probleme")
-        }
-        cell.contentConfiguration = content
-        cell.accessoryType = item.active ? .checkmark : .none
-        if item.active { cell.accessibilityTraits.insert(.selected) }
-        return cell
-    }
-
-    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        let url = items[indexPath.row].url
-        dismiss(animated: true) { [pick] in pick(url) }
-    }
-
+enum MenuScript {
     /// Posts the Depot's top navigation links (the tabs) and ☰ items to `depotMenu` after every Turbo render: `turbo:load` (a visit, also one the app
     /// starts) and `turbo:morph` (a same-page refresh, a Status submit). `textContent`, since the Depot hides `nav.main`
     /// in the app. A page without `nav.main` posts neither: the tabs stay, the list is the newest page's.
@@ -282,9 +220,7 @@ final class MenuList: UITableViewController, UIPopoverPresentationControllerDele
           const post = () => {
             const nav = document.querySelector("nav.main")
             const tabs = nav ? [...nav.querySelectorAll(":scope > a")].map(a => ({ title: a.textContent, href: a.href })) : []
-            const items = nav ? [...nav.querySelectorAll(".menu-items a")].map(a => ({
-              title: a.textContent, href: a.href, active: a.classList.contains("active"), dot: !!a.querySelector(".alert-dot")
-            })) : []
+            const items = nav ? [...nav.querySelectorAll(".menu-items a")].map(a => ({ title: a.textContent, href: a.href })) : []
             window.webkit.messageHandlers.depotMenu.postMessage({ tabs, items, problems: !!nav?.querySelector(".alert-dot") })
           }
           document.addEventListener("turbo:load", post)

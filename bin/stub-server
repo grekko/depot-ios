@@ -14,6 +14,9 @@
   `?zurueck=`, whose "← Portfolio" / "← Charts" goes back to that page at the share's row `#<isin>`), and the
   /native/* endpoints of the Handoff contract (204, 415 without JSON). Every link and form visit replaces, as in the
   Depot's layout. PAGE_DELAY (seconds, default 0) slows every page and /dokumente/1, to watch what shows while one loads.
+- Exit Orders `/exit-orders/new` (a 🎯 link on Portfolio and on a Wertpapier page; the path configuration makes them a
+  sheet): „Zu Status“ links out of the sheet, „Fertig“ posts to /exit-orders/fertig, which redirects to Turbo's
+  /refresh_historical_location as the Depot does (spec AB-23).
 - GET /__tabs?main=/,/charts,/verlierer,/dividenden sets the top navigation's links, in that order (also fewer; without
   `main`, the Depot's three again; `/trades` and `/status` may be among them). Pages show it from their next load.
 - Every page has the Depot's bar as in its layout (`nav.main` with Portfolio, Charts, Losers and the ☰ `.menu-items`,
@@ -219,6 +222,7 @@ class Handler(BaseHTTPRequestHandler):
                 + "</form></td></tr>" for isin in ("DE0007164600", "US0378331005"))
             body = (f'<p data-reload-in="{os.environ.get("RELOAD_IN", 60)}">Depotwert 12.345,67 € · {time.strftime("%H:%M:%S")}</p><table>{rows}</table>'
                     '<p><input type="date" name="datum"></p><p><a href="https://www.tradegate.de/">Tradegate</a></p>'
+                    '<p><a href="/exit-orders/new">🎯 Exit Order</a></p>'
                     + "<p>Zeile</p>" * 30)
             return self.send(200, page("Portfolio", body).encode(), headers=headers)
         if url.path == "/trades":
@@ -265,8 +269,14 @@ class Handler(BaseHTTPRequestHandler):
             crumb = (f'<p><a href="{back.split("#")[0]}#{url.path.rsplit("/", 1)[1]}">← {label}</a></p>' if label
                      else '<p><a href="/wertpapiere">← Wertpapiere</a></p>')
             body = crumb + ('<p>Buy: 28, Hold: 16, Sell: 6 · <a href="https://www.onvista.de/aktien/analysen/DE0007164600" '
-                    'target="_blank" rel="noopener">onvista</a></p>')
+                    'target="_blank" rel="noopener">onvista</a></p><p><a href="/exit-orders/new">🎯 Exit Order</a></p>')
             return self.send(200, page("Stub AG", body).encode(), headers=headers)
+        if url.path == "/exit-orders/new":
+            body = ('<p><a href="/status">Zu Status</a></p>'
+                    '<form method="post" action="/exit-orders/fertig"><button>Fertig</button></form>')
+            return self.send(200, page("Exit Order", body).encode(), headers=headers)
+        if url.path == "/refresh_historical_location":
+            return self.send(200, page("", "").encode(), headers=headers)
         if url.path == "/dokumente/1":
             time.sleep(float(os.environ.get("PAGE_DELAY", 0)))
             return self.send(200, PDF, "application/pdf", [*headers, ("Content-Disposition", 'inline; filename="Abrechnung 2025-07-27.pdf"')])
@@ -297,6 +307,8 @@ class Handler(BaseHTTPRequestHandler):
             problems[0] = not problems[0]
             flash.append("Prüfung rot: Bestand ING" if problems[0] else "Alle Prüfungen grün.")
             return self.redirect("/status")
+        if url.path == "/exit-orders/fertig":
+            return self.redirect("/refresh_historical_location")
         if url.path.startswith("/vormerkungen/"):
             isin = url.path.rsplit("/", 1)[1]
             (earmarks.discard if b"_method=delete" in body else earmarks.add)(isin)

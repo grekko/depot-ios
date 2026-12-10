@@ -67,8 +67,14 @@ public struct DepotTab: Hashable, Codable, Sendable {
 }
 
 extension [DepotTab] {
-    /// The web tab whose page `url` is: same origin, the exact path (`""` is `/`), any query (Jahr, Zeitraum). Nil: the
-    /// page opens under ☰, also one below a main page (`/charts/<ISIN>`) (spec AB-17, ADR 0008).
+    /// The tabs read from the page, then Status, fixed and last; a `/status` top link folds into it (spec AB-16,
+    /// ADR 0010).
+    public func withStatus(title: String) -> [DepotTab] {
+        filter { $0.path != "/status" } + [DepotTab(path: "/status", title: title)]
+    }
+
+    /// The tab whose page `url` is: same origin, the exact path (`""` is `/`), any query (Jahr, Zeitraum). Nil: the
+    /// page opens in the Menü-Sheet, also one below a main page (`/charts/<ISIN>`) (spec AB-17, ADR 0010).
     public func tab(for url: URL, base: URL) -> DepotTab? {
         guard LinkPolicy.sameOrigin(url, base) else { return nil }
         return first { $0.path == DepotTab.path(of: url) }
@@ -76,72 +82,59 @@ extension [DepotTab] {
 }
 
 /// The ☰ menu as the page script reads it from the Depot's `nav.main` (spec AB-17, AB-18): the `.menu-items` links
-/// in the Depot's order and whether any Prüfung has a problem. Stored whole; the tabs' pages are left out when the list
-/// shows, since the tabs may change in between.
+/// in the Depot's order and whether any Prüfung has a problem. Stored whole; the tabs' pages are left out when the Menü
+/// opens, since the tabs may change in between.
 public struct DepotMenu: Equatable, Sendable {
     public struct Item: Equatable, Sendable {
         public let title: String
         public let url: URL
-        /// The page on screen (`.active`).
-        public let active: Bool
-        /// The link carries the Depot's problem dot (Status).
-        public let dot: Bool
     }
 
     public let items: [Item]
-    /// `nav.main` has an `.alert-dot`: the ☰ tab shows it too.
+    /// `nav.main` has an `.alert-dot`: the Status tab shows it too.
     public let problems: Bool
 
-    /// The script message's body, `{items: [{title, href, active, dot}], problems}`. Nil when no item is left: a page
-    /// without the Depot's nav.
+    /// The script message's body, `{items: [{title, href}], problems}`. Nil when no item is left: a page without the
+    /// Depot's nav.
     public init?(message: Any, base: URL) {
         guard let body = message as? [String: Any], let raw = body["items"] as? [Any] else { return nil }
         let items = raw.compactMap { $0 as? [String: Any] }.compactMap { entry -> Item? in
-            guard let (title, url) = DepotTab.link(entry, base: base) else { return nil }
-            return Item(title: title, url: url, active: entry["active"] as? Bool == true, dot: entry["dot"] as? Bool == true)
+            DepotTab.link(entry, base: base).map { Item(title: $0.title, url: $0.url) }
         }
         guard !items.isEmpty else { return nil }
         self.items = items
         problems = body["problems"] as? Bool == true
     }
 
-    /// The items the list shows: a link to a tab's page is left out of the ☰ (ADR 0008).
+    /// The items the Menü shows: a link to a tab's page is left out (ADR 0008, ADR 0010).
     public func items(without tabs: [DepotTab], base: URL) -> [Item] {
         items.filter { tabs.tab(for: $0.url, base: base) == nil }
     }
 }
 
-/// The ☰ menu each Navigator's page last reported (the ticked item and the Jahr belong to that page), and the problem
-/// dot, which the newest page decides (spec AB-17, AB-18).
+/// The ☰ menu each Navigator's page last reported (the Jahr belongs to that page), and the problem dot, which the
+/// newest page decides (spec AB-17, AB-18).
 public struct DepotMenus: Equatable, Sendable {
-    private var menus: [String: DepotMenu] = [:]  // by the Navigator's tab identifier
-    /// The newest menu any page reported: the list for a page that reported none (an error page).
+    private var menus: [String: DepotMenu] = [:]  // by the Navigator's identifier
+    /// The newest menu any page reported: the Menü while the Status page has reported none (an error page).
     private var newest: DepotMenu?
-    /// The newest page's `problems`: the dot on the ☰ tab.
+    /// The newest page's `problems`: the dot on the Status tab.
     public private(set) var problems = false
-    /// The items that carried the dot on the newest page that had one (Status).
-    private var dotPaths: Set<String> = []
 
     public init() {}
 
-    /// Takes the menu the page in the tab `key` reported (nil: a page without the Depot's nav).
+    /// Takes the menu the page in `key` reported (nil: a page without the Depot's nav).
     public mutating func take(_ menu: DepotMenu?, from key: String) {
         menus[key] = menu
         guard let menu else { return }
         newest = menu
         problems = menu.problems
-        let dotted = Set(menu.items.filter(\.dot).map { $0.url.path() })
-        if !dotted.isEmpty { dotPaths = dotted }
     }
 
-    /// The list the ☰ tab opens over the tab `key`: that page's items, else the newest; nil before any page reported one.
+    /// The Menü on the page of `key` (the Status tab): that page's items, else the newest; nil before any page
+    /// reported one, or when every item is a tab's.
     public func list(for key: String, tabs: [DepotTab], base: URL) -> [DepotMenu.Item]? {
         (menus[key] ?? newest).map { $0.items(without: tabs, base: base) }.flatMap { $0.isEmpty ? nil : $0 }
-    }
-
-    /// Whether `item` shows the orange dot in the list.
-    public func dot(_ item: DepotMenu.Item) -> Bool {
-        problems && dotPaths.contains(item.url.path())
     }
 }
 
@@ -189,18 +182,19 @@ public enum ProposalRoute: Equatable, Sendable {
     /// „Fertig“ in a sheet closes it and reloads the page behind. Hotwire screenshots a page only when it is left, and a
     /// sheet doesn't leave it, so the page would show blank until the reload has rendered (G-HSHEET-3).
     case screenshotAndAccept
-    /// A link out of a sheet (Status, from a refused Vorschau) closes it first, then goes where any link goes: Hotwire
-    /// would push the page onto the one behind the sheet, and a tab switch would leave the sheet standing.
+    /// A link out of a sheet over the proposing page (Status, from a refused Vorschau) closes it first, then goes where
+    /// any link goes: Hotwire would push the page onto the one behind the sheet, and a tab switch would leave the sheet
+    /// standing.
     case closeThenGo
-    /// A page of another tab, or one that shows under ☰, goes there (ADR 0008).
+    /// A page of another tab, or a Menü-Sheet page from a tab, goes there (ADR 0010).
     case go
 
     /// - Parameters:
     ///   - refresh: the proposal's presentation is refresh (`/refresh_historical_location`, from „Fertig“).
     ///   - modal: its context is modal (`/exit-orders/…`). Only the default context is routed: a sheet's page is no
-    ///     web tab's, so it would go under ☰ instead of opening as the sheet the path configuration makes of it.
-    ///   - presented: something is presented over the tab bar (the sheet).
-    ///   - sameTab: the page shows in the proposing navigator's tab.
+    ///     tab's, so it would go to the Menü-Sheet instead of opening as the sheet the path configuration makes of it.
+    ///   - presented: something is presented over the proposing navigator's page (the Exit Order sheet).
+    ///   - sameTab: the page shows in the proposing navigator (its tab, or the Menü-Sheet).
     public init(refresh: Bool, modal: Bool, presented: Bool, sameTab: Bool) {
         if refresh { self = .screenshotAndAccept }
         else if modal { self = .accept }
@@ -211,10 +205,11 @@ public enum ProposalRoute: Equatable, Sendable {
 }
 
 /// Preloads the other web tabs' pages one at a time once a signed-in page has rendered and the selected tab's page has
-/// rendered or failed (spec AB-16, ADR 0009). A tab that already has a page (the selected one, one a route or tap started, or one already preloaded) is
-/// skipped; the ☰ tab is never in `tabs` and is never preloaded.
+/// rendered or failed (spec AB-16, ADR 0009). A tab that already has a page (the selected one, one a route or tap
+/// started, or one already preloaded) is skipped. Status is a tab like the others, last; the Menü-Sheet is never in
+/// `tabs` and is never preloaded (ADR 0010).
 public struct TabPreloader: Equatable, Sendable {
-    /// Tabs (☰ included) whose page has rendered signed in.
+    /// Tabs (the Menü-Sheet included) whose page has rendered signed in.
     private var rendered: Set<String> = []
     /// Tabs whose last visit failed: not loading any more, but no proof of sign-in either.
     private var settled: Set<String> = []
