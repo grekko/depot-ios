@@ -112,10 +112,10 @@ public struct DepotMenu: Equatable, Sendable {
     }
 }
 
-/// The ☰ menu each Navigator's page last reported (the Jahr belongs to that page), and the problem dot, which the
-/// newest page decides (spec AB-17, AB-18).
+/// The ☰ menu the Status page last reported (the Jahr belongs to that page), and the problem dot, which the newest
+/// page decides (spec AB-17, AB-18).
 public struct DepotMenus: Equatable, Sendable {
-    private var menus: [String: DepotMenu] = [:]  // by the Navigator's identifier
+    private var status: DepotMenu?
     /// The newest menu any page reported: the Menü while the Status page has reported none (an error page).
     private var newest: DepotMenu?
     /// The newest page's `problems`: the dot on the Status tab.
@@ -123,18 +123,18 @@ public struct DepotMenus: Equatable, Sendable {
 
     public init() {}
 
-    /// Takes the menu the page in `key` reported (nil: a page without the Depot's nav).
+    /// Takes the menu the page in `key` (a Navigator's identifier) reported (nil: a page without the Depot's nav).
     public mutating func take(_ menu: DepotMenu?, from key: String) {
-        menus[key] = menu
+        if key == "/status" { status = menu }
         guard let menu else { return }
         newest = menu
         problems = menu.problems
     }
 
-    /// The Menü on the page of `key` (the Status tab): that page's items, else the newest; nil before any page
-    /// reported one, or when every item is a tab's.
-    public func list(for key: String, tabs: [DepotTab], base: URL) -> [DepotMenu.Item]? {
-        (menus[key] ?? newest).map { $0.items(without: tabs, base: base) }.flatMap { $0.isEmpty ? nil : $0 }
+    /// The Menü on the Status page: that page's items, else the newest; nil before any page reported one, or when
+    /// every item is a tab's.
+    public func list(tabs: [DepotTab], base: URL) -> [DepotMenu.Item]? {
+        (status ?? newest).map { $0.items(without: tabs, base: base) }.flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 
@@ -201,6 +201,44 @@ public enum ProposalRoute: Equatable, Sendable {
         else if presented { self = .closeThenGo }
         else if !sameTab { self = .go }
         else { self = .accept }
+    }
+}
+
+/// Where a page the app opens goes (`AppRouter.show`, `go`), and what closes first (spec AB-17, AB-19, AM-1, ADR 0010).
+public enum PageRoute: Equatable, Sendable {
+    /// Close everything presented over the tab bar (the Menü-Sheet, Safari, a preview), then decide again.
+    case closeAll
+    /// Close only what is over the Menü-Sheet (an Exit Order, Safari, a preview), then decide again.
+    case closeAboveSheet
+    /// The page is on screen already: it stays, scrolled to the row the fragment names.
+    case keep
+    /// Replace the page of its tab and select the tab.
+    case routeInTab
+    /// Replace the Menü-Sheet's page.
+    case routeInSheet
+    /// Open a fresh Menü-Sheet with the page.
+    case newSheet
+
+    /// - Parameters:
+    ///   - tabPage: the page is a tab's.
+    ///   - sheetShown: the Menü-Sheet is presented.
+    ///   - overSheet: something is presented over the Menü-Sheet.
+    ///   - overTabBar: something is presented over the tab bar, the Menü-Sheet included.
+    ///   - pageShown: the page is on screen in its tab, or in the shown Menü-Sheet, already. Only a link or a Menü
+    ///     item keeps it; an App-Mitteilung reloads it (AM-6) and passes false.
+    public init(tabPage: Bool, sheetShown: Bool, overSheet: Bool, overTabBar: Bool, pageShown: Bool) {
+        if tabPage { self = overTabBar ? .closeAll : pageShown ? .keep : .routeInTab }
+        else if sheetShown { self = pageShown ? .keep : overSheet ? .closeAboveSheet : .routeInSheet }
+        else { self = overTabBar ? .closeAll : .newSheet }
+    }
+
+    /// Something is presented over the page of the navigator proposing a visit (`ProposalRoute`'s `presented`): over
+    /// the shown Menü-Sheet when it is the sheet's, over the tab bar when it is the selected tab's and no sheet is up.
+    /// A tab behind the sheet, a background tab (a preload, ADR 0009) and a closed sheet never count.
+    public static func presented(proposerIsSheet: Bool, proposerIsSelectedTab: Bool, sheetShown: Bool,
+                                 overSheet: Bool, overTabBar: Bool) -> Bool {
+        if proposerIsSheet { return sheetShown && overSheet }
+        return proposerIsSelectedTab && !sheetShown && overTabBar
     }
 }
 

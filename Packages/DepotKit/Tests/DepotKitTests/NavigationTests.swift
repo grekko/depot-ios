@@ -241,7 +241,7 @@ struct DepotMenusTests {
     }
 
     func list(_ menus: DepotMenus) -> [String]? {
-        menus.list(for: "/status", tabs: all, base: base)?.map { $0.url.query() ?? $0.title }
+        menus.list(tabs: all, base: base)?.map { $0.url.query() ?? $0.title }
     }
 
     /// The newest page knows the Prüfungen: its dot shows on the Status tab.
@@ -282,7 +282,7 @@ struct DepotMenusTests {
                                                      ["title": "Status", "href": "https://depot.grekko.de/status"]]],
                                  base: base)
         menus.take(onlyTabs, from: "/status")
-        #expect(menus.list(for: "/status", tabs: all, base: base) == nil)
+        #expect(menus.list(tabs: all, base: base) == nil)
     }
 
     /// A page without the Depot's nav leaves the dot as it was.
@@ -411,6 +411,60 @@ struct ProposalRouteTests {
     @Test func aModalProposalForANonTabPathIsAccepted() {
         #expect(route(modal: true, sameTab: false) == .accept)
         #expect(route(modal: true, presented: true, sameTab: false) == .accept)
+    }
+}
+
+@Suite("Where a page the app opens goes, and what closes first (AB-17, AB-19, AM-1, ADR 0010)")
+struct PageRouteTests {
+    func route(tabPage: Bool, sheetShown: Bool = false, overSheet: Bool = false, overTabBar: Bool = false,
+               pageShown: Bool = false) -> PageRoute {
+        PageRoute(tabPage: tabPage, sheetShown: sheetShown, overSheet: overSheet, overTabBar: overTabBar,
+                  pageShown: pageShown)
+    }
+
+    /// A tab's page replaces its tab's page; one already on screen stays (a link, a Menü item).
+    @Test func aTabsPage() {
+        #expect(route(tabPage: true) == .routeInTab)
+        #expect(route(tabPage: true, pageShown: true) == .keep)
+    }
+
+    /// A tab's page closes the Menü-Sheet, Safari or a preview over the tab bar first, also when it is shown already.
+    @Test func aTabsPageClosesEverythingFirst() {
+        #expect(route(tabPage: true, overTabBar: true) == .closeAll)
+        #expect(route(tabPage: true, sheetShown: true, overTabBar: true) == .closeAll)
+        #expect(route(tabPage: true, sheetShown: true, overSheet: true, overTabBar: true, pageShown: true) == .closeAll)
+    }
+
+    /// No Menü-Sheet up: a new one, after closing Safari or a preview over the tab bar.
+    @Test func anyOtherPageWithoutTheSheet() {
+        #expect(route(tabPage: false) == .newSheet)
+        #expect(route(tabPage: false, overTabBar: true) == .closeAll)
+    }
+
+    /// The Menü-Sheet up: its page is replaced, after closing what is over the sheet only (an Exit Order, Safari, a
+    /// preview); the page it shows already stays.
+    @Test func anyOtherPageWithTheSheetUp() {
+        #expect(route(tabPage: false, sheetShown: true, overTabBar: true) == .routeInSheet)
+        #expect(route(tabPage: false, sheetShown: true, overSheet: true, overTabBar: true) == .closeAboveSheet)
+        #expect(route(tabPage: false, sheetShown: true, overTabBar: true, pageShown: true) == .keep)
+        #expect(route(tabPage: false, sheetShown: true, overSheet: true, overTabBar: true, pageShown: true) == .keep)
+    }
+
+    /// Something is over the proposing navigator's page: the shown Menü-Sheet's, or the selected tab's while no
+    /// sheet is up. A tab behind the sheet, a background tab (a preload) and a closed sheet never count (ADR 0009).
+    @Test func presentedOverTheProposer() {
+        #expect(PageRoute.presented(proposerIsSheet: true, proposerIsSelectedTab: false, sheetShown: true,
+                                    overSheet: true, overTabBar: true))
+        #expect(!PageRoute.presented(proposerIsSheet: true, proposerIsSelectedTab: false, sheetShown: true,
+                                     overSheet: false, overTabBar: true))
+        #expect(!PageRoute.presented(proposerIsSheet: true, proposerIsSelectedTab: false, sheetShown: false,
+                                     overSheet: false, overTabBar: true))
+        #expect(PageRoute.presented(proposerIsSheet: false, proposerIsSelectedTab: true, sheetShown: false,
+                                    overSheet: false, overTabBar: true))
+        #expect(!PageRoute.presented(proposerIsSheet: false, proposerIsSelectedTab: true, sheetShown: true,
+                                     overSheet: false, overTabBar: true))
+        #expect(!PageRoute.presented(proposerIsSheet: false, proposerIsSelectedTab: false, sheetShown: false,
+                                     overSheet: false, overTabBar: true))
     }
 }
 

@@ -1,5 +1,7 @@
 Depot: hide the web bar in the Depot-App, which now has native tabs and a ☰ menu
 
+*(Since depot-ios ADR 0010 the native ☰ tab is gone: Status is the last tab, and the ☰ items are a menu on the Status tab that opens them in a sheet. Nothing changes for the Depot: the app still reads `nav.main` and the token below.)*
+
 Why: in the Depot-App every page shows two bars at the top, the app's with the page title and the Depot's `nav.main` right under it. The app now has a native tab bar and a native ☰ tab, both read from the page's `nav.main` (depot-ios ADR 0006, 0007 and 0008, approved by the Main Operator on 2026-12-03). In the app the web bar is a duplicate; hiding it lets the content start higher. A plain browser keeps the bar exactly as it is.
 
 **Deploy only after the depot-ios build with the native navigation is on TestFlight** (the Orchestrator sends this Handoff then). Older builds don't send the token below, so they keep the web bar either way.

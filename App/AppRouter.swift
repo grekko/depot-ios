@@ -45,60 +45,64 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         show(url)
     }
 
-    /// Replaces the page of `url`'s tab and selects it, closing anything presented; or, for any other page, replaces the
-    /// Menü-Sheet's page, closing only what is over the sheet, and presents a fresh sheet when none is up (spec AB-17,
-    /// AB-19, AM-1, ADR 0010). A tab not shown yet starts at `url` instead of its own page.
+    /// An App-Mitteilung's page, or one after the Access login: replaces the page of `url`'s tab and selects it, or
+    /// for any other page the Menü-Sheet's page, even when it is that page already (AM-6). What closes first:
+    /// `PageRoute`. A tab not shown yet starts at `url` instead of its own page.
     func show(_ url: URL) {
-        guard let tabBar else { return }
-        let key = tabBar.key(for: url)
-        let sheet = key == TabBarController.sheetKey ? tabBar.shownSheet : nil
-        // Hotwire pushes a visit while its stack has something presented (the PDF preview, a Safari sheet): close it.
-        if let stack = sheet?.rootViewController as? DepotNavigationController, stack.presentedViewController != nil {
-            FilePreview.clear()
-            stack.closeAbove { [weak self] in self?.show(url) }
-            return
-        }
-        if sheet == nil, tabBar.presentedViewController != nil {
-            FilePreview.clear()
-            tabBar.dismiss(animated: false) { [weak self] in self?.show(url) }
-            return
-        }
-        guard key == TabBarController.sheetKey else {
-            tabBar.navigators[key]!.route(url, options: VisitOptions(action: .replace))
-            tabBar.select(key)  // after the route, so the tab's first show finds its page and doesn't load its own first
-            return
-        }
-        let navigator = sheet ?? tabBar.newSheet()
-        navigator.route(url, options: VisitOptions(action: .replace))
-        guard sheet == nil else { return }
-        // After the Access login (and at launch) the tab bar has only just become the window's root: UIKit refuses a
-        // presentation until its view is in the window, so present on the next turn of the run loop.
-        DispatchQueue.main.async { [weak tabBar] in
-            guard let tabBar, tabBar.presentedViewController == nil else { return }
-            tabBar.present(navigator.rootViewController, animated: true)
-        }
+        follow(url, keepingShown: false)
     }
 
-    /// A link or a Menü item: a tab's page closes anything presented and selects its tab, which keeps its page when it
-    /// is that page already (query included), scrolled to the row the fragment names (the share page's "← Portfolio");
-    /// the Menü-Sheet's page on screen stays too; else `url` replaces it (spec AB-17, AB-19).
+    /// A link or a Menü item: as `show`, but the page on screen already stays, scrolled to the row the fragment names
+    /// (the share page's "← Portfolio"), and what closes first closes animated (spec AB-17, AB-19).
     private func go(_ url: URL) {
+        follow(url, keepingShown: true)
+    }
+
+    private func follow(_ url: URL, keepingShown: Bool) {
         guard let tabBar else { return }
         let key = tabBar.key(for: url)
-        if key != TabBarController.sheetKey, tabBar.presentedViewController != nil {
+        let tabPage = key != TabBarController.sheetKey
+        let sheet = tabBar.shownSheet
+        let navigator = tabPage ? tabBar.navigators[key] : sheet
+        let top = (navigator?.rootViewController.topViewController as? Visitable)?.currentVisitableURL
+        let route = PageRoute(tabPage: tabPage, sheetShown: sheet != nil,
+                              overSheet: sheet?.rootViewController.presentedViewController != nil,
+                              overTabBar: tabBar.presentedViewController != nil,
+                              pageShown: keepingShown && navigator != nil && DepotTab.isShown(url, top: top))
+        switch route {
+        case .closeAll:
             FilePreview.clear()
-            tabBar.dismiss(animated: true) { [weak self] in self?.go(url) }
-            return
-        }
-        let navigator = key == TabBarController.sheetKey ? tabBar.shownSheet : tabBar.navigators[key]
-        guard let navigator,
-              DepotTab.isShown(url, top: (navigator.rootViewController.topViewController as? Visitable)?.currentVisitableURL)
-        else { return show(url) }
-        if key != TabBarController.sheetKey { tabBar.select(key) }
-        // Hotwire turns a route to the page on screen into a refresh that keeps the scroll position: scroll here.
-        if let row = url.fragment() {
-            let id = String(data: try! JSONEncoder().encode(row), encoding: .utf8)!
-            navigator.session.webView.evaluateJavaScript("document.getElementById(\(id))?.scrollIntoView()")
+            // Animated only for a link or Menü item to a tab's page, as the sheet closes over it.
+            tabBar.dismiss(animated: keepingShown && tabPage) { [weak self] in self?.follow(url, keepingShown: keepingShown) }
+        case .closeAboveSheet:
+            // Hotwire pushes a visit while its stack has something presented: close it, the sheet stays.
+            FilePreview.clear()
+            (sheet!.rootViewController as! DepotNavigationController).closeAbove { [weak self] in
+                self?.follow(url, keepingShown: keepingShown)
+            }
+        case .keep:
+            if tabPage { tabBar.select(key) }
+            // Hotwire turns a route to the page on screen into a refresh that keeps the scroll position: scroll here.
+            if let row = url.fragment() {
+                let id = String(data: try! JSONEncoder().encode(row), encoding: .utf8)!
+                navigator!.session.webView.evaluateJavaScript("document.getElementById(\(id))?.scrollIntoView()")
+            }
+        case .routeInTab:
+            navigator!.route(url, options: VisitOptions(action: .replace))
+            tabBar.select(key)  // after the route, so the tab's first show finds its page and doesn't load its own first
+        case .routeInSheet:
+            sheet!.route(url, options: VisitOptions(action: .replace))
+        case .newSheet:
+            let navigator = tabBar.newSheet()
+            navigator.route(url, options: VisitOptions(action: .replace))
+            // After the Access login (and at launch) the tab bar has only just become the window's root: UIKit refuses
+            // a presentation until its view is in the window, so present on the next turn of the run loop; unless a
+            // later route made another sheet meanwhile.
+            DispatchQueue.main.async { [weak tabBar] in
+                guard let tabBar, tabBar.presentedViewController == nil,
+                      tabBar.navigators[TabBarController.sheetKey] === navigator else { return }
+                tabBar.present(navigator.rootViewController, animated: true)
+            }
         }
     }
 
@@ -124,7 +128,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// The Menü: the Status page's ☰ items, else the newest page's, without the tabs' pages (spec AB-17, AB-20).
     private func menuActions() -> [UIMenuElement] {
         guard let tabBar else { return [] }
-        let items = menus.list(for: TabBarController.statusPath, tabs: tabBar.depotTabs, base: AppConfig.base) ?? []
+        let items = menus.list(tabs: tabBar.depotTabs, base: AppConfig.base) ?? []
         return items.map { item in UIAction(title: item.title) { [weak self] _ in self?.go(item.url) } }
     }
 
@@ -244,11 +248,15 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         return .acceptCustom(DepotWebViewController(url: proposal.url, replacing: previous))
     }
 
-    /// Something is presented over the page of `navigator`, the one on screen: over the Menü-Sheet when it is the
-    /// sheet's, else over the tab bar. A background tab (a preload) never counts (ADR 0009).
+    /// Something is presented over the page of `navigator`: `PageRoute.presented`.
     private func presentedOver(_ navigator: Navigator) -> Bool {
-        guard let tabBar, navigator === tabBar.activeNavigator else { return false }
-        return (navigator === tabBar.shownSheet ? navigator.rootViewController : tabBar).presentedViewController != nil
+        guard let tabBar else { return false }
+        let sheet = tabBar.shownSheet
+        return PageRoute.presented(proposerIsSheet: navigator === tabBar.navigators[TabBarController.sheetKey],
+                                   proposerIsSelectedTab: navigator === tabBar.navigators[tabBar.currentKey],
+                                   sheetShown: sheet != nil,
+                                   overSheet: sheet?.rootViewController.presentedViewController != nil,
+                                   overTabBar: tabBar.presentedViewController != nil)
     }
 
     /// Hotwire reports a cancelled or failed visit as finished too. The cold boot that Access cancelled reports from

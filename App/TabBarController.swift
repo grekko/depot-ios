@@ -14,6 +14,7 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
     /// The Menü-Sheet's identifier, which no path can be.
     static let sheetKey = "sheet"
     static let statusPath = "/status"
+    private static let statusTitle = String(localized: "status.label", defaultValue: "Status")
 
     private(set) var depotTabs: [DepotTab] = []  // `tabs` is UIKit's; Status last
     private(set) var navigators: [String: Navigator] = [:]  // by the tab's path, or `sheetKey`
@@ -65,7 +66,7 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
     /// ponytail: with Status, at most four read tabs fit the iPhone before iOS's "Mehr" list, which doesn't show a
     /// Navigator's page. Handle more when the Depot gets a fifth top link (ADR 0008).
     func update(_ read: [DepotTab]) {
-        let new = read.withStatus(title: String(localized: "status.label", defaultValue: "Status"))
+        let new = read.withStatus(title: Self.statusTitle)
         let selected = selectedTab?.identifier
         // UIKit reports a selection while the tabs change: that must not start a tab before the router has routed.
         delegate = nil
@@ -92,7 +93,7 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
 
     /// Whether `read` (the page's top navigation) is the tab bar's.
     func shows(_ read: [DepotTab]) -> Bool {
-        read.withStatus(title: String(localized: "status.label", defaultValue: "Status")) == depotTabs
+        read.withStatus(title: Self.statusTitle) == depotTabs
     }
 
     /// The selected tab's identifier.
@@ -106,7 +107,7 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
     }
 
     /// A fresh Navigator for the Menü-Sheet, so it never shows the page it had when it was last closed (ADR 0010). The
-    /// caller routes it, then presents it (`present(sheet:)`).
+    /// caller routes it, then presents it (`AppRouter.show`).
     func newSheet() -> Navigator {
         let navigator = Navigator.depot(.init(name: Self.sheetKey, startLocation: AppConfig.base),
                                         delegate: navigatorDelegate)
