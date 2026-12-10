@@ -32,7 +32,7 @@ Run, stub and drive the App on a simulator: `docs/simulator-checks.md`.
 
 `bin/testflight` from a clean checkout. It runs `bin/release-gate` on the archive and stops before the upload if a check fails. A new Debug-only hook needs a line in `bin/release-gate-list.txt` in the same commit.
 
-After `bin/testflight`, run `bin/testflight-wait --build <number>` in the background. Omit `--attach` for this TestFlight-only app.
+After `bin/testflight`, write the build's notes to a file: a bullet list, one line per user-visible change since the previous build, in plain words. Then run `bin/testflight-wait --build <number> --notes <file>` in the background: once the build is VALID it sets them as TestFlight's "What to Test" and prints them back. Omit `--attach` for this TestFlight-only app.
 
 ## Ground rules
 
