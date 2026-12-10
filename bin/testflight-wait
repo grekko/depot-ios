@@ -60,6 +60,9 @@ def main(argv):
     a = ap.parse_args(argv)
     notes = None
     if a.notes:
+        if not a.build:  # right after an upload the newest build may still be the previous one: never write there
+            print("--notes needs --build")
+            return 2
         notes = open(a.notes, encoding="utf-8").read().strip()
         if not notes or len(notes) > NOTES_LIMIT:
             print(f"{a.notes}: {len(notes)} characters; What to Test takes 1 to {NOTES_LIMIT}")
@@ -150,6 +153,8 @@ def self_test():
             failures.append("--notes patches: expected one PATCH of l1, got %s" % writes)
         calls = case("--notes too long", {}, args=["--build", "42", "--notes", long_notes], code=2,
                      expect=["4001 characters", "1 to 4000"])
+        if case("--notes without --build", {}, args=["--notes", notes], code=2, expect=["needs --build"]):
+            failures.append("--notes without --build: called the API before refusing")
         if calls:
             failures.append("--notes too long: called the API before refusing: %s" % calls)
 
