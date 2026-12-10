@@ -9,23 +9,48 @@ struct DeviceRegistrationTests {
     let startA = Data([0x11, 0x22])
     let startB = Data([0x33, 0x44])
 
-    /// Offline launch (or APNs registration failure) recovers on the next signed-in page load instead of stalling.
-    @Test func offlineLaunchAndAPNsFailureRecoverOnNextSignedInLoad() {
+    /// Offline launch: iOS may call neither APNs callback, so every signed-in load registers again until a token arrives.
+    @Test func offlineLaunchRegistersForAPNsOnEverySignedInLoadUntilTokenArrives() {
         var reg = DeviceRegistration()
 
-        // First signed-in load triggers APNs registration; a second overlapping load doesn't register twice.
         #expect(reg.signedInPageLoaded(authorizationStatus: .authorized) == .registerForAPNs)
-        #expect(reg.signedInPageLoaded(authorizationStatus: .authorized) == .none)
-
-        // APNs fails while offline: clears registering state so the next signed-in load retries.
-        reg.didFailToRegisterAPNs()
         #expect(reg.signedInPageLoaded(authorizationStatus: .authorized) == .registerForAPNs)
 
-        // APNs succeeds: sends immediately, then stops once acknowledged.
+        // APNs succeeds: sends immediately, then stops once acknowledged; a duplicate token from a repeated
+        // registration sends nothing.
         let payload = DeviceRegistration.Payload(apnsToken: apnsA)
         #expect(reg.didReceiveAPNsToken(apnsA) == payload)
+        #expect(reg.didReceiveAPNsToken(apnsA) == nil)
         #expect(reg.sendFinished(payload, ok: true) == nil)
+        #expect(reg.didReceiveAPNsToken(apnsA) == nil)
         #expect(reg.signedInPageLoaded(authorizationStatus: .authorized) == .none)
+    }
+
+    /// The permission prompt ends without a decision (requestAuthorization throws or returns false while the status
+    /// stays notDetermined): the next signed-in load asks again.
+    @Test func undecidedPermissionPromptAsksAgainOnNextSignedInLoad() {
+        var reg = DeviceRegistration()
+
+        #expect(reg.signedInPageLoaded(authorizationStatus: .notDetermined) == .askPermission)
+        #expect(reg.permissionFinished(granted: false) == false)
+        #expect(reg.signedInPageLoaded(authorizationStatus: .notDetermined) == .askPermission)
+    }
+
+    /// Notifications turned off after the Geräte-Token arrived: a failed send still retries on the next signed-in
+    /// load, since the Start-Token needs no permission.
+    @Test func failedSendRetriesWithNotificationsOff() {
+        var reg = DeviceRegistration()
+        #expect(reg.signedInPageLoaded(authorizationStatus: .authorized) == .registerForAPNs)
+
+        let payload = DeviceRegistration.Payload(apnsToken: apnsA)
+        #expect(reg.didReceiveAPNsToken(apnsA) == payload)
+        let withStart = DeviceRegistration.Payload(apnsToken: apnsA, startToken: startA)
+        #expect(reg.didReceiveStartToken(startA) == nil)
+        #expect(reg.sendFinished(payload, ok: false) == nil)
+
+        #expect(reg.signedInPageLoaded(authorizationStatus: .other) == .send(withStart))
+        #expect(reg.sendFinished(withStart, ok: true) == nil)
+        #expect(reg.signedInPageLoaded(authorizationStatus: .other) == .none)
     }
 
     /// Notifications denied at first, then enabled in iOS Settings: registers with APNs on the next signed-in load.
@@ -156,9 +181,9 @@ struct DeviceRegistrationTests {
         #expect(reg.signedInPageLoaded(authorizationStatus: .notDetermined) == .none)
         #expect(reg.signedInPageLoaded(authorizationStatus: .notDetermined) == .none)
 
-        // User taps Allow: triggers APNs registration once; overlapping loads while registering do nothing.
+        // User taps Allow: registers with APNs; a load before the token arrives registers again (duplicates absorbed).
         #expect(reg.permissionFinished(granted: true) == true)
-        #expect(reg.signedInPageLoaded(authorizationStatus: .authorized) == .none)
+        #expect(reg.signedInPageLoaded(authorizationStatus: .authorized) == .registerForAPNs)
 
         let payload = DeviceRegistration.Payload(apnsToken: apnsA)
         #expect(reg.didReceiveAPNsToken(apnsA) == payload)

@@ -20,8 +20,8 @@ final class Registrar {
         }
     }
 
-    /// A Depot page loaded, so the cookies are fresh: ask for permission the first time, register with APNs or resend
-    /// what failed.
+    /// A Depot page loaded, so the cookies are fresh: ask for permission while undecided, register with APNs until a
+    /// Geräte-Token arrives, or resend what failed (also with notifications off).
     func signedInPageLoaded() {
         Task {
             await NativeClient.keepAccessCookie()
@@ -46,10 +46,6 @@ final class Registrar {
     func didRegister(apnsToken token: Data) {
         guard let payload = state.didReceiveAPNsToken(token) else { return }
         Task { await send(payload) }
-    }
-
-    func didFailToRegisterAPNs() {
-        state.didFailToRegisterAPNs()
     }
 
     /// A new Start-Token is a registration that changed: the Depot gets it on the next send, which fails and retries
