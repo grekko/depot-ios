@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Compare a saved Depot server response with the bundled Depot-App rules."""
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+
+BUNDLE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                      "App", "path-configuration.json")
+JSON_TYPES = {
+    type(None): "null",
+    bool: "boolean",
+    int: "number",
+    float: "number",
+    str: "string",
+    list: "array",
+    dict: "object",
+}
+
+
+def load(path, label):
+    try:
+        with open(path, encoding="utf-8") as source:
+            value = json.load(source)
+    except OSError as error:
+        raise ValueError(f"{label} file {path!r}: {error.strerror}") from error
+    except (UnicodeError, json.JSONDecodeError) as error:
+        hint = ""
+        if isinstance(error, json.JSONDecodeError):
+            try:
+                with open(path, encoding="utf-8") as source:
+                    body = source.read()
+                if body.lstrip().startswith("<"):
+                    hint = "; looks like HTML (a sign-in page?): save the response body from a signed-in browser"
+            except (OSError, UnicodeError):
+                pass
+        raise ValueError(f"{label} file {path!r}: invalid JSON ({error}){hint}") from error
+    if not isinstance(value, dict):
+        raise ValueError(f"{label} must be a JSON object")
+    if not isinstance(value.get("settings"), dict):
+        raise ValueError(f"{label} must contain a settings object")
+    if not isinstance(value.get("rules"), list):
+        raise ValueError(f"{label} must contain a rules array")
+    return value
+
+
+def json_type(value):
+    return JSON_TYPES[type(value)]
+
+
+def difference(left, right, path="$"):
+    if json_type(left) != json_type(right):
+        return f"{path}: JSON types differ (response {json_type(left)}, bundle {json_type(right)})"
+    if isinstance(left, dict):
+        for key in sorted(left.keys() | right.keys()):
+            child = f"{path}.{key}"
+            if key not in left:
+                return f"{child}: missing from response"
+            if key not in right:
+                return f"{child}: missing from bundle"
+            found = difference(left[key], right[key], child)
+            if found:
+                return found
+        return None
+    if isinstance(left, list):
+        for index, (a, b) in enumerate(zip(left, right)):
+            found = difference(a, b, f"{path}[{index}]")
+            if found:
+                return found
+        if len(left) != len(right):
+            return f"{path}: rule/array count differs (response {len(left)}, bundle {len(right)})"
+        return None
+    if left != right:
+        return f"{path}: differs (response {json.dumps(left)}, bundle {json.dumps(right)})"
+    return None
+
+
+def compare(response_path, bundle_path):
+    response = load(response_path, "response")
+    bundle = load(bundle_path, "bundle")
+    found = difference(response, bundle)
+    if found:
+        print(f"Path configuration differs: {found}", file=sys.stderr)
+        return 1
+    print("Path configuration matches the bundle.")
+    return 0
+
+
+def self_test():
+    with tempfile.TemporaryDirectory() as directory:
+        bundle = {
+            "settings": {"number": 1, "boolean": False},
+            "rules": [
+                {"patterns": [".*"], "properties": {"context": "default", "pull_to_refresh_enabled": True}},
+                {"patterns": ["/exit-orders/.*"], "properties": {"context": "modal", "pull_to_refresh_enabled": False}},
+            ],
+        }
+        bundle_path = os.path.join(directory, "bundle.json")
+        with open(bundle_path, "w", encoding="utf-8") as target:
+            json.dump(bundle, target, indent=2)
+
+        def write(name, value, raw=False):
+            path = os.path.join(directory, name)
+            with open(path, "w", encoding="utf-8") as target:
+                if raw:
+                    target.write(value)
+                else:
+                    json.dump(value, target, indent=2)
+            return path
+
+        def check(name, value, succeeds, expected=None, raw=False, missing=False):
+            path = os.path.join(directory, name) if missing else write(name, value, raw=raw)
+            output = io.StringIO()
+            with contextlib.redirect_stderr(output), contextlib.redirect_stdout(output):
+                result = main([path, "--bundle", bundle_path])
+            message = output.getvalue()
+            assert result == (0 if succeeds else 1), f"{name}: expected exit {0 if succeeds else 1}, got {result}"
+            if expected:
+                assert expected in message, f"{name}: expected {expected!r}, got {message!r}"
+
+        def clone(value):
+            return json.loads(json.dumps(value))
+
+        def reverse_object_keys(value):
+            if isinstance(value, dict):
+                return {key: reverse_object_keys(value[key]) for key in reversed(list(value))}
+            if isinstance(value, list):
+                return [reverse_object_keys(item) for item in value]
+            return value
+
+        reordered = reverse_object_keys(bundle)
+        check("matching.json", reordered, True)
+        check("number-format.json", {"settings": {"number": 1.0, "boolean": False}, "rules": bundle["rules"]}, True)
+        check("boolean-number.json", {"settings": {"number": 1, "boolean": 0}, "rules": bundle["rules"]},
+              False, "JSON types differ (response number, bundle boolean)")
+        changed_flag = clone(bundle)
+        changed_flag["rules"][1]["properties"]["pull_to_refresh_enabled"] = True
+        check("changed-flag.json", changed_flag, False, "rules[1].properties.pull_to_refresh_enabled")
+        reversed_rules = clone(bundle)
+        reversed_rules["rules"].reverse()
+        check("reversed-rules.json", reversed_rules, False, "rules[0]")
+        omitted_rule = clone(bundle)
+        omitted_rule["rules"].pop()
+        check("omitted-rule.json", omitted_rule, False, "rules: rule/array count differs")
+        check("login.html", "<!DOCTYPE html><html><body>Anmelden</body></html>", False,
+              "looks like HTML (a sign-in page?)", raw=True)
+        check("invalid.json", "{", False, "invalid JSON", raw=True)
+        check("missing.json", None, False, "missing.json", missing=True)
+        check("missing-settings.json", {"rules": bundle["rules"]}, False, "settings object")
+        check("invalid-rules.json", {"settings": {}, "rules": {}}, False, "rules array")
+    print("Self-test passed (key order, numeric types, boolean types, flag, rule order/count, HTML, invalid/missing JSON, structure).")
+
+
+def main(argv):
+    if argv == ["--self-test"]:
+        try:
+            self_test()
+            return 0
+        except (AssertionError, ValueError) as error:
+            print(f"Self-test failed: {error}", file=sys.stderr)
+            return 1
+    if len(argv) not in (1, 3) or (len(argv) == 3 and argv[1] != "--bundle"):
+        print("Usage: bin/check-path-configuration <response.json> [--bundle <bundle.json>]\n"
+              "       bin/check-path-configuration --self-test", file=sys.stderr)
+        return 2
+    bundle = argv[2] if len(argv) == 3 else BUNDLE
+    try:
+        return compare(argv[0], bundle)
+    except ValueError as error:
+        print(f"Path configuration check failed: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
