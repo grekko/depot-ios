@@ -50,5 +50,5 @@ _Avoid_: Navigation, Seitenleiste, Mehr
 
 **Menü-Sheet**:
 The sheet over the current Tab that shows every Depot page that is no Tab's own: a Menü item, a link in a page, the „Analysten“ App-Mitteilung. Closed by ✕ or a swipe down; a link to a Tab's page closes it (ADR 0010).
-Code: `MenuSheet`
+Code: `TabBarController.newSheet()`, `shownSheet`, `sheetKey`
 _Avoid_: Modal (alone), Popover
