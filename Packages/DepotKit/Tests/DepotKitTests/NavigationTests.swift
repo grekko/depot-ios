@@ -5,7 +5,7 @@ import Testing
 private let tabs = DepotTab.initial
 private let portfolio = tabs[0], charts = tabs[1], losers = tabs[2]
 
-@Suite("Which tab a page opens in: its web tab, else the Menü (AB-16, AB-19, AM-1)")
+@Suite("Which tab a page opens in: its tab, else the Menü-Sheet (AB-16, AB-19, AM-1)")
 struct DepotTabTests {
     func tab(_ s: String) -> DepotTab? { tabs.tab(for: URL(string: s)!, base: base) }
 
@@ -22,7 +22,7 @@ struct DepotTabTests {
         #expect(tab("https://depot.grekko.de/verlierer?zeitraum=woche") == losers)
     }
 
-    /// A page below a main page (one chart, one share) is no web tab's: it opens under ☰, as every other page.
+    /// A page below a main page (one chart, one share) is no tab's: it opens in the Menü-Sheet, as every other page.
     @Test(arguments: ["/charts/DE0007164600", "/verlierer/DE0007164600/chart", "/trades?jahr=alle", "/status",
                       "/wertpapiere", "/chartsx"])
     func otherPagesHaveNoTab(path: String) {
@@ -86,18 +86,39 @@ struct DepotTabListTests {
     }
 }
 
-@Suite("The ☰ menu read from the page (AB-17, AB-18)")
-struct DepotMenuTests {
-    func item(_ title: String, _ href: String, active: Bool = false, dot: Bool = false) -> [String: Any] {
-        ["title": title, "href": href, "active": active, "dot": dot]
+@Suite("Status is the last tab, never twice (AB-16, ADR 0010)")
+struct StatusTabTests {
+    let status = DepotTab(path: "/status", title: "Status")
+
+    @Test func statusComesLast() {
+        #expect(tabs.withStatus(title: "Status") == tabs + [status])
     }
 
-    /// What the page script posts for the Depot's nav: Trades with the Jahr, Status with its dot.
+    /// A `/status` link in `nav.main > a` folds into the fixed tab, wherever the Depot puts it.
+    @Test func aStatusTopLinkFoldsIntoIt() {
+        let read = [portfolio, DepotTab(path: "/status", title: "Prüfungen"), charts]
+        #expect(read.withStatus(title: "Status") == [portfolio, charts, status])
+    }
+
+    @Test func statusOpensInItsTab() {
+        let all = tabs.withStatus(title: "Status")
+        #expect(all.tab(for: URL(string: "https://depot.grekko.de/status?jahr=2024")!, base: base) == status)
+        #expect(all.tab(for: URL(string: "https://depot.grekko.de/status/rebuild")!, base: base) == nil)
+    }
+}
+
+@Suite("The ☰ menu read from the page (AB-17, AB-18)")
+struct DepotMenuTests {
+    func item(_ title: String, _ href: String) -> [String: Any] {
+        ["title": title, "href": href]
+    }
+
+    /// What the page script posts for the Depot's nav: Trades with the Jahr.
     var depotMessage: [String: Any] {
         ["items": [
-            item("\n  Trades ", "https://depot.grekko.de/trades?jahr=2024", active: true),
+            item("\n  Trades ", "https://depot.grekko.de/trades?jahr=2024"),
             item("Dividenden", "https://depot.grekko.de/dividenden"),
-            item("Status", "https://depot.grekko.de/status", dot: true),
+            item("Status", "https://depot.grekko.de/status"),
             item("Wertpapiere", "https://depot.grekko.de/wertpapiere?jahr=2024"),
             item("Steuern & Gebühren", "https://depot.grekko.de/steuern?jahr=2024"),
         ], "problems": true]
@@ -107,8 +128,6 @@ struct DepotMenuTests {
         let menu = try #require(DepotMenu(message: depotMessage, base: base))
         #expect(menu.items.map(\.title) == ["Trades", "Dividenden", "Status", "Wertpapiere", "Steuern & Gebühren"])
         #expect(menu.items[0].url.absoluteString == "https://depot.grekko.de/trades?jahr=2024")
-        #expect(menu.items.map(\.active) == [true, false, false, false, false])
-        #expect(menu.items.map(\.dot) == [false, false, true, false, false])
         #expect(menu.problems)
     }
 
@@ -144,7 +163,7 @@ struct DepotMenuTests {
         #expect(try #require(DepotMenu(message: message, base: base)).items.map(\.title) == ["Status"])
     }
 
-    /// A page without the Depot's nav (or a broken message) has no menu: no ☰ button.
+    /// A page without the Depot's nav (or a broken message) has no menu.
     @Test func noItemsNoMenu() {
         let bodies: [Any] = [NSNull(), "x", ["items": [Any]()], ["problems": true], ["items": "x"]]
         for body in bodies { #expect(DepotMenu(message: body, base: base) == nil) }
@@ -169,7 +188,7 @@ extension DepotMenuTests {
 }
 
 extension DepotTabTests {
-    /// A fragment is no other page; a trailing slash is a path the Depot doesn't link to, so it opens under ☰.
+    /// A fragment is no other page; a trailing slash is a path the Depot doesn't link to, so it opens in the Menü-Sheet.
     @Test func fragmentAndTrailingSlash() {
         #expect(tab("https://depot.grekko.de/#top") == portfolio)
         #expect(tab("https://depot.grekko.de/charts#top") == charts)
@@ -203,73 +222,73 @@ extension DepotTabTests {
 }
 
 extension DepotMenuTests {
-    /// The page script always sends both; a message without them reads as "no".
+    /// The page script always sends it; a message without it reads as "no".
     @Test func missingFlagsAreFalse() throws {
         let message: [String: Any] = ["items": [["title": "Status", "href": "https://depot.grekko.de/status"]]]
         let menu = try #require(DepotMenu(message: message, base: base))
         #expect(menu.problems == false)
-        #expect(menu.items[0].active == false)
-        #expect(menu.items[0].dot == false)
     }
 }
 
-@Suite("Every tab's ☰ items, the list and the shared problem dot (AB-17, AB-18)")
+@Suite("The Menü from the Status page, and the problem dot (AB-17, AB-18, AB-20)")
 struct DepotMenusTests {
-    func menu(active: String = "/trades", dot: Bool) -> DepotMenu {
-        let item = { (title: String, path: String) -> [String: Any] in
-            ["title": title, "href": "https://depot.grekko.de\(path)", "active": path == active, "dot": dot && path == "/status"]
-        }
-        return DepotMenu(message: ["items": [item("Charts", "/charts"), item("Trades", "/trades"), item("Status", "/status")],
-                                   "problems": dot], base: base)!
+    let all = tabs.withStatus(title: "Status")
+
+    func menu(_ jahr: String, problems: Bool = false) -> DepotMenu {
+        let item = { (title: String, path: String) -> [String: Any] in ["title": title, "href": "https://depot.grekko.de\(path)"] }
+        return DepotMenu(message: ["items": [item("Charts", "/charts"), item("Trades", "/trades?jahr=\(jahr)"),
+                                             item("Status", "/status")], "problems": problems], base: base)!
     }
 
-    func list(_ menus: DepotMenus, _ key: String) -> [String]? {
-        menus.list(for: key, tabs: tabs, base: base)?.map { $0.active ? "✓\($0.title)" : $0.title }
+    func list(_ menus: DepotMenus) -> [String]? {
+        menus.list(tabs: all, base: base)?.map { $0.url.query() ?? $0.title }
     }
 
-    /// The newest page knows the Prüfungen: its dot shows on the ☰ tab and on Status in the list.
-    @Test func theNewestPageSetsTheDot() throws {
+    /// The newest page knows the Prüfungen: its dot shows on the Status tab.
+    @Test func theNewestPageSetsTheDot() {
         var menus = DepotMenus()
-        menus.take(menu(dot: false), from: "/")
-        menus.take(menu(active: "/status", dot: true), from: "menu")
+        menus.take(menu("alle"), from: "/")
+        menus.take(menu("alle", problems: true), from: "sheet")
         #expect(menus.problems)
-        let items = try #require(menus.list(for: "/", tabs: tabs, base: base))
-        #expect(items.map(menus.dot) == [false, true])
-        menus.take(menu(dot: false), from: "/verlierer")
+        menus.take(menu("alle"), from: "/verlierer")
         #expect(!menus.problems)
-        #expect(!menus.dot(items[1]))
     }
 
-    /// The list is the page on screen's: its ticked item and its Jahr. A page that reported no menu (an error page)
-    /// shows the newest one; before any page reported one there is no list.
-    @Test func theListIsThePageOnScreens() {
+    /// The Menü is the Status page's (its Jahr), without the tabs' pages, Status included. Before Status reported
+    /// one, the newest page's; before any page, none.
+    @Test func theMenuIsTheStatusPages() {
         var menus = DepotMenus()
-        #expect(list(menus, "/") == nil)
-        menus.take(menu(dot: false), from: "/")
-        menus.take(menu(active: "/status", dot: false), from: "menu")
-        #expect(list(menus, "/") == ["✓Trades", "Status"])
-        #expect(list(menus, "menu") == ["Trades", "✓Status"])
-        #expect(list(menus, "/charts") == ["Trades", "✓Status"])
-        menus.take(nil, from: "menu")
-        #expect(list(menus, "menu") == ["Trades", "✓Status"])
-        menus.take(menu(dot: false), from: "/charts")
-        #expect(list(menus, "menu") == ["✓Trades", "Status"])
+        #expect(list(menus) == nil)
+        menus.take(menu("2023"), from: "/")
+        #expect(list(menus) == ["jahr=2023"])
+        menus.take(menu("2025"), from: "/status")
+        menus.take(menu("2024"), from: "sheet")
+        #expect(list(menus) == ["jahr=2025"])
     }
 
-    /// A menu whose every item is a tab's page leaves nothing to list: no list, as before any menu.
+    /// A Status page that reported no menu (an error page) gets the newest one.
+    @Test func anErrorPageOnStatusGetsTheNewest() {
+        var menus = DepotMenus()
+        menus.take(menu("2025"), from: "/status")
+        menus.take(nil, from: "/status")
+        menus.take(menu("2024"), from: "sheet")
+        #expect(list(menus) == ["jahr=2024"])
+    }
+
+    /// A menu whose every item is a tab's page leaves nothing: no items, as before any menu.
     @Test func noListWhenEveryItemIsATab() {
         var menus = DepotMenus()
         let onlyTabs = DepotMenu(message: ["items": [["title": "Charts", "href": "https://depot.grekko.de/charts"],
-                                                     ["title": "Losers", "href": "https://depot.grekko.de/verlierer"]]],
+                                                     ["title": "Status", "href": "https://depot.grekko.de/status"]]],
                                  base: base)
-        menus.take(onlyTabs, from: "/")
-        #expect(menus.list(for: "/", tabs: tabs, base: base) == nil)
+        menus.take(onlyTabs, from: "/status")
+        #expect(menus.list(tabs: all, base: base) == nil)
     }
 
     /// A page without the Depot's nav leaves the dot as it was.
     @Test func aPageWithoutTheNav() {
         var menus = DepotMenus()
-        menus.take(menu(dot: true), from: "/")
+        menus.take(menu("alle", problems: true), from: "/")
         menus.take(nil, from: "/")
         #expect(menus.problems)
     }
@@ -356,7 +375,7 @@ struct HeldTargetTests {
     }
 }
 
-@Suite("Where a visit proposal goes: the sheet, ☰ and „Fertig“ (AB-17, AB-19, AB-23)")
+@Suite("Where a visit proposal goes: the sheets, the tabs and „Fertig“ (AB-17, AB-19, AB-23)")
 struct ProposalRouteTests {
     func route(refresh: Bool = false, modal: Bool = false, presented: Bool = false, sameTab: Bool = true)
         -> ProposalRoute {
@@ -374,7 +393,7 @@ struct ProposalRouteTests {
         #expect(route(presented: true, sameTab: false) == .closeThenGo)
     }
 
-    /// The ☰ rule (ADR 0008).
+    /// A tab's page from another tab or the Menü-Sheet, a sheet page from a tab (ADR 0010).
     @Test func aPageOfAnotherTabGoesThere() {
         #expect(route(sameTab: false) == .go)
     }
@@ -392,6 +411,60 @@ struct ProposalRouteTests {
     @Test func aModalProposalForANonTabPathIsAccepted() {
         #expect(route(modal: true, sameTab: false) == .accept)
         #expect(route(modal: true, presented: true, sameTab: false) == .accept)
+    }
+}
+
+@Suite("Where a page the app opens goes, and what closes first (AB-17, AB-19, AM-1, ADR 0010)")
+struct PageRouteTests {
+    func route(tabPage: Bool, sheetShown: Bool = false, overSheet: Bool = false, overTabBar: Bool = false,
+               pageShown: Bool = false) -> PageRoute {
+        PageRoute(tabPage: tabPage, sheetShown: sheetShown, overSheet: overSheet, overTabBar: overTabBar,
+                  pageShown: pageShown)
+    }
+
+    /// A tab's page replaces its tab's page; one already on screen stays (a link, a Menü item).
+    @Test func aTabsPage() {
+        #expect(route(tabPage: true) == .routeInTab)
+        #expect(route(tabPage: true, pageShown: true) == .keep)
+    }
+
+    /// A tab's page closes the Menü-Sheet, Safari or a preview over the tab bar first, also when it is shown already.
+    @Test func aTabsPageClosesEverythingFirst() {
+        #expect(route(tabPage: true, overTabBar: true) == .closeAll)
+        #expect(route(tabPage: true, sheetShown: true, overTabBar: true) == .closeAll)
+        #expect(route(tabPage: true, sheetShown: true, overSheet: true, overTabBar: true, pageShown: true) == .closeAll)
+    }
+
+    /// No Menü-Sheet up: a new one, after closing Safari or a preview over the tab bar.
+    @Test func anyOtherPageWithoutTheSheet() {
+        #expect(route(tabPage: false) == .newSheet)
+        #expect(route(tabPage: false, overTabBar: true) == .closeAll)
+    }
+
+    /// The Menü-Sheet up: its page is replaced, after closing what is over the sheet only (an Exit Order, Safari, a
+    /// preview); the page it shows already stays.
+    @Test func anyOtherPageWithTheSheetUp() {
+        #expect(route(tabPage: false, sheetShown: true, overTabBar: true) == .routeInSheet)
+        #expect(route(tabPage: false, sheetShown: true, overSheet: true, overTabBar: true) == .closeAboveSheet)
+        #expect(route(tabPage: false, sheetShown: true, overTabBar: true, pageShown: true) == .keep)
+        #expect(route(tabPage: false, sheetShown: true, overSheet: true, overTabBar: true, pageShown: true) == .keep)
+    }
+
+    /// Something is over the proposing navigator's page: the shown Menü-Sheet's, or the selected tab's while no
+    /// sheet is up. A tab behind the sheet, a background tab (a preload) and a closed sheet never count (ADR 0009).
+    @Test func presentedOverTheProposer() {
+        #expect(PageRoute.presented(proposerIsSheet: true, proposerIsSelectedTab: false, sheetShown: true,
+                                    overSheet: true, overTabBar: true))
+        #expect(!PageRoute.presented(proposerIsSheet: true, proposerIsSelectedTab: false, sheetShown: true,
+                                     overSheet: false, overTabBar: true))
+        #expect(!PageRoute.presented(proposerIsSheet: true, proposerIsSelectedTab: false, sheetShown: false,
+                                     overSheet: false, overTabBar: true))
+        #expect(PageRoute.presented(proposerIsSheet: false, proposerIsSelectedTab: true, sheetShown: false,
+                                    overSheet: false, overTabBar: true))
+        #expect(!PageRoute.presented(proposerIsSheet: false, proposerIsSelectedTab: true, sheetShown: true,
+                                     overSheet: false, overTabBar: true))
+        #expect(!PageRoute.presented(proposerIsSheet: false, proposerIsSelectedTab: false, sheetShown: false,
+                                     overSheet: false, overTabBar: true))
     }
 }
 
@@ -434,17 +507,18 @@ struct TabPreloaderTests {
         #expect(preloader.next(tabs: tabs, selected: "/verlierer", loaded: ["/", "/charts", "/verlierer"]) == nil)
     }
 
-    /// When the first page opened under ☰ (e.g. an App-Mitteilung to /status), every web tab preloads; ☰ itself is never returned.
-    @Test func preloadsAllWebTabsWhenFirstPageIsUnderMenu() {
+    /// A launch from an App-Mitteilung to a sheet page (Wertpapiere): the sheet's page proves the sign-in, but the
+    /// selected tab, loading under it, goes first; the sheet itself is never returned.
+    @Test func aSheetPageFirstWaitsForTheSelectedTab() {
         var preloader = TabPreloader()
-        preloader.pageRendered(in: "menu")
-        #expect(preloader.next(tabs: tabs, selected: "menu", loaded: []) == "/")
+        preloader.pageRendered(in: "sheet")
+        #expect(preloader.next(tabs: tabs, selected: "/", loaded: ["/"]) == nil)
         preloader.pageRendered(in: "/")
-        #expect(preloader.next(tabs: tabs, selected: "menu", loaded: ["/"]) == "/charts")
+        #expect(preloader.next(tabs: tabs, selected: "/", loaded: ["/"]) == "/charts")
         preloader.pageRendered(in: "/charts")
-        #expect(preloader.next(tabs: tabs, selected: "menu", loaded: ["/", "/charts"]) == "/verlierer")
+        #expect(preloader.next(tabs: tabs, selected: "/", loaded: ["/", "/charts"]) == "/verlierer")
         preloader.pageRendered(in: "/verlierer")
-        #expect(preloader.next(tabs: tabs, selected: "menu", loaded: ["/", "/charts", "/verlierer"]) == nil)
+        #expect(preloader.next(tabs: tabs, selected: "/", loaded: ["/", "/charts", "/verlierer"]) == nil)
     }
 
     /// While the Basic Auth sheet is up, preloading waits so no second challenge opens.

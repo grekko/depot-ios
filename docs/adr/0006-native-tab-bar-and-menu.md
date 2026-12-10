@@ -1,5 +1,7 @@
 # Fixed native tabs, and a ☰ menu read from the page
 
+*(Since ADR 0010, Status is the last tab and every page that is no tab's own opens in the Menü-Sheet.)*
+
 Every page showed two bars at the top: the app's, with the page title, and the Depot's own `nav.main` (Portfolio · Charts · Losers · ☰) right under it. On 2026-12-03 the Main Operator chose native controls instead: a tab bar with Portfolio, Charts and Verlierer (bottom on iPhone, top on iPad, no sidebar), and a ☰ button in the app's bar on both devices with the items of the web ☰ *(since ADR 0008 the last tab)*. The Depot hides its bar in the app only.
 
 - **The three tabs are fixed in the app** (`DepotTab`). A new main page needs an app update to get a tab. *(Superseded by ADR 0007: the tabs are read from the page.)* Each tab has its own Hotwire Navigator and web view, so a tab keeps its page while another shows; all share WebKit's default data store, so one Basic Auth answer and one Access login cover every tab. A tab's Navigator starts the first time it shows, so a cold start meets the Basic challenge once. *(Superseded by ADR 0009: after the first signed-in page renders, the remaining web tabs preload one at a time in the background.)*

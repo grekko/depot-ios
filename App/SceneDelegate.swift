@@ -30,7 +30,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // The Depot hides its own nav bar only for this token, so an older build keeps it (ADR 0006).
         Hotwire.config.applicationUserAgentPrefix = "Depot-App native-nav/1;"
         Hotwire.config.makeCustomWebView = { configuration in
-            configuration.userContentController.addUserScript(MenuList.script)
+            configuration.userContentController.addUserScript(MenuScript.script)
             configuration.userContentController.add(MenuMessages(), name: "depotMenu")
             let webView = WKWebView(frame: .zero, configuration: configuration)
             #if DEBUG
@@ -39,6 +39,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             return webView
         }
         Hotwire.config.defaultViewController = { url in MainActor.assumeIsolated { DepotWebViewController(url: url) } }
+        Hotwire.config.defaultNavigationController = { MainActor.assumeIsolated { DepotNavigationController() } }
         Hotwire.registerRouteDecisionHandlers([LinkPolicyRouteHandler()])
         loadPathConfiguration()
     }
@@ -52,9 +53,41 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 }
 
-/// The page script's ☰ items (`MenuList.script`), handed to the router with the web view they came from.
+/// The page script's ☰ items (`MenuScript.script`), handed to the router with the web view they came from.
 private final class MenuMessages: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated { AppRouter.shared.menuArrived(message.body, from: message.webView) }
+    }
+}
+
+/// Every Navigator's stack. Hotwire calls `dismiss` on a stack at every visit to close the modal it may have
+/// presented (the Exit Order sheet). UIKit hands that to whoever presents: the Menü-Sheet's own stack closed the sheet
+/// at its second page, and a tab's stack, which sees what the tab bar presents, closed the sheet opened after the
+/// Access login (both seen on the simulator, ADR 0010). So a stack closes only its own modal.
+final class DepotNavigationController: HotwireNavigationController {
+    /// The Navigator's modal stack (`modalRootViewController`).
+    weak var modal: UIViewController?
+
+    override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
+        guard let modal, presentedViewController === modal else {
+            completion?()
+            return
+        }
+        super.dismiss(animated: flag, completion: completion)
+    }
+
+    /// Closes whatever is presented over this stack (Safari, a preview): the app's own call, not Hotwire's.
+    func closeAbove(completion: @escaping () -> Void) {
+        super.dismiss(animated: false, completion: completion)
+    }
+}
+
+extension Navigator {
+    /// A Navigator whose stack closes only its own modal (`DepotNavigationController`).
+    @MainActor
+    static func depot(_ configuration: Navigator.Configuration, delegate: NavigatorDelegate) -> Navigator {
+        let navigator = Navigator(configuration: configuration, delegate: delegate)
+        (navigator.rootViewController as? DepotNavigationController)?.modal = navigator.modalRootViewController
+        return navigator
     }
 }

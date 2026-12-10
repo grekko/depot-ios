@@ -8,8 +8,8 @@ import WebKit
 /// bar takes the bar's centre, so the title goes to the leading edge (spec AB-6).
 final class DepotWebViewController: HotwireWebViewController {
     private var previousPage: UIView?
-    /// The page's `<title>`: Hotwire reads it once at the render, when WebKit may not have it yet (a page opened under
-    /// ☰ from another tab kept the old page's title).
+    /// The page's `<title>`: Hotwire reads it once at the render, when WebKit may not have it yet (a page opened in
+    /// the Menü-Sheet from another tab kept the old page's title).
     private var titleObservation: NSKeyValueObservation?
 
     /// Takes the page and the title of `previous`, the controller this one replaces, before the web view leaves it.
@@ -23,6 +23,14 @@ final class DepotWebViewController: HotwireWebViewController {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// Its bar button and pull to refresh depend on the stack it is in (`AppRouter.fit`). Hotwire sets pull to refresh
+    /// from the path configuration before it puts the page into its stack, so this comes after.
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        guard let parent else { return }
+        AppRouter.shared.fit(self, into: parent)
     }
 
     /// Runs after Hotwire put up its empty screenshot, so the old page goes above it; the spinner still comes to front.
