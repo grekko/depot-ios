@@ -1,6 +1,6 @@
 # Path configuration
 
-Served by the Depot at `GET /native/path_configuration/ios.json` (from a controller), with a bundled copy `App/path-configuration.json` as fallback. Both must stay equal; a DepotKit test reads the bundled copy and checks its rules.
+Served by the Depot at `GET /native/path_configuration/ios.json` (from a controller), with a bundled copy `App/path-configuration.json` as fallback. Both must stay equal. Compare them with `bin/check-path-configuration <response.json>`; the command compares the full JSON object, including settings, and reports the first field or rule index that differs. Run it when reviewing a change to either copy. Its `--self-test` uses synthetic responses and makes no network requests. DepotKit tests also check the bundled rules.
 
 ```json
 { "settings": {},
@@ -14,3 +14,13 @@ Served by the Depot at `GET /native/path_configuration/ios.json` (from a control
 - No `clear_all` rule for `^/$`: since Depot ADR 0008 every Turbo visit uses action `replace`, so each tab (ADR 0006) holds one screen, whose root is the page last open in it. `clear_all` popped to that root and refreshed it, so tapping Portfolio on Trades reloaded Trades. Portfolio is a plain replace visit like every other page.
 - Verlierer has no modal rule: it opens like Dividenden and every other page, a replace visit with the bar (Main Operator, 2026-11-26; it was a sheet before). Since ADR 0006 it is the Verlierer tab's own page.
 - PDFs and CSV never reach the path configuration: `LinkPolicy` takes them first (`files.md`).
+
+## Coordinating a server change
+
+Before rollout, compare a saved candidate response from the Depot with the intended Depot iOS checkout:
+
+```sh
+bin/check-path-configuration tmp/depot-path-configuration.json
+```
+
+The Orchestrator reads `https://depot.grekko.de/native/path_configuration/ios.json` in an already signed-in browser and saves its response body as `tmp/depot-path-configuration.json` in the Depot iOS Home checkout. This read-only check happens after the coordinated rollout. If Home is ahead of the installed build, extract that build's bundled rules with `git show <build-commit>:App/path-configuration.json > tmp/installed-path-configuration.json` and pass `--bundle tmp/installed-path-configuration.json`. Record the match or differing rule in the Handoff. Keep the existing app-first order whenever a server rule needs a newer build: install the supporting build on every device before publishing that rule.
