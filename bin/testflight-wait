@@ -1,23 +1,31 @@
 #!/usr/bin/env python3
-"""Waits until App Store Connect has processed an uploaded build; optionally attaches it to an App Store version.
+"""Waits until App Store Connect has processed an uploaded build; optionally sets its TestFlight notes or attaches
+it to an App Store version.
 
     bin/testflight-wait --build <number>                 wait for that build (bin/testflight prints the number)
     bin/testflight-wait                                  wait for the newest upload (may still be the previous build
                                                          for a minute after an upload: pass --build)
+    bin/testflight-wait --build <n> --notes <file>       then set the build's "What to Test" (en-US whatsNew) to the
+                                                         file's text and print it back as read from the API
     bin/testflight-wait --build <n> --attach <version id>   then PATCH it as the build of that appStoreVersion
     bin/testflight-wait --timeout 60                     minutes before giving up (default 45; processing takes 5-30)
     bin/testflight-wait --self-test                      runs against a fake bin/asc call; no network
 
-Exits 0 when the build is VALID (and attached, with --attach), 3 when it is FAILED or INVALID, 4 on timeout,
-2 on a usage error, 1 when bin/asc fails. Read-only except --attach. Run it with Bash run_in_background.
+The notes file: a bullet list, one line per user-visible change since the previous build, in plain words; at most
+4000 characters (the API's limit), checked before waiting.
+
+Exits 0 when the build is VALID (and its notes set, with --notes; attached, with --attach), 3 when it is FAILED or
+INVALID, 4 on timeout, 2 on a usage error or a too-long notes file, 1 when bin/asc fails.
+Read-only except --notes and --attach. Run it with Bash run_in_background.
 Loads the App's bin/asc.
 """
-import argparse, os, runpy, sys, time
+import argparse, os, runpy, sys, tempfile, time
 
 APP_ID = "6832317499"
 ASC = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "asc"), run_name="asc")  # the App's bin/asc
 asc = ASC.get("call") or sys.exit("bin/asc is older than this script: copy files/bin/asc again")
 POLL_SECONDS = int(os.environ.get("TESTFLIGHT_POLL_SECONDS", "60"))
+NOTES_LIMIT, NOTES_LOCALE = 4000, "en-US"  # whatsNew's maximum length; the locale TestFlight shows
 
 
 def builds_path(build):
@@ -25,12 +33,37 @@ def builds_path(build):
     return path + f"&filter[version]={build}" if build else path
 
 
+def localization(build_id):
+    """The build's en-US betaBuildLocalization, or None."""
+    data = asc("GET", f"/v1/builds/{build_id}/betaBuildLocalizations")["data"]
+    return next((l for l in data if l["attributes"]["locale"] == NOTES_LOCALE), None)
+
+
+def set_notes(build_id, text):
+    existing = localization(build_id)
+    if existing:
+        asc("PATCH", f"/v1/betaBuildLocalizations/{existing['id']}", {"data": {
+            "type": "betaBuildLocalizations", "id": existing["id"], "attributes": {"whatsNew": text}}})
+    else:
+        asc("POST", "/v1/betaBuildLocalizations", {"data": {
+            "type": "betaBuildLocalizations", "attributes": {"locale": NOTES_LOCALE, "whatsNew": text},
+            "relationships": {"build": {"data": {"type": "builds", "id": build_id}}}}})
+    print(f"What to Test ({NOTES_LOCALE}), as read back:\n{(localization(build_id) or {}).get('attributes', {}).get('whatsNew')}")
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description="Wait for an uploaded build to finish processing.")
     ap.add_argument("--build", help="build number (CFBundleVersion); default: the newest upload")
+    ap.add_argument("--notes", metavar="FILE", help="set the build's What to Test to this file's text once VALID")
     ap.add_argument("--attach", metavar="VERSION_ID", help="appStoreVersion id to attach the build to once VALID")
     ap.add_argument("--timeout", type=float, default=45, help="minutes (default 45)")
     a = ap.parse_args(argv)
+    notes = None
+    if a.notes:
+        notes = open(a.notes, encoding="utf-8").read().strip()
+        if not notes or len(notes) > NOTES_LIMIT:
+            print(f"{a.notes}: {len(notes)} characters; What to Test takes 1 to {NOTES_LIMIT}")
+            return 2
     deadline = time.time() + a.timeout * 60
     while True:
         data = asc("GET", builds_path(a.build))["data"]
@@ -42,6 +75,8 @@ def main(argv):
             state, label = "not visible yet", f"build {a.build or '(none)'}"
         if state == "VALID":
             print(f"{label}: VALID")
+            if notes:
+                set_notes(build["id"], notes)
             if a.attach:
                 asc("PATCH", f"/v1/appStoreVersions/{a.attach}/relationships/build",
                     {"data": {"type": "builds", "id": build["id"]}})
@@ -86,9 +121,37 @@ def self_test():
     patches = [c for c in calls if c[0] == "PATCH"]
     if patches != [["PATCH", patch.split(" ", 1)[1], {"data": {"type": "builds", "id": "b1"}}]]:
         failures.append("--attach: expected exactly one PATCH of build b1, got %s" % patches)
-    calls = case("no --attach makes no write", {newest: builds("VALID")})
+    calls = case("no --attach or --notes makes no write", {newest: builds("VALID")})
     if any(c[0] != "GET" for c in calls):
-        failures.append("no --attach: unexpected write %s" % calls)
+        failures.append("no --attach or --notes: unexpected write %s" % calls)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        notes, long_notes = os.path.join(tmp, "notes.txt"), os.path.join(tmp, "long.txt")
+        open(notes, "w", encoding="utf-8").write("- Geräte-Registrierung klappt offline\n")
+        open(long_notes, "w").write("x" * (NOTES_LIMIT + 1))
+        text = "- Geräte-Registrierung klappt offline"
+        locs = "GET /v1/builds/b1/betaBuildLocalizations"
+        de = {"id": "l0", "attributes": {"locale": "de-DE", "whatsNew": None}}
+        read_back = {"data": [de, {"id": "l1", "attributes": {"locale": "en-US", "whatsNew": text}}]}
+        post = "POST /v1/betaBuildLocalizations"
+        calls = case("--notes creates", {b42: builds("VALID"), locs: [{"data": [de]}, read_back], post: None},
+                     args=["--build", "42", "--notes", notes], expect=["as read back:\n" + text])
+        writes = [c for c in calls if c[0] != "GET"]
+        if writes != [["POST", "/v1/betaBuildLocalizations", {"data": {
+                "type": "betaBuildLocalizations", "attributes": {"locale": "en-US", "whatsNew": text},
+                "relationships": {"build": {"data": {"type": "builds", "id": "b1"}}}}}]]:
+            failures.append("--notes creates: expected one POST for build b1, got %s" % writes)
+        patch = "PATCH /v1/betaBuildLocalizations/l1"
+        calls = case("--notes patches", {b42: builds("VALID"), locs: read_back, patch: None},
+                     args=["--build", "42", "--notes", notes], expect=["as read back:\n" + text])
+        writes = [c for c in calls if c[0] != "GET"]
+        if writes != [["PATCH", "/v1/betaBuildLocalizations/l1", {"data": {
+                "type": "betaBuildLocalizations", "id": "l1", "attributes": {"whatsNew": text}}}]]:
+            failures.append("--notes patches: expected one PATCH of l1, got %s" % writes)
+        calls = case("--notes too long", {}, args=["--build", "42", "--notes", long_notes], code=2,
+                     expect=["4001 characters", "1 to 4000"])
+        if calls:
+            failures.append("--notes too long: called the API before refusing: %s" % calls)
 
     if failures:
         print("\n".join("FAIL " + f for f in failures))
