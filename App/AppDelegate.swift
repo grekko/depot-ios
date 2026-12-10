@@ -27,6 +27,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         log.error("APNs registration failed: \(error.localizedDescription, privacy: .public)")
+        Registrar.shared.didFailToRegisterAPNs()
     }
 }
 

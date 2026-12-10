@@ -9,60 +9,74 @@ import UserNotifications
 final class Registrar {
     static let shared = Registrar()
 
-    private var apnsToken: Data?
-    private var startToken: Data?
-    private var sent = false
-    /// Counts sends: only the newest may set `sent`, so an older success can't hide a failed send of a new Start-Token.
-    private var sends = 0
+    private var state = DeviceRegistration()
 
-    /// From launch: re-register when permission was given before (APNs hands a token on every launch).
+    /// From launch: observe Start-Token updates; sending waits for a signed-in page load and a Geräte-Token.
     func start() {
         // The Start-Token lets the NAS start a Limitnähe while the app is closed (Depot ADR 0025). It changes now and
         // then, and needs no notification permission to be observed; the registration waits for the Geräte-Token.
         Task {
             for await token in Activity<LimitnaeheAttributes>.pushToStartTokenUpdates { didRegister(startToken: token) }
         }
-        Task {
-            if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .authorized {
-                UIApplication.shared.registerForRemoteNotifications()
-            }
-        }
     }
 
-    /// A Depot page loaded, so the cookies are fresh: ask for permission the first time, resend what failed.
+    /// A Depot page loaded, so the cookies are fresh: ask for permission the first time, register with APNs or resend
+    /// what failed.
     func signedInPageLoaded() {
         Task {
             await NativeClient.keepAccessCookie()
             let center = UNUserNotificationCenter.current()
-            if await center.notificationSettings().authorizationStatus == .notDetermined {
+            let status = await center.notificationSettings().authorizationStatus.registrationStatus
+            switch state.signedInPageLoaded(authorizationStatus: status) {
+            case .none:
+                break
+            case .askPermission:
                 let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
-                if granted { UIApplication.shared.registerForRemoteNotifications() }
-                return
+                if state.permissionFinished(granted: granted) {
+                    UIApplication.shared.registerForRemoteNotifications()
+                }
+            case .registerForAPNs:
+                UIApplication.shared.registerForRemoteNotifications()
+            case .send(let payload):
+                await send(payload)
             }
-            if apnsToken != nil, !sent { await send() }
         }
     }
 
     func didRegister(apnsToken token: Data) {
-        apnsToken = token
-        Task { await send() }
+        guard let payload = state.didReceiveAPNsToken(token) else { return }
+        Task { await send(payload) }
+    }
+
+    func didFailToRegisterAPNs() {
+        state.didFailToRegisterAPNs()
     }
 
     /// A new Start-Token is a registration that changed: the Depot gets it on the next send, which fails and retries
     /// like the Geräte-Token's.
     func didRegister(startToken token: Data) {
-        guard token != startToken else { return }
-        startToken = token
-        sent = false
-        Task { await send() }
+        guard let payload = state.didReceiveStartToken(token) else { return }
+        Task { await send(payload) }
     }
 
-    private func send() async {
-        guard let apnsToken else { return }
-        sends += 1
-        let this = sends
-        let ok = await NativeClient.send(AppConfig.api.registerDevice(apnsToken: apnsToken, environment: AppConfig.environment,
-                                                                      startToken: startToken)) == .ok
-        if this == sends { sent = ok }
+    private func send(_ initial: DeviceRegistration.Payload) async {
+        var next: DeviceRegistration.Payload? = initial
+        while let payload = next {
+            let ok = await NativeClient.send(
+                AppConfig.api.registerDevice(apnsToken: payload.apnsToken, environment: AppConfig.environment,
+                                             startToken: payload.startToken)
+            ) == .ok
+            next = state.sendFinished(payload, ok: ok)
+        }
+    }
+}
+
+private extension UNAuthorizationStatus {
+    var registrationStatus: DeviceRegistration.AuthorizationStatus {
+        switch self {
+        case .notDetermined: .notDetermined
+        case .authorized: .authorized
+        default: .other
+        }
     }
 }
