@@ -21,13 +21,7 @@ Read in `~/scm/depot-ios` (worktree branch `worktree-depot-ios-plan-v1-of-the-de
    - **Fast, idempotent submits:** Command Center iOS lost the 303 of a submit that took 9–11 s; the form came back unchanged and the Main Operator tapped twice. Neu aufbauen and Upload should answer within a few seconds (start the Import after responding, Status shows it running) and refuse a second one while one runs.
    - Links to PDFs (`dokumente/:id`, `target=_blank`) and the CSV export (`/trades.csv`) stay as they are; the app opens them natively.
 2. **`GET /native/path_configuration/ios.json`**, served from a controller (production caches `public/` for a year), behind Access and Basic Auth like every page:
-   ```json
-   { "settings": {},
-     "rules": [
-       { "patterns": [".*"], "properties": { "context": "default", "pull_to_refresh_enabled": true } },
-       { "patterns": ["^/$"], "properties": { "presentation": "clear_all" } } ] }
-   ```
-   The app bundles a copy. When reviewing a change to either copy, compare the candidate server response with the intended app checkout using `bin/check-path-configuration <response.json>` in Depot iOS. Before rollout, compare the saved server response with the intended app checkout and record the match or differing rule in the Handoff. Preserve the app-first order whenever a server rule needs a newer build: install it on every device before publishing that rule.
+   The app fallback is `App/path-configuration.json`; see [the Depot iOS path-configuration spec](../spec/path-configuration.md#coordinating-a-server-change) for the comparison and rollout steps.
 3. **`POST /native/devices`** with JSON `{apns_token, environment: "sandbox"|"production"}`: upsert per token (lowercase hex, 32–200 hex chars), 204; 422 bad input; 415 without `Content-Type: application/json`. Authenticated like every page (Access + the `depot_auth` cookie); skip CSRF on `/native/*` only. The app posts on every launch after the Anmeldung.
 4. **Push API for `bin/push`** (bearer `push_api.token`, like `/api/v1/documents`): `GET /api/v1/devices` → `[{apns_token, environment}]`, and `DELETE /api/v1/devices/:apns_token` for a token APNs answers 410/BadDeviceToken/DeviceTokenNotForTopic for. The widget token opens neither.
 5. **App-Mitteilung from `bin/push --notify`**: wherever `PushNotice.deliver` runs, also send the same `[title, message, priority]` over APNs to every Geräte-Token. The Command Center's `app/models/apns.rb` (HTTP/2 through `/usr/bin/curl`, ES256 provider token cached ~50 min in a 0600 file) is a model.

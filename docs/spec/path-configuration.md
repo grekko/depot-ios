@@ -1,6 +1,6 @@
 # Path configuration
 
-Served by the Depot at `GET /native/path_configuration/ios.json` (from a controller), with a bundled copy `App/path-configuration.json` as fallback. Both must stay equal. Compare them with `bin/check-path-configuration <response.json>`; the command compares the full JSON object, including settings, and reports the first field or rule index that differs. Run it when reviewing a change to either copy. Its `--self-test` uses synthetic responses and makes no network requests. DepotKit tests also check the bundled rules.
+The Depot serves `GET /native/path_configuration/ios.json` from a controller; `App/path-configuration.json` is the fallback bundle. Compare the copies with `bin/check-path-configuration` (see Coordinating a server change).
 
 ```json
 { "settings": {},
@@ -17,10 +17,18 @@ Served by the Depot at `GET /native/path_configuration/ios.json` (from a control
 
 ## Coordinating a server change
 
-Before rollout, compare a saved candidate response from the Depot with the intended Depot iOS checkout:
+### Before rollout
+
+Get the candidate response from the Depot change itself, either from its local test server or by printing the controller's read-only configuration constant:
 
 ```sh
+cd ~/scm/grekko.depot && bin/rails runner 'puts Native::PathConfigurationsController::IOS.to_json' > ~/scm/depot-ios/tmp/depot-path-configuration.json
+cd ~/scm/depot-ios
 bin/check-path-configuration tmp/depot-path-configuration.json
 ```
 
-The Orchestrator reads `https://depot.grekko.de/native/path_configuration/ios.json` in an already signed-in browser and saves its response body as `tmp/depot-path-configuration.json` in the Depot iOS Home checkout. This read-only check happens after the coordinated rollout. If Home is ahead of the installed build, extract that build's bundled rules with `git show <build-commit>:App/path-configuration.json > tmp/installed-path-configuration.json` and pass `--bundle tmp/installed-path-configuration.json`. Record the match or differing rule in the Handoff. Keep the existing app-first order whenever a server rule needs a newer build: install the supporting build on every device before publishing that rule.
+Run the check from the intended Depot iOS checkout. Resolve any difference during the handoff. Keep the app-first order whenever a server rule needs a newer build: install the supporting build on every device before publishing that rule.
+
+### After rollout
+
+The Orchestrator reads `https://depot.grekko.de/native/path_configuration/ios.json` in an already signed-in browser and saves its response body as `tmp/depot-path-configuration.json` in the Depot iOS Home checkout. Run `bin/check-path-configuration tmp/depot-path-configuration.json` there and record the match or differing rule in the Handoff. If Home is ahead of the installed build, extract that build's bundled rules with `git show <build-commit>:App/path-configuration.json > tmp/installed-path-configuration.json` and pass `--bundle tmp/installed-path-configuration.json`.
