@@ -15,7 +15,8 @@ The notes file: a bullet list, one line per user-visible change since the previo
 4000 characters (the API's limit), checked before waiting.
 
 Exits 0 when the build is VALID (and its notes set, with --notes; attached, with --attach), 3 when it is FAILED or
-INVALID, 4 on timeout, 2 on a usage error or a too-long notes file, 1 when bin/asc fails.
+INVALID, 4 on timeout, 2 on a usage error or a missing, empty or too-long notes file, 1 when bin/asc fails or the
+notes read back differ from the file.
 Read-only except --notes and --attach. Run it with Bash run_in_background.
 Loads the App's bin/asc.
 """
@@ -48,7 +49,12 @@ def set_notes(build_id, text):
         asc("POST", "/v1/betaBuildLocalizations", {"data": {
             "type": "betaBuildLocalizations", "attributes": {"locale": NOTES_LOCALE, "whatsNew": text},
             "relationships": {"build": {"data": {"type": "builds", "id": build_id}}}}})
-    print(f"What to Test ({NOTES_LOCALE}), as read back:\n{(localization(build_id) or {}).get('attributes', {}).get('whatsNew')}")
+    read_back = (localization(build_id) or {}).get("attributes", {}).get("whatsNew")
+    print(f"What to Test ({NOTES_LOCALE}), as read back:\n{read_back}")
+    if read_back != text:
+        print("read back differs from the notes file")
+        return 1
+    return 0
 
 
 def main(argv):
@@ -63,7 +69,11 @@ def main(argv):
         if not a.build:  # right after an upload the newest build may still be the previous one: never write there
             print("--notes needs --build")
             return 2
-        notes = open(a.notes, encoding="utf-8").read().strip()
+        try:
+            notes = open(a.notes, encoding="utf-8").read().strip()
+        except OSError as e:
+            print(f"{a.notes}: {e.strerror or e}")
+            return 2
         if not notes or len(notes) > NOTES_LIMIT:
             print(f"{a.notes}: {len(notes)} characters; What to Test takes 1 to {NOTES_LIMIT}")
             return 2
@@ -78,8 +88,8 @@ def main(argv):
             state, label = "not visible yet", f"build {a.build or '(none)'}"
         if state == "VALID":
             print(f"{label}: VALID")
-            if notes:
-                set_notes(build["id"], notes)
+            if notes and set_notes(build["id"], notes):
+                return 1
             if a.attach:
                 asc("PATCH", f"/v1/appStoreVersions/{a.attach}/relationships/build",
                     {"data": {"type": "builds", "id": build["id"]}})
@@ -130,9 +140,9 @@ def self_test():
 
     with tempfile.TemporaryDirectory() as tmp:
         notes, long_notes = os.path.join(tmp, "notes.txt"), os.path.join(tmp, "long.txt")
-        open(notes, "w", encoding="utf-8").write("- Geräte-Registrierung klappt offline\n")
-        open(long_notes, "w").write("x" * (NOTES_LIMIT + 1))
         text = "- Geräte-Registrierung klappt offline"
+        open(notes, "w", encoding="utf-8").write(text + "\n")
+        open(long_notes, "w").write("x" * (NOTES_LIMIT + 1))
         locs = "GET /v1/builds/b1/betaBuildLocalizations"
         de = {"id": "l0", "attributes": {"locale": "de-DE", "whatsNew": None}}
         read_back = {"data": [de, {"id": "l1", "attributes": {"locale": "en-US", "whatsNew": text}}]}
@@ -151,12 +161,20 @@ def self_test():
         if writes != [["PATCH", "/v1/betaBuildLocalizations/l1", {"data": {
                 "type": "betaBuildLocalizations", "id": "l1", "attributes": {"whatsNew": text}}}]]:
             failures.append("--notes patches: expected one PATCH of l1, got %s" % writes)
-        calls = case("--notes too long", {}, args=["--build", "42", "--notes", long_notes], code=2,
-                     expect=["4001 characters", "1 to 4000"])
+        stale = {"data": [{"id": "l1", "attributes": {"locale": "en-US", "whatsNew": "- old"}}]}
+        case("--notes read back differs", {b42: builds("VALID"), locs: stale, patch: None},
+             args=["--build", "42", "--notes", notes], code=1, expect=["- old"])
+        case("--notes read back missing", {b42: builds("VALID"), locs: {"data": [de]}, post: None},
+             args=["--build", "42", "--notes", notes], code=1, expect=["None"])
+        if case("--notes too long", {}, args=["--build", "42", "--notes", long_notes], code=2,
+                expect=["4001 characters", "1 to 4000"]):
+            failures.append("--notes too long: called the API before refusing")
         if case("--notes without --build", {}, args=["--notes", notes], code=2, expect=["needs --build"]):
             failures.append("--notes without --build: called the API before refusing")
-        if calls:
-            failures.append("--notes too long: called the API before refusing: %s" % calls)
+        missing = os.path.join(tmp, "missing.txt")
+        if case("--notes file missing", {}, args=["--build", "42", "--notes", missing], code=2,
+                expect=[missing + ": ", "No such file"]):
+            failures.append("--notes file missing: called the API before refusing")
 
     if failures:
         print("\n".join("FAIL " + f for f in failures))
