@@ -20,8 +20,8 @@ final class Registrar {
         }
     }
 
-    /// A Depot page loaded, so the cookies are fresh: ask for permission the first time, register with APNs or resend
-    /// what failed.
+    /// A Depot page loaded, so the cookies are fresh: ask for permission while undecided, register with APNs until a
+    /// Geräte-Token arrives, or resend what failed (also with notifications off).
     func signedInPageLoaded() {
         Task {
             await NativeClient.keepAccessCookie()
