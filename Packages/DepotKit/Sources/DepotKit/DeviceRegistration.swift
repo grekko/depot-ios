@@ -30,14 +30,15 @@ public struct DeviceRegistration: Equatable, Sendable {
     private var startToken: Data?
     private var signedIn = false
     private var askingPermission = false
-    private var registeringAPNs = false
     private var inFlight = false
     private var acknowledged: Payload?
 
     public init() {}
 
-    /// A Depot page rendered with valid cookies. Asks for permission once, registers (or retries) with APNs when
-    /// authorized without a Geräte-Token, or sends a dirty token pair if no request is already in flight.
+    /// A Depot page rendered with valid cookies. Asks for permission while undecided, registers with APNs on every
+    /// load while authorized without a Geräte-Token (iOS may answer neither callback while offline; duplicate tokens
+    /// are absorbed), or sends a dirty token pair if no request is in flight, also with notifications off, since the
+    /// Start-Token needs no permission.
     public mutating func signedInPageLoaded(authorizationStatus: AuthorizationStatus) -> Action {
         signedIn = true
         switch authorizationStatus {
@@ -45,38 +46,22 @@ public struct DeviceRegistration: Equatable, Sendable {
             guard !askingPermission else { return .none }
             askingPermission = true
             return .askPermission
-        case .authorized:
-            if apnsToken == nil {
-                guard !registeringAPNs else { return .none }
-                registeringAPNs = true
-                return .registerForAPNs
-            }
-            if let payload = beginSendIfNeeded() {
-                return .send(payload)
-            }
-            return .none
-        case .other:
-            return .none
+        case .authorized where apnsToken == nil:
+            return .registerForAPNs
+        case .authorized, .other:
+            return beginSendIfNeeded().map(Action.send) ?? .none
         }
     }
 
     /// Notification permission prompt completed. Returns true when the caller should register for remote notifications.
     public mutating func permissionFinished(granted: Bool) -> Bool {
         askingPermission = false
-        guard granted, apnsToken == nil, !registeringAPNs else { return false }
-        registeringAPNs = true
-        return true
-    }
-
-    /// APNs registration failed (e.g. offline); the next signed-in page load retries it.
-    public mutating func didFailToRegisterAPNs() {
-        registeringAPNs = false
+        return granted && apnsToken == nil
     }
 
     /// APNs delivered a Geräte-Token. Returns a payload to send immediately if signed in, idle and dirty.
     public mutating func didReceiveAPNsToken(_ token: Data) -> Payload? {
         apnsToken = token
-        registeringAPNs = false
         return beginSendIfNeeded()
     }
 

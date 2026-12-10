@@ -48,10 +48,6 @@ final class Registrar {
         Task { await send(payload) }
     }
 
-    func didFailToRegisterAPNs() {
-        state.didFailToRegisterAPNs()
-    }
-
     /// A new Start-Token is a registration that changed: the Depot gets it on the next send, which fails and retries
     /// like the Geräte-Token's.
     func didRegister(startToken token: Data) {
