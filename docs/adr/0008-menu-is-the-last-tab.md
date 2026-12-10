@@ -1,5 +1,7 @@
 # ☰ is the last tab; every page that is no web tab's own shows under it
 
+*(Superseded by ADR 0010: Status is the last tab, the ☰ items are a menu on the Status tab and open in the Menü-Sheet. Its limit of four web tabs stands.)*
+
 With ADR 0006 a ☰ item or a link replaced the current tab's page: Trades opened from Portfolio showed under a highlighted Portfolio tab. On 2026-12-03 the Main Operator found that misleading on build 152 and chose option A of `docs/mockups/menu-vs-tabs.html`: ☰ becomes a tab, as the web bar highlights its ☰ on menu pages. This supersedes three parts of ADR 0006: the ☰ button in the app's bar, "every other page replaces the current tab's page" (under "Where a page opens"), and the reason for our own tab bar controller. It also supersedes ADR 0007's limit of five top links and puts back the rule its last bullet narrowed.
 
 - **The Menü tab.** After the tabs read from `nav.main > a` comes a ☰ tab („Menü“), fixed in the app, always last, never part of the stored list. It has its own Navigator, which never loads a page of its own. The ☰ button in the app's bar is gone.

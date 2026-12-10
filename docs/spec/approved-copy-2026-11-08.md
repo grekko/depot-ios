@@ -45,9 +45,9 @@ Copy approved 2026-12-03 with the native tab bar and ☰ menu (ADR 0006; screens
 
 | Key | Text | Where |
 |---|---|---|
-| `menu.label` | Menü | Title of the ☰ tab (AB-16, AB-20; ADR 0008) |
-| `menu.label.problems` | Menü, Probleme | VoiceOver label of the ☰ tab with the orange dot, iPhone (AB-18) |
-| `menu.item.problems` | %@, Probleme | VoiceOver label of the ☰ list's item with the dot (%@ is its title from the Depot: "Status, Probleme") |
+| `menu.label` | Menü | VoiceOver label of the ☰ button on the Status tab (AB-20; ADR 0010; until then the ☰ tab's title) |
+
+`menu.label.problems` („Menü, Probleme“) and `menu.item.problems` („%@, Probleme“) are gone since ADR 0010.
 
 ## 2026-12-05
 
@@ -77,3 +77,14 @@ Copy approved 2026-12-05 (Main Operator: "Approve all 15 rows as they are", Need
 | `limitnaehe.stale` | Kurs von %@, veraltet | Limitnähe, the headline when the system marks it stale (%@ is the time of the Kurs: „Kurs von 14:32, veraltet“) |
 | `limitnaehe.price` / `limitnaehe.limit` | Kurs / Limit | Limitnähe, the labels of the two figures; „Limit“ also names the bar's right end |
 | `limitnaehe.reached.compact` / `.stale.compact` / `.orderGone.compact` | erreicht / veraltet / beendet | Limitnähe, the compact Dynamic Island's right side in place of the distance |
+
+## 2026-12-10
+
+Copy approved 2026-12-10 with ADR 0010 (Main Operator: "Yes to all", grilling Q11).
+
+### Anmeldung and browsing the web UI (`anmeldung-and-browse.md`)
+
+| Key | Text | Where |
+|---|---|---|
+| `status.label` | Status | Title of the Status tab (AB-16) |
+| `status.label.problems` | Status, Probleme | VoiceOver label of the Status tab with the orange dot, iPhone (AB-18) |

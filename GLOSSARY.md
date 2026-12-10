@@ -40,10 +40,15 @@ What the Positionen-Widget's "Widget bearbeiten" sheet calls the Depot's Widget-
 _Avoid_: Token (alone), Passwort
 
 **Tab**:
-One of the pages of the Depot-App's tab bar: one per link of the Depot's top navigation, read from the page (today Portfolio `/`, Charts `/charts`, Losers `/verlierer`), each showing only its own page, and last the Menü (ADR 0006, ADR 0007, ADR 0008).
+One of the pages of the Depot-App's tab bar: one per link of the Depot's top navigation, read from the page (today Portfolio `/`, Charts `/charts`, Losers `/verlierer`), and last Status (`/status`), each showing only its own page. Carries the orange problem dot on Status when a Prüfung has a problem (ADR 0007, ADR 0010).
 Code: `DepotTab`, `TabBarController`
 
 **Menü**:
-The last Tab (☰): lists the items of the Depot's own ☰ (Trades, Dividenden, Status, Wertpapiere, Steuern & Gebühren, …), read from the page, and shows every page that is no other Tab's own. Carries the orange problem dot when a Prüfung has a problem.
-Code: `DepotMenu`, `DepotMenus`, `MenuList`
-_Avoid_: Navigation, Seitenleiste
+The items of the Depot's own ☰ (Trades, Dividenden, Wertpapiere, Steuern & Gebühren, …), read from the page, without the Tabs' pages; offered by the ☰ button at the top right of the Status Tab. Picking one opens it in the Menü-Sheet (ADR 0010).
+Code: `DepotMenu`, `DepotMenus`
+_Avoid_: Navigation, Seitenleiste, Mehr
+
+**Menü-Sheet**:
+The sheet over the current Tab that shows every Depot page that is no Tab's own: a Menü item, a link in a page, the „Analysten“ App-Mitteilung. Closed by ✕ or a swipe down; a link to a Tab's page closes it (ADR 0010).
+Code: `MenuSheet`
+_Avoid_: Modal (alone), Popover
