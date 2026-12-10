@@ -27,7 +27,7 @@ The decision and the push contract are the Depot's: [ADR 0025](https://github.co
 
 ## Kit tests
 
-`Packages/DepotKit/Tests/DepotKitTests/LimitnaeheTests.swift`: LN-1 against the fixtures, LN-2 and LN-3's figures and `displayName` truncation (the ADR's alert body as the anchor, the 15-character rule and duplicate-ticker omission, the rounding at 0, the dash, the bar's clamp, the tone, the time in two zones), LN-6's link (`PushTarget(openURL:)` accepts only the exact one), LN-7's request body in `DepotKitTests.swift`.
+`Packages/DepotKit/Tests/DepotKitTests/LimitnaeheTests.swift`: LN-1 against the fixtures, LN-2 and LN-3's figures and `displayName` truncation (the ADR's alert body as the anchor, the 15-character rule and duplicate-ticker omission, the rounding at 0, the dash, the bar's clamp, the tone, the time in two zones), LN-6's link (`PushTarget(openURL:)` accepts only the exact one), LN-7's request body in `DepotKitTests.swift`, and `DeviceRegistration` in `DeviceRegistrationTests.swift` (coalescing and serializing Start-Token updates with the Geräte-Token).
 
 ## Checked on the simulator (2026-12-04, iPhone 17, iOS 27, iPad Pro 11-inch (M5), the Debug hook)
 
