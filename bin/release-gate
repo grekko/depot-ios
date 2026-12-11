@@ -10,6 +10,7 @@
 #   bin/release-gate --self-test      checks the gate on tiny compiled fakes; needs cc, nm, otool, plutil, no Xcode
 # Prints one line per check, exits 1 if any fails, and 124 after RELEASE_GATE_MINUTES (default 20).
 # bin/testflight runs it on the archive between archive and export.
+# XCODEBUILD_JOBS (default 5) is each build's xcodebuild -jobs.
 set -euo pipefail
 
 self_test() {
@@ -177,6 +178,23 @@ FAIL    no PrivacyInfo.xcprivacy in V.appex, which imports required-reason APIs:
   run dsym 1 "FAIL    symbol debugOnlyFunction: in Release (1)"
   setup_nodsym() { archive=$1/x.xcarchive; mkdir -p "$archive/dSYMs"; }
   run nodsym 0 "ok      present symbol releaseFunction"
+  # The real build path with fake tools: the run then ends on the missing .app, so only the calls count.
+  mkdir -p "$t/repo/bin" "$t/build-shims"
+  cp "$gate" "$t/repo/bin/release-gate"
+  for tool in xcodegen xcodebuild; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n' "$tool" "$t" > "$t/build-shims/$tool"
+    chmod +x "$t/build-shims/$tool"
+  done
+  # check_jobs <name> <n>: the Release and the Debug build ran with -jobs <n>.
+  check_jobs() {
+    rm -f "$t/calls"
+    PATH="$t/build-shims:$PATH" RELEASE_GATE_RUNNING=1 "$t/repo/bin/release-gate" > /dev/null 2>&1 || true
+    if [ "$(/usr/bin/grep -c "^xcodebuild -jobs $2 .* build$" "$t/calls")" = 2 ]; then echo "ok  $1"
+    else echo "FAILED  $1"; sed 's/^/    /' "$t/calls"; fail=1; fi
+  }
+  unset XCODEBUILD_JOBS
+  check_jobs jobsdefault 5
+  XCODEBUILD_JOBS=3 check_jobs jobsset 3
   [ $fail -eq 0 ] || exit 1
   echo "self-test OK"
 }
@@ -216,7 +234,7 @@ else
   xcodegen generate --quiet
   build() {
     echo "Building $1 ($2)"
-    xcodebuild -project 'Depot.xcodeproj' -scheme 'Depot' -configuration "$1" -destination 'generic/platform=iOS' \
+    xcodebuild -jobs "${XCODEBUILD_JOBS:-5}" -project 'Depot.xcodeproj' -scheme 'Depot' -configuration "$1" -destination 'generic/platform=iOS' \
       CODE_SIGNING_ALLOWED=NO -derivedDataPath "$dd" -clonedSourcePackagesDirPath build/SourcePackages build > "$2" 2>&1 \
       || { /usr/bin/grep -E 'error:|\*\* BUILD' "$2" | tail -20; echo "$1 build failed: $2" >&2; exit 1; }
   }
