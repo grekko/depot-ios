@@ -306,6 +306,11 @@ def self_test():
         r = run("tap", '{"label": "Save"}', FAKE_ELEMENTS=screen)  # nested: the innermost, once it holds still
         assert r.returncode == 0 and '"ref": "@e2"' in r.stdout and read("tools") == [WARM_UP] * 3 + [CLICK], r
         assert read("ports") == [f"port {dev}"] * 4, r  # guarded before the prompt check, each listing and the click
+        first = (WARM_UP, {"device": dev})
+        r = run("tap", '{"label": "Save"}', FAKE_ELEMENTS=screen, FAKE_PROMPTS="sheet")  # tap answers Save Password? first
+        assert r.returncode == 0 and trace()[:2] == [first, not_now] and trace()[-1] == (click, {"device": dev, "ref": "@e2"}), (r, trace())
+        r = run("tap", '{"label": "Save"}', FAKE_ELEMENTS=screen, FAKE_PROMPTS="notification,statusbar")  # then the iPad's status-bar-only screen
+        assert r.returncode == 1 and "Relaunch" in r.stderr and trace() == [first, allow, first], (r, trace())
         r = run("tap", '{"label": "Bare"}', FAKE_ELEMENTS=screen)  # no ref: the frame's centre
         assert r.returncode == 0 and '"x": 5.5, "y": 410.5' in r.stdout, r
         sliding = [json.dumps([element(f"@e{x}", x, 0, 10, 10, label="Go")]) for x in (300, 100)]
@@ -718,8 +723,7 @@ def main():
             if len(targets) != 1:
                 stop(1, f'mcp.py: could not locate one "{action}" button inside {title}: requested tap withheld.')
             before_tool(action)
-            dismissed = tool_call("mobile_click_on_screen_at_coordinates", targets[0],
-                                  action, until(limit))
+            dismissed = tool_call(CLICK, targets[0], action, until(limit))
             if dismissed is not False:
                 stop(1, f'mcp.py: could not answer {title}: ran no further tool.')
             print(f'mcp.py: answered {title} with "{action}".')
@@ -729,12 +733,7 @@ def main():
 
     def run_tool(tool, args, texts=None):
         """One guarded tool call; stops when the run or the answer's time is up."""
-        nonlocal guard
-        # before every tool: whatever call starts the agent hides the App (G-SIM-1), and any tool may tap
-        if guard:
-            guard = check_port()
-        if over():
-            ran_out(f"before {tool}")
+        before_tool(tool)  # before every tool: whatever call starts the agent hides the App (G-SIM-1), and any tool may tap
         result = tool_call(tool, args, tool, until(limit), texts)
         if result is None and over():
             ran_out(f"during {tool}")
