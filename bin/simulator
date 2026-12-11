@@ -7,9 +7,10 @@
                                             runtime on stderr and prints only the UDID on stdout:
                                             udid=$(bin/simulator create "iPhone 17")
     bin/simulator boot <udid>               boots it and returns once it is ready (simctl bootstatus, at most
-                                            SIMULATOR_BOOT_WAIT seconds, default 600), or refuses with exit 75
-                                            (naming who holds them) while SIMULATOR_CAP (default 2) simulators are
-                                            booted on this Mac
+                                            SIMULATOR_BOOT_WAIT seconds, default 600). While SIMULATOR_CAP (default 2)
+                                            simulators are booted on this Mac it names who holds them and waits for
+                                            a slot, polling every 10 s up to SIMULATOR_BOOT_QUEUE seconds (default
+                                            540, under the Bash tool's 10 minutes), then exits 75: run it again
     bin/simulator port <udid>               exits 0 only when its devicekit agent's port appears exactly once;
                                             bin/mcp.py runs it before every call
     bin/simulator down                      shuts down every booted simulator of this Session, at Handback
@@ -30,14 +31,17 @@ Rules:
   set). An App whose tap coordinates were measured on one runtime pins it with SIMULATOR_RUNTIME (a newly installed
   runtime moves every check onto it).
 Exits: 0 ok, 1 failure or refusal, 2 usage, 3 port: the UDID is no simulator on this Mac (a real device),
-4 port: no agent runs yet (mobile-mcp's first call starts it), 75 cap reached (try again later). Python 3.9 compatible.
+4 port: no agent runs yet (mobile-mcp's first call starts it), 75 cap still reached after the wait (run boot again; on a second 75
+in a row, follow its message). Python 3.9 compatible.
 """
-import fcntl, json, os, re, subprocess, sys, tempfile
+import fcntl, json, os, re, subprocess, sys, tempfile, time
 
 XCRUN = os.environ.get("XCRUN", "xcrun")
 PS = os.environ.get("PS", "ps")
 CAP = int(os.environ.get("SIMULATOR_CAP", "2"))
 BOOT_WAIT = float(os.environ.get("SIMULATOR_BOOT_WAIT", "600"))
+QUEUE = float(os.environ.get("SIMULATOR_BOOT_QUEUE", "540"))  # under the Bash tool's 10 minutes
+POLL = float(os.environ.get("SIMULATOR_BOOT_POLL", "10"))
 PIN = os.environ.get("SIMULATOR_RUNTIME", "")
 LOCK = os.environ.get("SIMULATOR_LOCK", os.path.expanduser("~/Library/Caches/bin-simulator.lock"))
 AGENT = "com.mobilenext.devicekit-iosUITests.xctrunner"
@@ -125,7 +129,8 @@ def create(me, device, tag=None):
     sys.exit(f'No available iOS runtime offers "{device}". These do: {", ".join(names) or "none (install a runtime in Xcode)"}.')
 
 
-def boot(me, udid):
+def try_boot(me, udid):
+    """Boots udid if a slot is free: returns None, or the refusal text at the cap."""
     os.makedirs(os.path.dirname(LOCK), exist_ok=True)
     with open(LOCK, "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -136,13 +141,41 @@ def boot(me, udid):
                 own_booted = [n for n in booted if mine(n, me)]
                 advice = ["Shut down one of yours (bin/simulator down)."] if own_booted else []
                 if len(own_booted) < len(booted):
-                    advice.append("Try again once one of the others is down; never shut down another Session's or the user's.")
-                print(f"{len(booted)} simulators are booted on this Mac, at most {CAP} may be (SIMULATOR_CAP): "
-                      + ", ".join(booted) + ". " + " Or: ".join(advice), file=sys.stderr)
-                return 75  # EX_TEMPFAIL: try again later
+                    advice.append("Never shut down another Session's or the user's, unless the Main Operator used Go with on your Needs you entry (the exit-75 message says how).")
+                else:
+                    advice.append("All holders are this Session's: shut one down unless a sibling agent will.")
+                return (f"{len(booted)} simulators are booted on this Mac, at most {CAP} may be (SIMULATOR_CAP): "
+                        + ", ".join(f"{d['name']} ({d['udid']})" for d in devs if d["state"] in UP) + ". " + " ".join(advice))
             p = run(XCRUN, "simctl", "boot", udid)
             if p.returncode:
                 sys.exit(f"xcrun simctl boot {udid} failed: {p.stderr.strip()}")
+
+
+def boot(me, udid):
+    # at the cap: wait for a slot up to SIMULATOR_BOOT_QUEUE seconds, polling with the lock released
+    deadline = time.monotonic() + QUEUE
+    told = False
+    while (refusal := try_boot(me, udid)):
+        left = deadline - time.monotonic()
+        if left <= 0:  # one last look at the deadline, so the time stated below is true
+            print(refusal + f" Still full after {QUEUE:g} s (SIMULATOR_BOOT_QUEUE): run it again, or in the background. "
+                  "If this is your second exit 75 in a row (about 20 minutes), then using the Command Center Home's "
+                  "bin/cc (never a bare cc): run bin/cc simulator holders and file one Needs you entry: bin/cc needs-main-operator '<sentence>' "
+                  "--recommend '<option>' --detail - with the complete holders output (every booted holder, its "
+                  "Session and Status). Recommend 'Shut down <exact holder name>' only for an idle, handed-back or "
+                  "ended Session's holder or the Main Operator's Demo simulator (Demo <device>), else 'Keep waiting'. "
+                  "Once the Main Operator uses Go with on that entry's card, run bin/cc simulator shutdown "
+                  "'<exact holder name>' --go-with <id> within 20 minutes; it shuts down only that simulator and "
+                  "logs it; an answer in chat doesn't authorize it, so ask them to use Go with. Then run "
+                  "bin/simulator boot again. If still blocked after another 20 minutes, or the shutdown is refused "
+                  "as expired, ask again: close the previous entry with bin/cc needs-main-operator --done <id>, then "
+                  "file a fresh one with the current holders output.",
+                  file=sys.stderr)
+            return 75  # EX_TEMPFAIL: try again later
+        if not told:
+            print(refusal + f" Waiting up to {QUEUE:g} s for a free slot.", file=sys.stderr)
+            told = True
+        time.sleep(min(POLL, left))
     # the lock is released: other Sessions needn't wait for this boot to finish
     try:
         p = run(XCRUN, "simctl", "bootstatus", udid, timeout=BOOT_WAIT)
@@ -205,7 +238,12 @@ FAKE_XCRUN = r'''#!%s
 import os, sys
 d, a = os.environ["FAKE_DIR"], sys.argv[1:]
 if a[1] == "list":
-    print(open(os.path.join(d, a[2] + ".json")).read()); sys.exit()
+    f = a[2] + ".json"
+    if a[2] == "devices" and os.path.exists(os.path.join(d, "later.json")):  # a slot frees up from the 3rd look on
+        open(os.path.join(d, "looks"), "a").write("x")
+        n = len(open(os.path.join(d, "looks")).read())
+        f = "later.json" if n >= 3 else f
+    print(open(os.path.join(d, f)).read()); sys.exit()
 open(os.path.join(d, "log"), "a").write(" ".join(a) + "\n")
 if a[1] == "create" and "Broken" in a[4]:
     sys.stderr.write("The iOS 27.0 simulator runtime is not available.\nruntime path not found\n"); sys.exit(1)
@@ -231,9 +269,9 @@ def self_test():
         ps = os.path.join(t, "ps")
         os.chmod(xcrun, 0o755)
         env = {k: v for k, v in os.environ.items() if k not in ("SIMULATOR_CAP", "SIMULATOR_RUNTIME", "SIMULATOR_BOOT_WAIT")}
-        env.update(XCRUN=xcrun, PS=ps, FAKE_DIR=t, SIMULATOR_LOCK=os.path.join(t, "caches", "lock"))
+        env.update(SIMULATOR_BOOT_QUEUE="0", SIMULATOR_BOOT_POLL="0.2", XCRUN=xcrun, PS=ps, FAKE_DIR=t, SIMULATOR_LOCK=os.path.join(t, "caches", "lock"))
 
-        def case(label, devs, args, code, calls=None, out=(), err=(), runtimes=None, ps_out="", **extra):
+        def case(label, devs, args, code, calls=None, out=(), err=(), runtimes=None, ps_out="", later=None, **extra):
             with open(os.path.join(t, "devices.json"), "w") as f:
                 by_runtime = {}
                 for u, n, s, *r in devs:  # a fourth element names the device's runtime, default iOS 26.5
@@ -245,8 +283,13 @@ def self_test():
             with open(ps, "w") as f:
                 f.write("#!/bin/sh\ncat <<'EOF'\n" + ps_out + "EOF\n")
             os.chmod(ps, 0o755)
-            if os.path.exists(os.path.join(t, "log")):
-                os.remove(os.path.join(t, "log"))
+            for stale in ("log", "later.json", "looks"):
+                if os.path.exists(os.path.join(t, stale)):
+                    os.remove(os.path.join(t, stale))
+            if later:
+                with open(os.path.join(t, "later.json"), "w") as f:
+                    json.dump({"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+                        {"udid": u, "name": n, "state": st, "isAvailable": True} for u, n, st in later]}}, f)
             p = subprocess.run([sys.executable, os.path.abspath(__file__), *args], capture_output=True, text=True,
                                cwd=repo, env=dict(env, **extra))
             log = open(os.path.join(t, "log")).read().splitlines() if os.path.exists(os.path.join(t, "log")) else []
@@ -263,11 +306,24 @@ def self_test():
         # boot: under the cap it boots, creating the lock's folder; at the cap it refuses and names every holder
         case("cap free", [A, other], ["boot", "A"], 0, ["simctl boot A", "simctl bootstatus A"])
         p = case("cap reached", [A, other, ("C", "Demo iPhone 17", "Booted")], ["boot", "A"], 75, [],
-                 err=["other-session-9f9f iPhone 17", "Demo iPhone 17", "never shut down another"])
+                 err=["other-session-9f9f iPhone 17 (B)", "Demo iPhone 17", "Never shut down another"])
         if "yours" in p.stderr:
             failures.append("cap reached: advises shutting down 'yours' when none is booted")
         case("cap counts Booting, advises own", [A, ("D", f"{me} iPad", "Booting"), other], ["boot", "A"], 75, [],
-             err=["bin/simulator down"])
+             err=["bin/simulator down). Never shut down another"])
+        case("all holders own: sibling hint", [A, ("D", f"{me} iPad", "Booted"), ("E", f"{me} iPhone SE", "Booted")],
+             ["boot", "A"], 75, [], err=["unless a sibling agent will"])
+        # queue: waits with the holders named once, boots when a slot frees, else exits 75 after the limit
+        full = [A, other, ("C", "Demo iPhone 17", "Booted")]
+        p = case("queue: slot frees", full, ["boot", "A"], 0, ["simctl boot A", "simctl bootstatus A"],
+                 err=["Waiting up to 5 s", "Demo iPhone 17"], later=[A, other], SIMULATOR_BOOT_QUEUE="5")
+        if p.stderr.count("Demo iPhone 17") != 1:
+            failures.append(f"queue: holders named {p.stderr.count('Demo iPhone 17')} times, want once")
+        p = case("queue: never frees", full, ["boot", "A"], 75, [], err=["Waiting up to 1 s", "Still full after 1 s", "second exit 75 in a row", "Needs you entry", "bin/cc needs-main-operator", "bin/cc simulator holders", "--detail -", "bin/cc simulator shutdown", "--go-with", "Go with", "--done"],
+             SIMULATOR_BOOT_QUEUE="1")
+        for bad in ("xcrun simctl shutdown", "herdr agent list"):
+            if bad in p.stderr:
+                failures.append(f"queue: never frees: message still says {bad!r}")
         case("own booted at the cap", [("A", f"{me} iPhone 17", "Booted"), other, ("C", "x", "Booted")], ["boot", "A"], 0,
              ["simctl bootstatus A"])
         case("own Booting: waits, no second boot", [("A", f"{me} iPhone 17", "Booting"), other], ["boot", "A"], 0,

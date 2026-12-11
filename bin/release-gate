@@ -1,7 +1,8 @@
 #!/bin/bash
 # The Release gate (testflight.md step 2): proves a Release Depot.app holds no Debug-only code. It checks every Mach-O
 # in the .app (the App, its extensions, dylibs) against bin/release-gate-list.txt (Debug-only texts, symbols, imports
-# and libraries), the bundle (no .storekit, a privacy manifest, the 1024 px icon), Info.plist and the compiler warnings.
+# and libraries), the bundle (no .storekit, a privacy manifest for the App and for each extension that needs one, the
+# 1024 px icon), Info.plist and the compiler warnings.
 # A Debug build is the control: every Debug-only entry must be found in it, so a typo in the list fails instead of passing.
 #   bin/release-gate                  a clean unsigned Release build into build/release-gate, then checks it
 #   bin/release-gate <x.xcarchive>    checks the archive's .app, with symbols from its dSYMs (the archive is stripped);
@@ -134,6 +135,39 @@ FAIL    linked libz: in Release (1)"
   run noreason 1 "FAIL    no-storekit needs a reason" "$t/noreason.txt"
   setup_privacy() { rm "$1/Release.app/PrivacyInfo.xcprivacy"; }
   run privacy 1 "FAIL    no PrivacyInfo.xcprivacy in the .app"
+  # An extension that imports a required-reason API (stat) needs its own manifest; one without such an import does not.
+  cat > "$t/ext.c" <<'EOF'
+#include <sys/stat.h>
+int ext(const char *p) { struct stat s; return stat(p, &s); }
+EOF
+  cc -dynamiclib -o "$t/ext.dylib" "$t/ext.c" 2> /dev/null
+  setup_extprivacy() { mkdir -p "$1/Release.app/PlugIns/W.appex"; cp "$t/ext.dylib" "$1/Release.app/PlugIns/W.appex/W"; }
+  run extprivacy 1 "FAIL    no PrivacyInfo.xcprivacy in W.appex, which imports required-reason APIs: _stat"
+  setup_extmanifest() { setup_extprivacy "$1"; : > "$1/Release.app/PlugIns/W.appex/PrivacyInfo.xcprivacy"; }
+  run extmanifest 0 "ok      PrivacyInfo.xcprivacy in W.appex"
+  setup_extclean() { mkdir -p "$1/Release.app/PlugIns/W.appex"; cp "$t/release.dylib" "$1/Release.app/PlugIns/W.appex/W"; }
+  run extclean 0 "ok      W.appex imports no required-reason API"
+  # UserDefaults (an Objective-C class import) and a selector that is no symbol (systemUptime).
+  printf '#import <Foundation/Foundation.h>\nvoid s(void) { [[NSUserDefaults standardUserDefaults] setInteger:1 forKey:@"k"]; }\n' > "$t/ud.m"
+  cc -x objective-c -dynamiclib -framework Foundation -o "$t/ud.dylib" "$t/ud.m" 2> /dev/null
+  setup_extdefaults() { mkdir -p "$1/Release.app/PlugIns/W.appex"; cp "$t/ud.dylib" "$1/Release.app/PlugIns/W.appex/W"; }
+  run extdefaults 1 'FAIL    no PrivacyInfo.xcprivacy in W.appex, which imports required-reason APIs: _OBJC_CLASS_$_NSUserDefaults'
+  printf 'const char *sel = "systemUptime";\n' > "$t/sel.c"
+  cc -dynamiclib -o "$t/sel.dylib" "$t/sel.c" 2> /dev/null
+  setup_extselector() { mkdir -p "$1/Release.app/PlugIns/W.appex"; cp "$t/sel.dylib" "$1/Release.app/PlugIns/W.appex/W"; }
+  run extselector 1 "FAIL    no PrivacyInfo.xcprivacy in W.appex, which imports required-reason APIs: systemUptime"
+  # A selector deep in a big binary (grep -q would end cat with SIGPIPE), and a truncated binary nm cannot read.
+  setup_extbig() { setup_extselector "$1"; { cat "$t/sel.dylib"; head -c 8000000 /dev/zero; } > "$1/Release.app/PlugIns/W.appex/W"; }
+  run extbig 1 "FAIL    no PrivacyInfo.xcprivacy in W.appex, which imports required-reason APIs: systemUptime"
+  setup_extnm() { mkdir -p "$1/Release.app/PlugIns/W.appex"; head -c 4096 "$t/ext.dylib" > "$1/Release.app/PlugIns/W.appex/W"; }
+  run extnm 1 "FAIL    nm failed on W.appex"
+  # Two extensions: only the one without a manifest fails.
+  setup_exttwo() {
+    setup_extmanifest "$1"
+    mkdir -p "$1/Release.app/PlugIns/V.appex"; cp "$t/ext.dylib" "$1/Release.app/PlugIns/V.appex/V"
+  }
+  run exttwo 1 "ok      PrivacyInfo.xcprivacy in W.appex
+FAIL    no PrivacyInfo.xcprivacy in V.appex, which imports required-reason APIs: _stat"
   setup_encryption() { plutil -replace ITSAppUsesNonExemptEncryption -bool YES "$1/Release.app/Info.plist"; }
   run encryption 1 "FAIL    ITSAppUsesNonExemptEncryption is not false in Info.plist"
   setup_icon() { shims=$t/shims512; }
@@ -284,6 +318,27 @@ elif reason=$(sed -n 's/^no-storekit[[:space:]][[:space:]]*//p' "$list" | head -
 elif [ -z "$(find "$dapp" -name '*.storekit')" ]; then bad "*.storekit: not in the Debug .app either, so this proves nothing"
 else ok "no *.storekit"; fi
 if [ -f "$app/PrivacyInfo.xcprivacy" ]; then ok "PrivacyInfo.xcprivacy"; else bad "no PrivacyInfo.xcprivacy in the .app"; fi
+# An extension is its own bundle: one that uses a required-reason API needs its own manifest. The App's does not cover
+# it, and TestFlight uploads raise no warning. Detected: imported symbols (nm -u) of UserDefaults (the NSUserDefaults
+# class, SwiftUI's AppStorage), file timestamps (stat, getattrlist and kin, date keys), boot time (mach_absolute_time)
+# and disk space (statfs, statvfs, free-size and capacity keys), and the selector names systemUptime and
+# activeInputModes anywhere in its Mach-O bytes. Not detected: other required-reason APIs.
+reason_apis='_OBJC_CLASS_\$_NSUserDefaults$|AppStorageV|^_(stat|lstat|fstat|fstatat|getattrlist|getattrlistat|fgetattrlist|getattrlistbulk|statfs|fstatfs|statvfs|fstatvfs|mach_absolute_time)$|_NSFileSystem(Free)?Size$|_NSURLContentModificationDateKey$|_NSURLCreationDateKey$|_NSFileCreationDate$|_NSFileModificationDate$|_NSURLVolume(Available|Total)Capacity'
+while IFS= read -r ext; do
+  [ ! -f "$ext/PrivacyInfo.xcprivacy" ] || { ok "PrivacyInfo.xcprivacy in $(basename "$ext")"; continue; }
+  machos=$(/usr/bin/grep -F "$ext/" "$t/rel.machos" || true)
+  # One nm run, so its failure shows (a truncated binary): `each` would keep only the last status.
+  imports=$(echo "$machos" | tr '\n' '\0' | xargs -0 nm -u) || { bad "nm failed on $(basename "$ext")"; continue; }
+  api=$({
+    echo "$imports" | awk '{print $NF}' | /usr/bin/grep -oE "$reason_apis" || true
+    for sel in systemUptime activeInputModes; do
+      # No -q: it exits at the first match and cat dies of SIGPIPE, which pipefail counts as a miss in a big binary.
+      if echo "$machos" | each cat | LC_ALL=C /usr/bin/grep -aF "$sel" > /dev/null; then echo "$sel"; fi
+    done
+  } | sort -u | head -3 | paste -sd' ' -)
+  if [ -n "$api" ]; then bad "no PrivacyInfo.xcprivacy in $(basename "$ext"), which imports required-reason APIs: $api"
+  else ok "$(basename "$ext") imports no required-reason API"; fi
+done < <(find "$app/PlugIns" -maxdepth 1 -name '*.appex' 2> /dev/null)
 if xcrun assetutil --info "$app/Assets.car" 2>/dev/null | python3 -I -c 'import json, sys
 sys.exit(not any(e.get("Name") == "AppIcon" and e.get("PixelWidth") == 1024 for e in json.load(sys.stdin)))'; then
   ok "AppIcon at 1024 px in Assets.car"
