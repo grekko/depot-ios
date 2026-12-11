@@ -9,6 +9,7 @@
 #   bin/testflight --export   archive and export the .ipa to build/testflight/ only, no upload
 #   bin/testflight --self-test  runs it in a temp repo against fake xcodegen, xcodebuild, security and bin/release-gate
 # Between archive and export, bin/release-gate checks the archive (testflight.md step 2): a failure stops the upload.
+# XCODEBUILD_JOBS (default 5) is the archive's xcodebuild -jobs.
 set -euo pipefail
 
 self_test() {
@@ -35,12 +36,16 @@ self_test() {
   check() { if eval "$2"; then echo "ok  $1"; else echo "FAILED  $1"; sed 's/^/    /' "$t/calls" 2>/dev/null; fail=1; fi; }
   tf() { rm -f "$t/calls"; (cd "$t/repo" && HOME="$t/home" PATH="$t/shims:$PATH" bin/testflight "$@") > "$t/out" 2>&1; }
 
+  unset XCODEBUILD_JOBS
   tf && code=0 || code=$?
   check "upload exits 0" '[ $code -eq 0 ]'
   check "build number is the commit count (2)" 'grep -q "CURRENT_PROJECT_VERSION=2 archive" "$t/calls"'
   check "ExportOptions says upload" 'grep -q "<string>upload</string>" "$t/repo/build/testflight/ExportOptions.plist"'
   steps() { sed -En 's/^xcodebuild .* archive$/archive/p; s/^xcodebuild .*-exportArchive.*/export/p; s/^release-gate /gate /p' "$t/calls" | tr '\n' '|'; }
   check "archive, then the gate on that archive, then export" '[ "$(steps)" = "archive|gate build/testflight/Depot.xcarchive|export|" ]'
+  check "the archive runs with -jobs 5, the export without -jobs" 'grep -q "^xcodebuild .*-jobs 5 .* archive$" "$t/calls" && ! grep -q "exportArchive.*-jobs" "$t/calls"'
+  XCODEBUILD_JOBS=3 tf || true
+  check "XCODEBUILD_JOBS sets -jobs" 'grep -q "^xcodebuild .*-jobs 3 .* archive$" "$t/calls"'
   check "keychain unlocked with the config's password" 'grep -q "^security unlock-keychain -p pw " "$t/calls"'
   tf --export || true
   check "--export: ExportOptions says export" 'grep -q "<string>export</string>" "$t/repo/build/testflight/ExportOptions.plist"'
@@ -118,7 +123,7 @@ if [ -n "${ASC_KEY_ID:-}" ]; then
 fi
 
 xcodegen generate --quiet
-xcodebuild -quiet -project 'Depot.xcodeproj' -scheme 'Depot' -configuration Release \
+xcodebuild -quiet -jobs "${XCODEBUILD_JOBS:-5}" -project 'Depot.xcodeproj' -scheme 'Depot' -configuration Release \
   -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
   -destination 'generic/platform=iOS' -archivePath "$out_dir/Depot.xcarchive" \
   -allowProvisioningUpdates ${auth[@]+"${auth[@]}"} CURRENT_PROJECT_VERSION="$build" archive

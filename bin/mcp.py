@@ -4,6 +4,7 @@ MOBILECLI = "mobilecli@1.0.25"  # the version MOBILE_MCP bundles (devices.md, "m
 __doc__ = """Call mobile-mcp tools from the shell, in order, in one server process.
 
     MCP_DEVICE=<udid> python3 mcp.py TOOL '{"arg": 1}' [TOOL '{"arg": 2}' ...]
+    MCP_DEVICE=<udid> python3 mcp.py tap '{"label": "Save"}' [...]
     python3 mcp.py --self-test
 
 Prints each tool's text result. `device` defaults to $MCP_DEVICE (a simulator or iPhone UDID). $MCP_SERVER overrides
@@ -11,12 +12,18 @@ the server command (default: npx -y MOBILE_MCP); set `MOBILECLI_HOME` too when i
 version whenever it suits this App: each mobilecli version runs in its own folder
 (`MOBILECLI_HOME=~/.mobilecli-<version>`, which this script sets for the server and mobilecli unless the caller already
 did), so Apps on other versions don't cut off your calls (G-SIM-8).
+Tap by name: `tap` (this script's own, mixes with the tools) lists the screen and taps the one element whose text,
+label, name or identifier (not `value`) equals `label` exactly; matches nested in one another count as one, the innermost. No match,
+or several apart: it taps nothing, prints what is there and exits 1. A screen may still be loading or sliding in, so it
+lists until the match sits at the same spot twice in a row, for up to 10 s ($MCP_TIMEOUT if lower); a match still
+moving then isn't tapped (exit 1). Check-docs name elements this way: recorded
+positions go stale with every layout change.
 Sets DO_NOT_TRACK=1 for the server and mobilecli: it turns mobile-mcp's telemetry off (since 1.0.18).
 Port guard: on a simulator, it checks `simulator port <udid>` (the script next to this one, the App's bin/;
 $SIMULATOR_BIN overrides it) before every tool, and stops on a shared port. When no agent runs yet, it sends
 mobile_list_elements_on_screen as a warm-up (retried once on a failure, which is usually a timeout: G-SIM-1), runs no
 tool and exits 4: the warm-up leaves the App behind the Home Screen, so relaunch it (`xcrun simctl launch <udid>
-<bundle id>`) and run the same command again. Before each tap, it answers "Save Password?" with "Not Now" on all
+<bundle id>`) and run the same command again. Before each tap (also `tap`'s), it answers "Save Password?" with "Not Now" on all
 devices and Depot's notification permission alert with "Allow" on simulators, and stops if the screen lists only the
 status bar (the iPad after an alert: relaunch the App). Before the warm-up, it waits up to $MCP_TIMEOUT for an
 `agent install` for this device that an earlier call left running, and stops if it still runs, rather than start a
@@ -30,14 +37,14 @@ $MCP_TIMEOUT too. The whole run is capped at $MCP_DEADLINE seconds (default and 
 stops with exit 1 and runs no further tool, so split long tool lists across calls. With cleanup it stays under 600 s,
 so a Bash timeout of 600000 ms always covers it (a Bash call past its timeout gets SIGTERM, or may be moved to the
 background). SIGTERM or SIGINT (TaskStop, `kill -TERM`, Ctrl-C) SIGKILLs the server and the install at once.
-Exits: 0 ok; 1 a tool returned an error or gave no answer in time, the server died (usually the Bash sandbox: npx
+Exits: 0 ok; 1 `tap` found no single resting match or couldn't read the listing, a tool returned an error or gave no answer in time, the server died (usually the Bash sandbox: npx
 needs the network, the device its sockets), a bad argument, the agent won't start, or the guard stopped (its message
 says what to do), an earlier call's agent install still runs, or the run ran out of $MCP_DEADLINE; 4 the agent
 just started (above); 130/143 stopped by SIGINT/SIGTERM.
 Needs the Bash sandbox off. Commit it to the App repo's bin/: the scratchpad is wiped on reboot.
 Tools: mobile_list_elements_on_screen, mobile_click_on_screen_at_coordinates, mobile_type_keys,
 mobile_swipe_on_screen, mobile_double_tap_on_screen, mobile_drag_on_screen (x1, y1, x2, y2),
-mobile_launch_app, mobile_take_screenshot. On a simulator, screenshots are more reliable
+mobile_launch_app, mobile_take_screenshot, and `tap` (above). On a simulator, screenshots are more reliable
 with `xcrun simctl io <udid> screenshot f.png`.
 """.replace("MOBILE_MCP", MOBILE_MCP).replace("{mobilecli}", MOBILECLI)
 import json, os, queue, re, shlex, signal, subprocess, sys, tempfile, threading, time
@@ -45,6 +52,9 @@ import json, os, queue, re, shlex, signal, subprocess, sys, tempfile, threading,
 WARM_UP = "mobile_list_elements_on_screen"
 TAP_TOOLS = {"mobile_click_on_screen_at_coordinates", "mobile_double_tap_on_screen",
              "mobile_long_press_on_screen_at_coordinates"}
+CLICK = "mobile_click_on_screen_at_coordinates"
+NAMES = ("text", "label", "name", "identifier")  # what `tap` matches
+SETTLE = 10  # how long `tap` waits for its element to appear and come to rest
 INSTALL_TIMEOUT = 60  # a first install took 25-45 s on an idle Mac
 DAEMON_HOME = os.path.expanduser("~/.mobilecli-" + MOBILECLI.split("@")[1])  # one mobilecli daemon per version (G-SIM-8)
 ENV = {**os.environ, "DO_NOT_TRACK": "1",  # mobile-mcp's telemetry off, whoever calls
@@ -100,7 +110,12 @@ for line in sys.stdin:
             reply = {"result": {"isError": True, "content": [{"type": "text", "text": "timed out waiting for WebDriverAgent"}]}}
         else:
             text = json.dumps(args, sort_keys=True)
-            if name == "mobile_list_elements_on_screen" and prompts:
+            if args.get("format") == "json":
+                screens = os.environ["FAKE_ELEMENTS"].splitlines()
+                n = open(os.environ["FAKE_DIR"] + "/lists", "a+")
+                n.write("."); n.seek(0)
+                text = "Found these elements on screen: " + screens[min(len(n.read()), len(screens)) - 1]
+            elif name == "mobile_list_elements_on_screen" and prompts:
                 text = screens[prompts[0]]
                 if delayed:
                     delayed = False
@@ -182,7 +197,7 @@ def self_test():
             return open(path).read().splitlines() if os.path.exists(path) else []
 
         def clear():
-            for name in ("started", "tools", "args", "ports", "mobilecli", "pids", "env", "home"):
+            for name in ("started", "tools", "args", "ports", "mobilecli", "pids", "env", "home", "lists"):
                 if os.path.exists(os.path.join(tmp, name)):
                     os.remove(os.path.join(tmp, name))
 
@@ -282,6 +297,33 @@ def self_test():
         assert r.returncode == 4 and f"xcrun simctl launch {dev}" in r.stderr and read("mobilecli"), r
         r = run(click, "{}", FAKE_PORT="4,1", FAKE_WARMUP_FAILS="2")  # up after the install, but on a shared port
         assert r.returncode == 1 and "Terminate your own agent" in r.stderr and "won't start" not in r.stderr, r
+        def element(ref, x, y, w, h, **names):
+            return {"ref": ref, "type": "x.Button", "coordinates": {"x": x, "y": y, "width": w, "height": h}, **names}
+
+        screen = json.dumps([element("@e1", 0, 0, 300, 100, identifier="Save"), element("@e2", 10, 10, 40, 20, label="Save"),
+                             element("@e3", 0, 200, 40, 20, text="Delete"), element("@e4", 0, 300, 40, 20, name="Delete"),
+                             {"type": "Other", "coordinates": {"x": 0, "y": 400, "width": 11, "height": 21}, "label": "Bare"}])
+        r = run("tap", '{"label": "Save"}', FAKE_ELEMENTS=screen)  # nested: the innermost, once it holds still
+        assert r.returncode == 0 and '"ref": "@e2"' in r.stdout and read("tools") == [WARM_UP] * 3 + [CLICK], r
+        assert read("ports") == [f"port {dev}"] * 4, r  # guarded before the prompt check, each listing and the click
+        r = run("tap", '{"label": "Bare"}', FAKE_ELEMENTS=screen)  # no ref: the frame's centre
+        assert r.returncode == 0 and '"x": 5.5, "y": 410.5' in r.stdout, r
+        sliding = [json.dumps([element(f"@e{x}", x, 0, 10, 10, label="Go")]) for x in (300, 100)]
+        r = run("tap", '{"label": "Go"}', FAKE_ELEMENTS="\n".join(["[]", *sliding]))  # appears late, then moves
+        assert r.returncode == 0 and '"ref": "@e100"' in r.stdout and read("tools") == [WARM_UP] * 5 + [CLICK], r
+        moving = "\n".join(json.dumps([element(f"@e{x}", x, 0, 10, 10, label="Go")]) for x in range(0, 600, 20))
+        for screens, says in ((moving, "'Go' kept moving for 2 s: tapped nothing"), ("not json", "wasn't JSON: tapped nothing"),
+                              ("[]", "(no named elements)")):
+            r = run("tap", '{"label": "Go"}', FAKE_ELEMENTS=screens, MCP_TIMEOUT="2")
+            assert r.returncode == 1 and says in r.stderr and set(read("tools")) == {WARM_UP}, r
+        for label, says in (("Sav", "no element"), ("Delete", "2 elements")):
+            r = run("tap", json.dumps({"label": label}), "ok", "{}", FAKE_ELEMENTS=screen, MCP_TIMEOUT="2")
+            assert r.returncode == 1 and says in r.stderr and "Delete" in r.stderr, r
+            assert set(read("tools")) == {WARM_UP}, r  # no click, no further tool
+        r = run("tap", '{"label": "Save"}', FAKE_ELEMENTS=screen, FAKE_PORT="0,0,1")  # shared by the time of the click
+        assert r.returncode == 1 and read("tools") == [WARM_UP, WARM_UP], r
+        r = run("ok", "{}", "tap", '{"name": "Save"}')
+        assert r.returncode == 1 and "argument 2" in r.stderr and read("started") == [], r
         r = run(click, "{}", MCP_TIMEOUT="soon")
         assert r.returncode == 1 and "MCP_TIMEOUT" in r.stderr and read("started") == [], r
 
@@ -393,6 +435,8 @@ def main():
             sys.exit(f"mcp.py: argument {n} ({tool}) is not JSON: {e}. Nothing was run.")
         if not isinstance(args, dict):
             sys.exit(f"mcp.py: argument {n} ({tool}) must be a JSON object, like '{{}}'. Nothing was run.")
+        if tool == "tap" and not (list(args) == ["label"] and isinstance(args["label"], str) and args["label"]):
+            sys.exit(f"""mcp.py: argument {n} (tap) takes '{{"label": "…"}}'. Nothing was run.""")
         calls.append((tool, args))
     simulator = os.environ.get("SIMULATOR_BIN") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "simulator")
     guard = True  # until `port` says this is no simulator
@@ -516,8 +560,9 @@ def main():
 
     ids = iter(range(1, 1 << 30))
 
-    def tool_call(tool, args, label, deadline):
-        """Prints the result under [label]; returns whether it failed, or None when it timed out."""
+    def tool_call(tool, args, label, deadline, texts=None):
+        """Prints the result under [label] (or, on success, collects it in texts); returns whether it failed, or None
+        when it timed out."""
         msg = call(next(ids), "tools/call", {"name": tool, "arguments": {"device": device, **args}}, tool, deadline)
         if msg is None:
             print(f"[{label}] no answer within {limit:g} s")
@@ -525,9 +570,14 @@ def main():
         if "error" in msg:
             print(f"[{label}] ERROR {msg['error']}")
             return True
+        failed = bool(msg["result"].get("isError"))
         for part in msg["result"].get("content", []):
-            print(f"[{label}] " + (part.get("text") or f"<{part.get('type')}>"))
-        return bool(msg["result"].get("isError"))
+            text = part.get("text") or f"<{part.get('type')}>"
+            if texts is None or failed:
+                print(f"[{label}] {text}")
+            else:
+                texts.append(text)
+        return failed
 
     def agent_wont_start():
         """Stops the server, asks mobilecli itself to install the agent, and stops with its answer."""
@@ -677,6 +727,72 @@ def main():
             settle_by = until(2)
             time.sleep(0.5)
 
+    def run_tool(tool, args, texts=None):
+        """One guarded tool call; stops when the run or the answer's time is up."""
+        nonlocal guard
+        # before every tool: whatever call starts the agent hides the App (G-SIM-1), and any tool may tap
+        if guard:
+            guard = check_port()
+        if over():
+            ran_out(f"before {tool}")
+        result = tool_call(tool, args, tool, until(limit), texts)
+        if result is None and over():
+            ran_out(f"during {tool}")
+        if result is None:
+            stop(1, f"mcp.py: {tool} gave no answer within {limit:g} s: ran no further tool. Raise $MCP_TIMEOUT "
+                    f"only for a tool that is slow by nature.")
+        return result
+
+    def tap(label):
+        """Taps the element of that name; returns whether the click failed."""
+        def spot(e):
+            c = e["coordinates"]
+            return c["x"] + c["width"] / 2, c["y"] + c["height"] / 2
+
+        def holds(e, point):
+            c = e["coordinates"]
+            return 0 <= point[0] - c["x"] <= c["width"] and 0 <= point[1] - c["y"] <= c["height"]
+
+        def matches(elements):
+            found = []  # smallest first: an element around one already found is the same control
+            for e in sorted((e for e in elements if label in [e.get(k) for k in NAMES]),
+                            key=lambda e: e["coordinates"]["width"] * e["coordinates"]["height"]):
+                if not any(holds(e, spot(f)) for f in found):
+                    found.append(e)
+            return found
+
+        answer_prompts()  # the Depot's own: Save Password? / notifications / status-bar-only, before the listing
+        deadline, last = until(min(limit, SETTLE)), None
+        while True:
+            texts = []
+            if run_tool(WARM_UP, {"format": "json"}, texts):
+                stop(1, f"mcp.py: tap {label!r}: the screen couldn't be listed: tapped nothing, ran no further tool.")
+            try:
+                elements = json.loads(texts[0][texts[0].index("["):])
+            except (ValueError, IndexError):
+                stop(1, f"mcp.py: tap {label!r}: the screen listing wasn't JSON: tapped nothing, ran no further tool. "
+                        f"It began: {''.join(texts)[:200]!r}")
+            found = matches(elements)
+            now = spot(found[0]) if len(found) == 1 else None
+            still = now is not None and now == last
+            # a moving match gets a second listing even when the first one outlasted the deadline
+            if still or time.monotonic() >= deadline and (now is None or last is not None):
+                break
+            last = now
+            time.sleep(0.5)
+        if len(found) != 1:
+            there = [f"  {e['type']} {json.dumps({k: e[k] for k in NAMES if e.get(k)}, ensure_ascii=False)} at "
+                     f"{spot(e)[0]:g},{spot(e)[1]:g}" for e in found or elements if any(e.get(k) for k in NAMES)]
+            head = f"{len(found)} elements apart have" if found else "no element has"
+            stop(1, f"mcp.py: tap {label!r}: {head} that name: tapped nothing, ran no further tool. "
+                    f"{'They are' if found else 'On screen'}:", *there or ["  (no named elements)"])
+        if not still:
+            stop(1, f"mcp.py: tap: {label!r} kept moving for {min(limit, SETTLE):g} s: tapped nothing, ran no further "
+                    f"tool.")
+        x, y = spot(found[0])
+        print(f"[tap] {label!r}: {found[0]['type']} at {x:g},{y:g}")
+        return run_tool(CLICK, {"ref": found[0]["ref"]} if found[0].get("ref") else {"x": x, "y": y})
+
     if call(0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                               "clientInfo": {"name": "mcp.py", "version": "0"}}, "initialize",
             until(limit)) is None:
@@ -688,17 +804,12 @@ def main():
 
     failed = False
     for tool, args in calls:
+        if tool == "tap":
+            failed |= tap(args["label"])
+            continue
         if tool in TAP_TOOLS:
             answer_prompts()
-        # before every tool: whatever call starts the agent hides the App (G-SIM-1), and any tool may tap
-        before_tool(tool)
-        result = tool_call(tool, args, tool, until(limit))
-        if result is None and over():
-            ran_out(f"during {tool}")
-        if result is None:
-            stop(1, f"mcp.py: {tool} gave no answer within {limit:g} s: ran no further tool. Raise $MCP_TIMEOUT "
-                    f"only for a tool that is slow by nature.")
-        failed |= result
+        failed |= run_tool(tool, args)
 
     shutdown()
     sys.exit(1 if failed else 0)
