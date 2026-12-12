@@ -15,22 +15,25 @@ The notes file: a bullet list, one line per user-visible change since the previo
 4000 characters (the API's limit), checked before waiting.
 
 Exits 0 when the build is VALID (and its notes set, with --notes; attached, with --attach), 3 when it is FAILED or
-INVALID, 4 on timeout, 2 on a usage error or a missing, empty or too-long notes file, 1 when bin/asc fails or the
-notes read back differ from the file.
+INVALID, 4 on timeout, 2 on a usage error or a missing, unreadable (not UTF-8), empty or too-long notes file, 1 when
+bin/asc fails, the App cannot be looked up, or the notes read back differ from the file (the build is then not
+attached: run it again).
 Read-only except --notes and --attach. Run it with Bash run_in_background.
-Loads the App's bin/asc.
+No placeholders: the App's App Store Connect id is looked up once at startup from the bundle ID of project.yml's
+`type: application` target (ASC_APP_ID in the environment overrides it). Loads the App's bin/asc.
 """
 import argparse, os, runpy, sys, tempfile, time
 
-APP_ID = "6832317499"
 ASC = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "asc"), run_name="asc")  # the App's bin/asc
-asc = ASC.get("call") or sys.exit("bin/asc is older than this script: copy files/bin/asc again")
+asc, app_id = ASC.get("call"), ASC.get("app_id")
+if not (asc and app_id):
+    sys.exit("bin/asc is older than this script: copy files/bin/asc again")
 POLL_SECONDS = int(os.environ.get("TESTFLIGHT_POLL_SECONDS", "60"))
 NOTES_LIMIT, NOTES_LOCALE = 4000, "en-US"  # whatsNew's maximum length; the locale TestFlight shows
 
 
-def builds_path(build):
-    path = f"/v1/builds?filter[app]={APP_ID}&sort=-uploadedDate&limit=1"
+def builds_path(app, build):
+    path = f"/v1/builds?filter[app]={app}&sort=-uploadedDate&limit=1"
     return path + f"&filter[version]={build}" if build else path
 
 
@@ -65,21 +68,22 @@ def main(argv):
     ap.add_argument("--timeout", type=float, default=45, help="minutes (default 45)")
     a = ap.parse_args(argv)
     notes = None
-    if a.notes:
+    if a.notes is not None:
         if not a.build:  # right after an upload the newest build may still be the previous one: never write there
             print("--notes needs --build")
             return 2
         try:
             notes = open(a.notes, encoding="utf-8").read().strip()
-        except OSError as e:
-            print(f"{a.notes}: {e.strerror or e}")
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"{a.notes}: {getattr(e, 'strerror', None) or e}")
             return 2
         if not notes or len(notes) > NOTES_LIMIT:
             print(f"{a.notes}: {len(notes)} characters; What to Test takes 1 to {NOTES_LIMIT}")
             return 2
+    app = app_id(asc)  # ASC_APP_ID, else looked up once by project.yml's bundle ID
     deadline = time.time() + a.timeout * 60
     while True:
-        data = asc("GET", builds_path(a.build))["data"]
+        data = asc("GET", builds_path(app, a.build))["data"]
         if data:
             build = data[0]
             state = build["attributes"]["processingState"]
@@ -109,6 +113,7 @@ def self_test():
     global POLL_SECONDS
     POLL_SECONDS = 0
     failures = []
+    os.environ["ASC_APP_ID"] = "A1"  # the lookup by bundle ID is bin/asc's, tested there
 
     def builds(*states):
         return [{"data": [{"id": "b1", "attributes": {"version": "42", "processingState": s}}]} for s in states]
@@ -121,7 +126,7 @@ def self_test():
             failures.append("%s: %s\n%s" % (name, "; ".join(errs), out))
         return calls
 
-    newest, b42 = "GET " + builds_path(None), "GET " + builds_path("42")
+    newest, b42 = "GET " + builds_path("A1", None), "GET " + builds_path("A1", "42")
     case("PROCESSING then VALID", {newest: builds("PROCESSING", "VALID")},
          expect=["waiting: build 42 (b1) PROCESSING", "build 42 (b1): VALID"])
     case("INVALID", {b42: builds("INVALID")}, args=["--build", "42"], code=3, expect=["INVALID"])
@@ -175,6 +180,26 @@ def self_test():
         if case("--notes file missing", {}, args=["--build", "42", "--notes", missing], code=2,
                 expect=[missing + ": ", "No such file"]):
             failures.append("--notes file missing: called the API before refusing")
+        if case("--notes ''", {}, args=["--build", "42", "--notes", ""], code=2, expect=["No such file"]):
+            failures.append("--notes '': called the API before refusing")
+        blank, binary = os.path.join(tmp, "blank.txt"), os.path.join(tmp, "binary.txt")
+        open(blank, "w").write(" \n\t\n")
+        open(binary, "wb").write(b"\xff\xfe- not utf-8")
+        if case("--notes empty", {}, args=["--build", "42", "--notes", blank], code=2,
+                expect=["0 characters", "1 to 4000"]):
+            failures.append("--notes empty: called the API before refusing")
+        if case("--notes not UTF-8", {}, args=["--build", "42", "--notes", binary], code=2, expect=[binary + ": "]):
+            failures.append("--notes not UTF-8: called the API before refusing")
+        attach = "PATCH /v1/appStoreVersions/v9/relationships/build"
+        calls = case("--notes and --attach", {b42: builds("VALID"), locs: read_back, patch: None, attach: None},
+                     args=["--build", "42", "--notes", notes, "--attach", "v9"],
+                     expect=["as read back:", "attached to appStoreVersion v9"])
+        if [c[1] for c in calls if c[0] != "GET"] != [patch.split(" ", 1)[1], attach.split(" ", 1)[1]]:
+            failures.append("--notes and --attach: expected the notes PATCH, then the attach PATCH, got %s" % calls)
+        calls = case("--notes mismatch, --attach", {b42: builds("VALID"), locs: stale, patch: None, attach: None},
+                     args=["--build", "42", "--notes", notes, "--attach", "v9"], code=1, expect=["differs"])
+        if any(c[1] == attach.split(" ", 1)[1] for c in calls):
+            failures.append("--notes mismatch, --attach: attached the build anyway")
 
     if failures:
         print("\n".join("FAIL " + f for f in failures))
