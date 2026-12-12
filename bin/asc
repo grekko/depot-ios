@@ -8,15 +8,27 @@
                           urlopen; no real key, no network
 
 The App's other helpers load this file (runpy.run_path) and use call(method, path, body) instead of the CLI,
-and fake(fixtures) and run_main() in their self-tests.
+app_id() for the App's App Store Connect id, and fake(fixtures) and run_main() in their self-tests.
 
 The key never enters the repo. ASC_KEY_ID and ASC_ISSUER_ID come from the environment or from
 ~/.appstoreconnect/config (lines KEY=VALUE); the key itself is ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8.
 Prints the JSON response; exits 1 on an HTTP error. Standard library and openssl only.
 """
 import base64, contextlib, io, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request
+from urllib.parse import quote
 
 CONFIG_DIR = os.path.expanduser("~/.appstoreconnect")
+PROJECT_YML = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "project.yml")
+# No PyYAML here, so project.yml is read by Ruby (YAML is in its standard library): the application target's bundle ID,
+# from settings.configs.Release or settings.base.
+BUNDLE_ID_RB = """require "yaml"; require "date"
+y = YAML.safe_load(File.read(ARGV[0]), permitted_classes: [Date, Time], aliases: true)
+t = (y["targets"] || {}).values.find { |x| x["type"] == "application" } or abort "no target with type: application"
+s = t["settings"] || {}
+id = ((s["configs"] || {})["Release"] || {})["PRODUCT_BUNDLE_IDENTIFIER"] || (s["base"] || {})["PRODUCT_BUNDLE_IDENTIFIER"]
+abort "the application target has no PRODUCT_BUNDLE_IDENTIFIER" unless id
+puts id
+"""
 
 
 def setting(name):
@@ -73,6 +85,24 @@ def call(method, path, body=None):
     return json.loads(text) if text.strip() else None
 
 
+def app_id(request=None):
+    """The App's App Store Connect id: ASC_APP_ID, else looked up (with request, default call) by the bundle ID of
+    project.yml's type: application target. Exits with a message when there is none."""
+    if os.environ.get("ASC_APP_ID"):
+        return os.environ["ASC_APP_ID"]
+    try:
+        run = subprocess.run(["ruby", "-e", BUNDLE_ID_RB, PROJECT_YML], capture_output=True, text=True)
+    except FileNotFoundError:
+        sys.exit("ruby not found: it reads project.yml (or set ASC_APP_ID)")
+    if run.returncode:
+        sys.exit(f"{PROJECT_YML}: {run.stderr.strip()}")
+    bundle_id = run.stdout.strip()
+    # The filter also matches longer identifiers (the extensions'): keep the exact one.
+    found = [a["id"] for a in (request or call)("GET", f"/v1/apps?filter[bundleId]={quote(bundle_id)}&fields[apps]=bundleId")["data"]
+             if a["attributes"]["bundleId"] == bundle_id]
+    return found[0] if found else sys.exit(f"no App Store Connect app has bundle ID {bundle_id} (or set ASC_APP_ID)")
+
+
 def fake(fixtures):
     """For the helpers' self-tests: a stand-in for call() answering `METHOD path` from fixtures (key -> response
     body, or a list of bodies answered in turn, the last one repeating), and the list it logs [method, path, body] to."""
@@ -127,7 +157,53 @@ def self_test():
                                     input=data, capture_output=True)
             assert verify.returncode == 0, f"signature {n} does not verify after conversion: {verify.stdout + verify.stderr}"
     test_call()
+    test_app_id()
     print("self-test OK")
+
+
+def test_app_id():
+    global PROJECT_YML
+    real_yml, real_id = PROJECT_YML, os.environ.pop("ASC_APP_ID", None)
+    lookup = "GET /v1/apps?filter[bundleId]=com.example.fake&fields[apps]=bundleId"
+    # The extension's longer identifier comes first (the filter matches prefixes) and must be skipped.
+    apps = {"data": [{"id": "X0", "attributes": {"bundleId": "com.example.fake.Widget"}},
+                     {"id": "A1", "attributes": {"bundleId": "com.example.fake"}}]}
+
+    def run(fixtures):
+        stub, log = fake(fixtures)
+        try:
+            return app_id(stub), log
+        except SystemExit as e:
+            return str(e.code), log
+
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            PROJECT_YML = os.path.join(tmp, "project.yml")
+            with open(PROJECT_YML, "w") as f:  # the extension first: the application target's ID counts, Release over base
+                f.write("""targets:
+  Widget:
+    type: app-extension
+    settings: {base: {PRODUCT_BUNDLE_IDENTIFIER: com.example.fake.Widget}}
+  Fake:
+    type: application
+    settings:
+      base: {PRODUCT_BUNDLE_IDENTIFIER: com.example.base}
+      configs: {Release: {PRODUCT_BUNDLE_IDENTIFIER: com.example.fake}}
+""")
+            assert run({lookup: apps}) == ("A1", [["GET", lookup.split(" ", 1)[1], None]]), "exact match over prefix"
+            got, log = run({lookup: {"data": [apps["data"][0]]}})
+            assert got.startswith("no App Store Connect app has bundle ID com.example.fake"), got
+            os.environ["ASC_APP_ID"] = "A9"
+            assert run({}) == ("A9", []), "ASC_APP_ID skips the lookup"
+            del os.environ["ASC_APP_ID"]
+            os.remove(PROJECT_YML)
+            got, _ = run({})
+            assert PROJECT_YML in got and "No such file" in got, got
+    finally:
+        PROJECT_YML = real_yml
+        os.environ.pop("ASC_APP_ID", None)
+        if real_id is not None:
+            os.environ["ASC_APP_ID"] = real_id
 
 
 def test_call():

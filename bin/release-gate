@@ -1,16 +1,18 @@
 #!/bin/bash
-# The Release gate (testflight.md step 2): proves a Release Depot.app holds no Debug-only code. It checks every Mach-O
+# The Release gate (testflight.md step 2): proves a Release .app holds no Debug-only code. It checks every Mach-O
 # in the .app (the App, its extensions, dylibs) against bin/release-gate-list.txt (Debug-only texts, symbols, imports
 # and libraries), the bundle (no .storekit, a privacy manifest for the App and for each extension that needs one, the
 # 1024 px icon), Info.plist and the compiler warnings.
 # A Debug build is the control: every Debug-only entry must be found in it, so a typo in the list fails instead of passing.
+# No placeholders: the Xcode project, scheme and .app are named as project.yml's top-level `name` (else the one
+# *.xcodeproj), as in bin/testflight; Ruby reads it (in macOS and CI).
 #   bin/release-gate                  a clean unsigned Release build into build/release-gate, then checks it
 #   bin/release-gate <x.xcarchive>    checks the archive's .app, with symbols from its dSYMs (the archive is stripped);
 #                                     only the Debug build's warnings are checked (bin/testflight archives with -quiet)
 #   bin/release-gate --self-test      checks the gate on tiny compiled fakes; needs cc, nm, otool, plutil, no Xcode
+# XCODEBUILD_JOBS (default 5) is each build's xcodebuild -jobs.
 # Prints one line per check, exits 1 if any fails, and 124 after RELEASE_GATE_MINUTES (default 20).
 # bin/testflight runs it on the archive between archive and export.
-# XCODEBUILD_JOBS (default 5) is each build's xcodebuild -jobs.
 set -euo pipefail
 
 self_test() {
@@ -192,9 +194,22 @@ FAIL    no PrivacyInfo.xcprivacy in V.appex, which imports required-reason APIs:
     if [ "$(/usr/bin/grep -c "^xcodebuild -jobs $2 .* build$" "$t/calls")" = 2 ]; then echo "ok  $1"
     else echo "FAILED  $1"; sed 's/^/    /' "$t/calls"; fail=1; fi
   }
+  printf 'name: Fake\ntargets: {}\n' > "$t/repo/project.yml"
   unset XCODEBUILD_JOBS
   check_jobs jobsdefault 5
   XCODEBUILD_JOBS=3 check_jobs jobsset 3
+  # The name: project.yml's, else the only *.xcodeproj, else an error; the .app is checked at <name>.app.
+  check_name() {
+    rm -f "$t/calls"
+    PATH="$t/build-shims:$PATH" RELEASE_GATE_RUNNING=1 "$t/repo/bin/release-gate" > "$t/out" 2>&1 && code=0 || code=$?
+    if eval "$2"; then echo "ok  $1"; else echo "FAILED  $1"; sed 's/^/    /' "$t/calls" "$t/out" 2>/dev/null; fail=1; fi
+  }
+  check_name "name from project.yml" '/usr/bin/grep -q -e "-project Fake.xcodeproj -scheme Fake " "$t/calls" && /usr/bin/grep -q "Release-iphoneos/Fake.app" "$t/out"'
+  printf 'targets: {}\n' > "$t/repo/project.yml"
+  mkdir "$t/repo/Foo.xcodeproj"
+  check_name "no name: the only *.xcodeproj" '/usr/bin/grep -q -e "-project Foo.xcodeproj -scheme Foo " "$t/calls"'
+  mkdir "$t/repo/Bar.xcodeproj"
+  check_name "no name, two *.xcodeproj: refused before building" '[ $code -eq 1 ] && ! /usr/bin/grep -q "^xcodebuild" "$t/calls" && /usr/bin/grep -q "No name in project.yml" "$t/out"'
   [ $fail -eq 0 ] || exit 1
   echo "self-test OK"
 }
@@ -232,21 +247,28 @@ else
   rm -rf "$dd"
   mkdir -p build
   xcodegen generate --quiet
+  # project.yml's name; without one (xcodegen would have refused), the only *.xcodeproj.
+  name=$(ruby -ryaml -rdate -e 'puts YAML.safe_load(File.read("project.yml"), permitted_classes: [Date, Time], aliases: true)["name"]' 2> /dev/null || true)
+  if [ -z "$name" ]; then
+    projects=(*.xcodeproj)
+    [ ${#projects[@]} -eq 1 ] && [ -d "${projects[0]}" ] || { echo "No name in project.yml and not exactly one *.xcodeproj here." >&2; exit 1; }
+    name=${projects[0]%.xcodeproj}
+  fi
   build() {
     echo "Building $1 ($2)"
-    xcodebuild -jobs "${XCODEBUILD_JOBS:-5}" -project 'Depot.xcodeproj' -scheme 'Depot' -configuration "$1" -destination 'generic/platform=iOS' \
+    xcodebuild -jobs "${XCODEBUILD_JOBS:-5}" -project "$name.xcodeproj" -scheme "$name" -configuration "$1" -destination 'generic/platform=iOS' \
       CODE_SIGNING_ALLOWED=NO -derivedDataPath "$dd" -clonedSourcePackagesDirPath build/SourcePackages build > "$2" 2>&1 \
       || { /usr/bin/grep -E 'error:|\*\* BUILD' "$2" | tail -20; echo "$1 build failed: $2" >&2; exit 1; }
   }
   if [ -z "$archive" ]; then
     build Release build/release-gate-release.log
-    app=$dd/Build/Products/Release-iphoneos/'Depot'.app
+    app=$dd/Build/Products/Release-iphoneos/$name.app
     logs=(build/release-gate-release.log)
   else
-    app=$archive/Products/Applications/'Depot'.app
+    app=$archive/Products/Applications/$name.app
   fi
   build Debug build/release-gate-debug.log
-  dapp=$dd/Build/Products/Debug-iphoneos/'Depot'.app
+  dapp=$dd/Build/Products/Debug-iphoneos/$name.app
   logs+=(build/release-gate-debug.log)
 fi
 for d in "$app" "$dapp"; do [ -d "$d" ] || { echo "Missing: $d" >&2; exit 1; }; done
