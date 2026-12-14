@@ -24,8 +24,8 @@ Rules:
   Mac-wide, so the cap counts every booted simulator on the Mac, any Project's, the user's Demo simulator included.
   Count and boot run under one flock on SIMULATOR_LOCK (default ~/Library/Caches/bin-simulator.lock), so two Sessions
   can't both pass at the cap. A simulator booted outside this script is counted, but takes no lock.
-- Two agents can share one port (mobilecli picks 13001-13200 at random and its free-port check misses the other's
-  127.0.0.1 bind); mobile-mcp then reads and taps the other simulator. Terminate only your own agent.
+- Two agents can share one port (mobilecli before 1.0.27, G-SIM-13; it picks 13001-13200 at random and its free-port
+  check misses the other's 127.0.0.1 bind); mobile-mcp then reads and taps the other simulator. Terminate only your own agent.
 - A runtime can be listed as available and still fail `simctl create` ("runtime path not found"): create tries the
   next runtime, and reuses an existing simulator only when its runtime is available (and is SIMULATOR_RUNTIME, when
   set). An App whose tap coordinates were measured on one runtime pins it with SIMULATOR_RUNTIME (a newly installed
