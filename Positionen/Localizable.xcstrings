@@ -34,17 +34,14 @@
     "widget.empty" : {
       "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Keine Positionen" } } }
     },
-    "widget.key" : {
-      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Schlüssel" } } }
-    },
     "widget.name" : {
       "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Positionen" } } }
     },
-    "widget.needsKey" : {
-      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Schlüssel fehlt oder falsch" } } }
+    "widget.needsAccess" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Zugang fehlt" } } }
     },
-    "widget.needsKey.detail" : {
-      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Lange drücken › Widget bearbeiten" } } }
+    "widget.needsAccess.detail" : {
+      "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Tippen, um den Schlüssel einzusetzen" } } }
     },
     "widget.offline" : {
       "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Depot nicht erreichbar" } } }

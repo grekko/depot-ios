@@ -1,4 +1,3 @@
-import AppIntents
 import DepotKit
 import SwiftUI
 import WidgetKit
@@ -12,10 +11,10 @@ struct PositionenBundle: WidgetBundle {
 }
 
 /// The Positionen-Widget (docs/spec/widget.md): the Depot's most valuable positions from the Widget-API and how far
-/// each is up or down. A tap just opens the app.
+/// each is up or down. A tap just opens the app, or the Widget access screen when the token is missing.
 struct PositionenWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "Positionen", intent: SchluesselIntent.self, provider: Provider()) { entry in
+        StaticConfiguration(kind: "Positionen", provider: Provider()) { entry in
             // Always pure black and dark, whatever the Home Screen's appearance: the Main Operator's eyes need the contrast.
             PositionenView(entry: entry)
                 .environment(\.colorScheme, .dark)
@@ -29,25 +28,14 @@ struct PositionenWidget: Widget {
     }
 }
 
-/// Long-press › Widget bearbeiten: the Schlüssel is the Depot's Widget-Token, pasted once.
-struct SchluesselIntent: WidgetConfigurationIntent {
-    static let title = LocalizedStringResource("widget.name", defaultValue: "Positionen")
-    static let description = IntentDescription(
-        LocalizedStringResource("widget.description",
-                                defaultValue: "Die wertvollsten Positionen und wie weit sie im Plus oder Minus sind."))
-
-    @Parameter(title: LocalizedStringResource("widget.key", defaultValue: "Schlüssel"))
-    var schluessel: String?
-}
-
 struct Entry: TimelineEntry {
-    enum Problem { case needsKey, stale }
+    enum Problem { case needsAccess, stale }
     var date = Date.now
     var summary: WidgetSummary?
     var problem: Problem?
 }
 
-struct Provider: AppIntentTimelineProvider {
+struct Provider: TimelineProvider {
     /// Release always asks depot.grekko.de; Debug reads `DepotBaseURL` from Info.plist (build setting
     /// `DEPOT_BASE_URL`), so a simulator build can point at bin/stub-server. The widget can't read the app's defaults.
     static let api: WidgetAPI = {
@@ -62,30 +50,34 @@ struct Provider: AppIntentTimelineProvider {
     /// The last good answer, in the extension's own defaults: WidgetKit never hands back the previous entry.
     static let lastKey = "letzteAntwort"
 
+    /// What a locked iPhone shows (entitlement `NSFileProtectionComplete`): a made-up `.sample`, never the cache.
     func placeholder(in context: Context) -> Entry { Entry(summary: .sample) }
 
-    func snapshot(for configuration: SchluesselIntent, in context: Context) async -> Entry {
-        context.isPreview ? Entry(summary: .sample) : await entry(for: configuration)
+    func getSnapshot(in context: Context, completion: @escaping @Sendable (Entry) -> Void) {
+        if context.isPreview { return completion(Entry(summary: .sample)) }
+        Task { completion(await entry()) }
     }
 
     /// A second entry at the next local midnight, so the footer gains its date (PW-10) even when iOS doesn't reload.
-    func timeline(for configuration: SchluesselIntent, in context: Context) async -> Timeline<Entry> {
-        let entry = await entry(for: configuration)
-        var midnight = entry
-        midnight.date = WidgetSummary.nextMidnight(after: entry.date)
-        return Timeline(entries: [entry, midnight], policy: .after(.now.addingTimeInterval(15 * 60)))
+    func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<Entry>) -> Void) {
+        Task {
+            let entry = await entry()
+            var midnight = entry
+            midnight.date = WidgetSummary.nextMidnight(after: entry.date)
+            completion(Timeline(entries: [entry, midnight], policy: .after(.now.addingTimeInterval(15 * 60))))
+        }
     }
 
-    func entry(for configuration: SchluesselIntent) async -> Entry {
+    func entry() async -> Entry {
         let api = Self.api
-        guard let request = api.request(key: configuration.schluessel) else { return Entry(problem: .needsKey) }
-        let answer = try? await URLSession.shared.data(for: request)
+        guard let request = api.request(Keychain.shared.apiToken) else { return Entry(problem: .needsAccess) }
+        let answer = try? await URLSession.shared.data(for: request, delegate: NoRedirects())
         switch api.outcome(data: answer?.0, response: answer?.1) {
         case .summary(let summary):
             UserDefaults.standard.set(answer?.0, forKey: Self.lastKey)
             return Entry(summary: summary)
-        case .needsKey:
-            return Entry(problem: .needsKey)
+        case .needsAccess:
+            return Entry(problem: .needsAccess)
         case .keepLast:
             let last = UserDefaults.standard.data(forKey: Self.lastKey).flatMap { try? WidgetSummary.decode($0) }
             return Entry(summary: last, problem: .stale)
@@ -123,9 +115,11 @@ struct PositionenView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        if entry.problem == .needsKey {
-            Message(title: String(localized: "widget.needsKey", defaultValue: "Schlüssel fehlt oder falsch"),
-                    detail: String(localized: "widget.needsKey.detail", defaultValue: "Lange drücken › Widget bearbeiten"))
+        if entry.problem == .needsAccess {
+            // A tap opens the Widget access screen (WA-1); the other states just open the app.
+            Message(title: String(localized: "widget.needsAccess", defaultValue: "Zugang fehlt"),
+                    detail: String(localized: "widget.needsAccess.detail", defaultValue: "Tippen, um den Schlüssel einzusetzen"))
+                .widgetURL(AppLink.widgetAccess)
         } else if let summary = entry.summary {
             VStack(alignment: .leading, spacing: family == .systemSmall ? 5 : 3) {
                 let rows = summary.rows(limit: Self.limit)

@@ -73,7 +73,7 @@ Ordered so you can work through the sign-in first, then the in-app checks, then 
 - **First build:** 1.0 (152).
 - **Depot:** Widget-API, live on the NAS.
 - **Why open:** No pass recorded on the iPad.
-- **Steps:** On the iPad Home Screen, add the Positionen-Widget: only the medium size is offered; with the Schlüssel set it shows the positions.
+- **Steps:** On the iPad Home Screen, add the Positionen-Widget: only the medium size is offered; with the Schlüssel set on Widget-Zugang it shows the positions.
 
 ### Check 13. Small Positionen-Widget (PW-1, PW-4, PW-7, PW-8, PW-9)
 
@@ -82,7 +82,7 @@ Ordered so you can work through the sign-in first, then the in-app checks, then 
 - **Depot:** Widget-API, live on the NAS.
 - **Why open:** Open again after the small widget's layout changed on 2026-12-04 (`71e0505`, PW-9) after the last pass on build 1.0 (86).
 - **Previous passes:** 2026-11-11 on build 1.0 (43) (old "/ 2 % 🔒" form; cyan/orange colours liked); 2026-11-13 on build 1.0 (74) (old "/ 2 % 🔒" form; lock readable); 2026-11-13 on build 1.0 (86).
-- **Steps:** On the Home Screen, long-press › Bearbeiten › Widget hinzufügen › Depot › Positionen, add the small one. It shows "Schlüssel fehlt oder falsch". Long-press it › Widget bearbeiten, paste the Widget-Token from the Scriptable script into Schlüssel, close the sheet: the top 5 positions show, one line each with nothing wrapped, a security held in both depots as two rows with the same ticker and no "SC" / "ING", the same whole-euro figures and percents as the Depot's Portfolio tab, a Scalable position with an open sell order as "+1,3 %" and "2,0 % 🔒" right-aligned in its own column, no "/", no figure smaller than 10 pt, a missing one as "–" (PW-4, PW-8, PW-9). Tap it: the Depot-App opens.
+- **Steps:** On the Home Screen, long-press › Bearbeiten › Widget hinzufügen › Depot › Positionen, add the small one. It shows "Zugang fehlt". Tap it: Widget-Zugang opens. On the Mac, Terminal.app: `security find-generic-password -s depot-widget-api-token -w | pbcopy`; on the iPhone tap Einsetzen, then on the Mac `pbcopy </dev/null`; close the sheet: the top 5 positions show, one line each with nothing wrapped, a security held in both depots as two rows with the same ticker and no "SC" / "ING", the same whole-euro figures and percents as the Depot's Portfolio tab, a Scalable position with an open sell order as "+1,3 %" and "2,0 % 🔒" right-aligned in its own column, no "/", no figure smaller than 10 pt, a missing one as "–" (PW-4, PW-8, PW-9). Tap it: the Depot-App opens.
 
 ### Check 14. Medium Positionen-Widget (PW-1)
 
@@ -100,7 +100,7 @@ Ordered so you can work through the sign-in first, then the in-app checks, then 
 - **Depot:** Widget-API, live on the NAS.
 - **Why open:** The date after a night offline has not been checked yet.
 - **Previous passes:** 2026-11-11 on build 1.0 (43) (before small's own stale line and PW-10); 2026-11-15 on build 1.0 (98) (all except the date after a night offline).
-- **Steps:** With a small and a medium widget: Airplane mode on, wait for the next refresh (or change the Schlüssel and back): the positions stay; medium's footer reads "17:04 · nicht aktualisiert" next to its total, small shows "nicht aktualisiert" in yellow above "17:04" and the total, nothing cut. Leave Airplane mode on overnight: next morning both show the date, "13.11. 17:04". Airplane mode off: the next refresh drops "nicht aktualisiert" and, when the Depot answered today, the date.
+- **Steps:** With a small and a medium widget: Airplane mode on, wait for the next refresh (or put a wrong Schlüssel on Widget-Zugang and the right one again): the positions stay; medium's footer reads "17:04 · nicht aktualisiert" next to its total, small shows "nicht aktualisiert" in yellow above "17:04" and the total, nothing cut. Leave Airplane mode on overnight: next morning both show the date, "13.11. 17:04". Airplane mode off: the next refresh drops "nicht aktualisiert" and, when the Depot answered today, the date.
 
 ### Check 23. Limitnähe Start-Token registration and refresh (LN-7)
 

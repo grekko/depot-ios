@@ -57,15 +57,14 @@ Copy approved 2026-12-05 (Main Operator: "Approve all 15 rows as they are", Need
 
 | Key | Text | Where |
 |---|---|---|
-| `widget.name` | Positionen | Widget gallery, Widget bearbeiten |
-| `widget.description` | Die wertvollsten Positionen und wie weit sie im Plus oder Minus sind. | Widget gallery, Widget bearbeiten |
-| `widget.key` | Schlüssel | Widget bearbeiten, the token field |
-| `widget.needsKey` | Schlüssel fehlt oder falsch | Widget, no or wrong Schlüssel |
-| `widget.needsKey.detail` | Lange drücken › Widget bearbeiten | Widget, under it |
+| `widget.name` | Positionen | Widget gallery |
+| `widget.description` | Die wertvollsten Positionen und wie weit sie im Plus oder Minus sind. | Widget gallery |
 | `widget.offline` | Depot nicht erreichbar | Widget, offline and no earlier answer |
 | `widget.offline.detail` | Neuer Versuch in 15 Minuten | Widget, under it |
 | `widget.empty` | Keine Positionen | Widget, the Depot sends none |
 | (missing value) | – | Widget, the en dash as the Depot's `Fmt` (Depot ADR 0015 rule 7) |
+
+`widget.key`, `widget.needsKey` and `widget.needsKey.detail` are gone since 2026-12-16: the Schlüssel is pasted on Widget-Zugang (see 2026-12-16 below).
 
 ### The Limitnähe Live Activity and its Start-Token (`limitnaehe.md`)
 
@@ -88,3 +87,28 @@ Copy approved 2026-12-10 with ADR 0010 (Main Operator: "Yes to all", grilling Q1
 |---|---|---|
 | `status.label` | Status | Title of the Status tab (AB-16) |
 | `status.label.problems` | Status, Probleme | VoiceOver label of the Status tab with the orange dot, iPhone (AB-18) |
+
+## 2026-12-16
+
+Copy approved 2026-12-16 (Main Operator: "approve the widget wording as is", "approve the Widget-Zugang wording as is").
+
+### The Positionen-Widget without access (`widget.md`, PW-2)
+
+| Key | Text | Where |
+|---|---|---|
+| `widget.needsAccess` | Zugang fehlt | Widget, no Schlüssel or the Depot refuses it |
+| `widget.needsAccess.detail` | Tippen, um den Schlüssel einzusetzen | Widget, under it |
+
+### Widget-Zugang (`widget.md`, WA-1 to WA-3)
+
+| Key | Text | Where |
+|---|---|---|
+| `access.title` | Widget-Zugang | Title of the sheet |
+| `access.body` | Kopiere am Mac den Zugang in die Zwischenablage und setze ihn hier ein. Der Wert bleibt nur im Schlüsselbund dieses iPhones. | Text at the top |
+| `access.token` | Schlüssel | The row's label |
+| `access.stored` | gespeichert | The row's value, with a check mark |
+| `access.missing` | fehlt | The row's value, with a minus sign |
+| `access.saved` | Gespeichert. | Under the paste button after a save |
+| `access.invalid` | Die Zwischenablage enthält keinen Zugang (eine Zeile). | Under the paste button, nothing or more than one line pasted |
+| `access.failed` | Nicht gespeichert: Der Schlüsselbund hat abgelehnt. Bitte erneut einsetzen. | Under the paste button, the Keychain refused |
+| `access.done` | Fertig | Button that closes the sheet |

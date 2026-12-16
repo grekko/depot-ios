@@ -8,5 +8,9 @@
 	<array>
 		<string>webcredentials:depot.grekko.de</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)de.grekko.depot-ios.shared</string>
+	</array>
 </dict>
 </plist>

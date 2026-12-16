@@ -1,6 +1,7 @@
 import DepotKit
 @preconcurrency import HotwireNative
 import SafariServices
+import SwiftUI
 import UIKit
 import WebKit
 
@@ -262,6 +263,16 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             show(target)
         } else {
             preloadNext()  // nothing held to open: preloading may go on (it waited while a held target was to be routed)
+        }
+    }
+
+    /// Widget-Zugang as a sheet over whatever is on screen (spec WA-1). On the next turn of the run loop: at a cold
+    /// launch the window's root has only just been set, and UIKit refuses a presentation before it is in the window.
+    func showWidgetAccess() {
+        DispatchQueue.main.async { [weak self] in
+            guard let presenter = self?.topController(),
+                  !(presenter is UIHostingController<WidgetAccessView>) else { return }
+            presenter.present(UIHostingController(rootView: WidgetAccessView()), animated: true)
         }
     }
 
