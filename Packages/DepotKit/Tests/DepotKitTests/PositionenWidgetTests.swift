@@ -247,9 +247,9 @@ struct WidgetAPITests {
         #expect(api.outcome(data: Data(), response: response(429, url: widget)) == .keepLast)
         #expect(api.outcome(data: Data(), response: response(502, url: widget)) == .keepLast)
         #expect(api.outcome(data: nil, response: nil) == .keepLast)
-        // Access answering instead (bypass broken): URLSession followed the redirect to its login page.
-        let access = URL(string: "https://grekko.cloudflareaccess.com/cdn-cgi/access/login/depot.grekko.de")!
-        #expect(api.outcome(data: Data("<html>".utf8), response: response(200, url: access, type: "text/html")) == .keepLast)
+        // The Depot's login page answering instead (the widget path is not public): URLSession followed the redirect to it.
+        let login = URL(string: "https://depot.grekko.de/session/new")!
+        #expect(api.outcome(data: Data("<html>".utf8), response: response(200, url: login, type: "text/html")) == .keepLast)
         #expect(api.outcome(data: Data("{}".utf8), response: response(200, url: widget, type: json)) == .keepLast)
     }
 }

@@ -304,7 +304,7 @@ struct HeldTargetTests {
     @Test func itsOwnPageClearsIt() {
         var held = HeldTarget()
         held.hold(charts)
-        #expect(held.pageLoaded(charts, sheetUp: false) == nil)
+        #expect(held.pageLoaded(charts) == nil)
         #expect(held.url == nil)
     }
 
@@ -317,7 +317,7 @@ struct HeldTargetTests {
         held.routed()
         #expect(!held.waiting)
         held.hold(status)
-        #expect(held.pageLoaded(charts, sheetUp: false) == status)
+        #expect(held.pageLoaded(charts) == status)
         #expect(!held.waiting)
     }
 
@@ -326,52 +326,35 @@ struct HeldTargetTests {
         var held = HeldTarget()
         held.hold(charts)
         held.hold(verlierer)
-        #expect(held.pageLoaded(verlierer, sheetUp: false) == nil)
+        #expect(held.pageLoaded(verlierer) == nil)
         #expect(held.url == nil)
     }
 
-    /// QA's case: Charts held through Access and routed by the new tab bar, then Verlierer opened before any page
-    /// loaded. Charts' page loads first (one Basic answer serves both tabs): Verlierer is on its way, not opened twice.
+    /// QA's case: Charts held through the login screen and routed by the new tab bar, then Verlierer opened before any page
+    /// loaded. Charts' page loads first (both tabs' first pages): Verlierer is on its way, not opened twice.
     @Test func aRoutedTargetWaitsForItsOwnPage() {
         var held = HeldTarget()
         held.hold(charts)
         held.routed()
         held.hold(verlierer)
         held.routed()
-        #expect(held.pageLoaded(charts, sheetUp: false) == nil)
+        #expect(held.pageLoaded(charts) == nil)
         #expect(held.url == verlierer)
-        #expect(held.pageLoaded(verlierer, sheetUp: false) == nil)
+        #expect(held.pageLoaded(verlierer) == nil)
         #expect(held.url == nil)
     }
 
-    /// Another page loaded (the one the Basic sheet was answered for): the held target opens now, once.
+    /// Another page loaded (not the target's own): the held target opens now, once.
     @Test func anotherPageOpensIt() {
         var held = HeldTarget()
         held.hold(charts)
-        #expect(held.pageLoaded(status, sheetUp: false) == charts)
-        #expect(held.pageLoaded(status, sheetUp: false) == nil)
-    }
-
-    /// While the Basic sheet is up, opening would take it away unanswered: the target waits for the next page.
-    @Test func waitsWhileTheSheetIsUp() {
-        var held = HeldTarget()
-        held.hold(charts)
-        #expect(held.pageLoaded(status, sheetUp: true) == nil)
-        #expect(held.url == charts)
-        #expect(held.pageLoaded(status, sheetUp: false) == charts)
-    }
-
-    /// The target loaded in one tab while another tab's sheet is up: done, not opened again later.
-    @Test func itsOwnPageClearsItWhileTheSheetIsUp() {
-        var held = HeldTarget()
-        held.hold(charts)
-        #expect(held.pageLoaded(charts, sheetUp: true) == nil)
-        #expect(held.url == nil)
+        #expect(held.pageLoaded(status) == charts)
+        #expect(held.pageLoaded(status) == nil)
     }
 
     @Test func nothingHeldOpensNothing() {
         var held = HeldTarget()
-        #expect(held.pageLoaded(status, sheetUp: false) == nil)
+        #expect(held.pageLoaded(status) == nil)
     }
 }
 
@@ -470,7 +453,7 @@ struct PageRouteTests {
 
 @Suite("Preloading the other web tabs one at a time after sign-in (AB-16, ADR 0009)")
 struct TabPreloaderTests {
-    /// Before any signed-in page has rendered, nothing preloads (one Access / Basic Auth challenge).
+    /// Before any signed-in page has rendered, nothing preloads (the first one may be the login page).
     @Test func waitsUntilASignedInPageHasRendered() {
         var preloader = TabPreloader()
         #expect(preloader.next(tabs: tabs, selected: "/", loaded: ["/"]) == nil)
@@ -521,14 +504,6 @@ struct TabPreloaderTests {
         #expect(preloader.next(tabs: tabs, selected: "/", loaded: ["/", "/charts", "/verlierer"]) == nil)
     }
 
-    /// While the Basic Auth sheet is up, preloading waits so no second challenge opens.
-    @Test func pausesWhileBasicSheetIsUp() {
-        var preloader = TabPreloader()
-        preloader.pageRendered(in: "/")
-        #expect(preloader.next(tabs: tabs, selected: "/", loaded: ["/"], sheetUp: true) == nil)
-        #expect(preloader.next(tabs: tabs, selected: "/", loaded: ["/"], sheetUp: false) == "/charts")
-    }
-
     /// A failed preload doesn't stall the rest or retry the failed tab in a loop.
     @Test func failedPreloadAdvancesToNextTab() {
         var preloader = TabPreloader()
@@ -572,7 +547,7 @@ struct TabPreloaderTests {
         #expect(preloader.next(tabs: tabs, selected: "/charts", loaded: ["/", "/charts"]) == "/verlierer")
     }
 
-    /// An App-Mitteilung held during the Basic sheet, not routed yet: nothing preloads, so its tab isn't preloaded
+    /// An App-Mitteilung held through the login screen, not routed yet: nothing preloads, so its tab isn't preloaded
     /// and then routed again (a second request), and nothing loads next to it. Its own tab rendering then starts.
     @Test func waitsWhileAHeldTargetIsToBeRouted() {
         var preloader = TabPreloader()
@@ -681,5 +656,23 @@ struct TabPreloaderTests {
         #expect(preloader.next(tabs: tabs, selected: "menu", loaded: ["/", "/charts"]) == nil)
         preloader.pageRendered(in: "menu")
         #expect(preloader.next(tabs: tabs, selected: "menu", loaded: ["/", "/charts"]) == "/verlierer")
+    }
+}
+
+@Suite("A landed page and the sign-in (AB-1, AB-9)")
+struct LandingTests {
+    func landing(_ s: String) -> Landing { Landing(URL(string: s)!, base: base) }
+
+    /// The Depot redirects a visit without its session to `/session/new`; that page renders, but proves nothing.
+    @Test func theLoginPageIsNotSignedIn() {
+        #expect(landing("https://depot.grekko.de/") == .signedIn)
+        #expect(landing("https://depot.grekko.de/status?jahr=2025") == .signedIn)
+        #expect(landing("https://depot.grekko.de/session/new") == .login)
+        #expect(landing("https://depot.grekko.de/session/new?x=1") == .login)
+    }
+
+    @Test func aFileOrAnotherSiteSaysNothing() {
+        #expect(landing("https://depot.grekko.de/dokumente/1") == .other)
+        #expect(landing("https://www.onvista.de/session/new") == .other)
     }
 }

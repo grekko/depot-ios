@@ -115,8 +115,7 @@ targets:
         PRODUCT_NAME: Positionen
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
-        # Override for the simulator: xcodebuild … DEPOT_BASE_URL=http://localhost:<port> (never 127.0.0.1: that is
-        # bin/stub-server's fake Access).
+        # Override for the simulator: xcodebuild … DEPOT_BASE_URL=http://localhost:<port> (the stub's host).
         DEPOT_BASE_URL: https://depot.grekko.de
       configs:
         Debug:

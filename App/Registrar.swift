@@ -24,7 +24,6 @@ final class Registrar {
     /// Geräte-Token arrives, or resend what failed (also with notifications off).
     func signedInPageLoaded() {
         Task {
-            await NativeClient.keepAccessCookie()
             let center = UNUserNotificationCenter.current()
             let status = await center.notificationSettings().authorizationStatus.registrationStatus
             switch state.signedInPageLoaded(authorizationStatus: status) {

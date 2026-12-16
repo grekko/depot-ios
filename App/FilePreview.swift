@@ -9,7 +9,7 @@ final class FilePreview: NSObject, QLPreviewControllerDataSource, @preconcurrenc
     private static var current: FilePreview?
     private static var isLoading = false
     private nonisolated static let store = PreviewFileStore()
-    /// The file whose last download got a login answer; the login (AppRouter) clears it. A second login answer for
+    /// The file whose last download got a login answer; the login screen (AppRouter) clears it. A second login answer for
     /// it with no login in between shows `file.failed` instead of reloading again (DF-3).
     static var lastLoginAnswer: URL?
     private let file: URL
@@ -35,7 +35,7 @@ final class FilePreview: NSObject, QLPreviewControllerDataSource, @preconcurrenc
             }
             let result = await NativeClient.download(url)
             guard case .ok(let downloaded, let response) = result else {
-                // A login answer: the page reload runs the missing login step; the next tap opens the file (DF-3).
+                // A login answer: the page reload brings up the login screen; the next tap opens the file (DF-3).
                 if case .needsLogin = result, lastLoginAnswer != url {
                     lastLoginAnswer = url
                     AppRouter.shared.reloadForLogin()

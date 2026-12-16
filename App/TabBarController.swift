@@ -6,7 +6,7 @@ import WebKit
 /// The tab bar (spec AB-16, ADR 0007, ADR 0009, ADR 0010): one tab per link of the Depot's top navigation, then
 /// Status, each with its own Navigator, so a tab keeps its page while another shows. A tab shows only its own page;
 /// every other page shows in the Menü-Sheet, a Navigator of its own presented over the tab bar. Only the selected tab
-/// starts at launch so a cold start meets the Access and Basic Auth challenges once; once the selected tab's signed-in
+/// starts at launch so a cold start meets the Depot's login page once; once the selected tab's signed-in
 /// page has rendered, the other tabs preload one at a time in the background. Not Hotwire's `HotwireTabBarController`:
 /// it fixes its tabs at creation, and the tabs here are rebuilt from the page, keeping each Navigator (ADR 0007).
 @MainActor

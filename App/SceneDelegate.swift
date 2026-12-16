@@ -63,7 +63,7 @@ private final class MenuMessages: NSObject, WKScriptMessageHandler {
 /// Every Navigator's stack. Hotwire calls `dismiss` on a stack at every visit to close the modal it may have
 /// presented (the Exit Order sheet). UIKit hands that to whoever presents: the Menü-Sheet's own stack closed the sheet
 /// at its second page, and a tab's stack, which sees what the tab bar presents, closed the sheet opened after the
-/// Access login (both seen on the simulator, ADR 0010). So a stack closes only its own modal.
+/// login screen (both seen on the simulator, ADR 0010). So a stack closes only its own modal.
 final class DepotNavigationController: HotwireNavigationController {
     /// The Navigator's modal stack (`modalRootViewController`).
     weak var modal: UIViewController?

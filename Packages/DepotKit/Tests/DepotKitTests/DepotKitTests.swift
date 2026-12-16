@@ -29,18 +29,15 @@ struct LinkPolicyTests {
         #expect(dest("https://depot.grekko.de/wertpapiere/DE0007164600") == .app)
     }
 
-    @Test func accessLoginInTheAppsOwnWebView() {
-        #expect(dest("https://grekko.cloudflareaccess.com/cdn-cgi/access/login/depot.grekko.de?redirect_url=%2F") == .accessLogin)
-        #expect(dest("https://depot.grekko.de/cdn-cgi/access/authorized?token=x") == .accessLogin)
-    }
-
-    /// depot.grekko.de shares its Access application with portainer.grekko.de; after the PIN, Access sets its
-    /// cookie through the application's first domain. That hop must stay in the login web view, not open Safari.
-    @Test func accessHopsThroughSiblingDomainsStayInTheLogin() {
-        #expect(dest("https://portainer.grekko.de/cdn-cgi/access/authorized?nonce=815865") == .accessLogin)
-        #expect(dest("https://portainer.grekko.de/") == .external)
-        #expect(dest("https://evilgrekko.de/cdn-cgi/access/authorized") == .external)
-        #expect(dest("http://portainer.grekko.de/cdn-cgi/access/authorized") == .external)
+    /// The Depot's own login page (Depot ADR 0032) is the login screen's, not a tab's; Access's old hosts are just
+    /// other sites now.
+    @Test func ownLoginPageInTheLoginScreen() {
+        #expect(dest("https://depot.grekko.de/session/new") == .login)
+        #expect(dest("https://depot.grekko.de/session/new?return=%2Fcharts") == .login)
+        #expect(dest("https://depot.grekko.de/session") == .app)
+        #expect(dest("https://depot.grekko.de/session/new/x") == .app)
+        #expect(dest("https://grekko.cloudflareaccess.com/cdn-cgi/access/login/depot.grekko.de") == .external)
+        #expect(dest("http://depot.grekko.de/session/new") == .external)
     }
 
     @Test func pdfsAndCSVOpenNatively() {
@@ -118,8 +115,8 @@ struct NativeAPITests {
         #expect(api.classify(response(200, type: "application/json")) == .ok)
         #expect(api.classify(response(200, type: "text/html")) == .needsLogin)
         #expect(api.classify(response(302)) == .needsLogin)
-        #expect(api.classify(response(401, headers: ["WWW-Authenticate": "Basic realm=\"Depot\""])) == .needsLogin)
-        #expect(api.classify(response(200, url: URL(string: "https://grekko.cloudflareaccess.com/")!, type: "text/html")) == .needsLogin)
+        #expect(api.classify(response(401)) == .needsLogin)
+        #expect(api.classify(response(200, url: URL(string: "https://elsewhere.example/")!, type: "text/html")) == .needsLogin)
         #expect(api.classify(response(422, type: "application/json")) == .failed(422))
         #expect(api.classify(nil) == .failed(nil))
     }
@@ -131,14 +128,14 @@ struct NativeAPITests {
     }
 
     @Test func aDownloadAnsweredByALoginStepNeedsLogin() {
-        let access = URL(string: "http://127.0.0.1:3000/cdn-cgi/access/login/localhost?redirect_url=%2Fdokumente%2F1")!
-        #expect(api.classifyDownload(response(302, headers: ["Location": access.absoluteString])) == .needsLogin)
+        let elsewhere = URL(string: "https://elsewhere.example/dokumente/1")!
+        #expect(api.classifyDownload(response(302, headers: ["Location": "https://depot.grekko.de/session/new"])) == .needsLogin)
         #expect(api.classifyDownload(response(301)) == .needsLogin)
-        #expect(api.classifyDownload(response(401, headers: ["WWW-Authenticate": "Basic realm=\"Depot\""])) == .needsLogin)
+        #expect(api.classifyDownload(response(401)) == .needsLogin)
         #expect(api.classifyDownload(response(403, type: "text/html")) == .needsLogin)
         #expect(api.classifyDownload(response(200, type: "text/html; charset=utf-8")) == .needsLogin)
         #expect(api.classifyDownload(response(200, type: "Text/HTML; charset=utf-8")) == .needsLogin)
-        #expect(api.classifyDownload(response(200, url: access, type: "application/pdf")) == .needsLogin)
+        #expect(api.classifyDownload(response(200, url: elsewhere, type: "application/pdf")) == .needsLogin)
     }
 
     @Test func aBrokenDownloadFails() {
@@ -146,28 +143,6 @@ struct NativeAPITests {
         #expect(api.classifyDownload(response(500)) == .failed(500))
         #expect(api.classifyDownload(response(204)) == .failed(204))
         #expect(api.classifyDownload(nil) == .failed(nil))
-    }
-}
-
-@Suite("Anmeldung (AB-2, AB-3, AB-4, AB-5)")
-struct AnmeldungTests {
-    @Test func basicChallengeOfTheDepotOnly() {
-        #expect(Anmeldung.isBasicChallenge(host: "depot.grekko.de", method: NSURLAuthenticationMethodHTTPBasic, base: base))
-        #expect(!Anmeldung.isBasicChallenge(host: "depot.grekko.de", method: NSURLAuthenticationMethodServerTrust, base: base))
-        #expect(!Anmeldung.isBasicChallenge(host: "evil.com", method: NSURLAuthenticationMethodHTTPBasic, base: base))
-    }
-
-    @Test func pageAnswering401NeedsTheSheet() {
-        #expect(Anmeldung.needsBasicLogin(statusCode: 401))
-        #expect(!Anmeldung.needsBasicLogin(statusCode: 404))
-    }
-
-    @Test func jwtExpiry() {
-        // {"alg":"none"}.{"exp":1893456000}.sig
-        let token = "eyJhbGciOiJub25lIn0.eyJleHAiOjE4OTM0NTYwMDB9.sig"
-        #expect(Anmeldung.jwtExpiry(token) == Date(timeIntervalSince1970: 1_893_456_000))
-        #expect(Anmeldung.jwtExpiry("not-a-jwt") == nil)
-        #expect(Anmeldung.jwtExpiry("a.b.c") == nil)
     }
 }
 
@@ -334,12 +309,15 @@ struct PathConfigurationTests {
         let data = try Data(contentsOf: repo.appending(path: "App/path-configuration.json"))
         let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         let rules = json["rules"] as! [[String: Any]]
-        #expect(rules.map { $0["patterns"] as! [String] } == [[".*"], ["/exit-orders/.*"]])
+        #expect(rules.map { $0["patterns"] as! [String] } == [[".*"], ["/exit-orders/.*"], ["/session/new$"]])
         let properties = rules[0]["properties"] as! [String: Any]
         #expect(properties["context"] as? String == "default")
         #expect(properties["pull_to_refresh_enabled"] as? Bool == true)
         let exitOrders = rules[1]["properties"] as! [String: Any]
         #expect(exitOrders["context"] as? String == "modal")
         #expect(exitOrders["pull_to_refresh_enabled"] as? Bool == false)
+        // The Depot's own login page (ADR 0011): inert in the app, which shows it in the login screen.
+        let login = rules[2]["properties"] as! [String: Any]
+        #expect(login["presentation"] as? String == "replace_root")
     }
 }
