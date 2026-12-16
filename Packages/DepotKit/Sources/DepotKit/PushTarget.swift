@@ -27,7 +27,7 @@ public enum PushTarget: Equatable, Sendable {
     }
 
     public func url(base: URL) -> URL {
-        let path = if case .page(let path) = self { path } else { "/status" }
+        let path = if case .page(let path) = self { path } else { DepotTab.statusPath }
         return URL(string: path, relativeTo: base)!.absoluteURL
     }
 }
