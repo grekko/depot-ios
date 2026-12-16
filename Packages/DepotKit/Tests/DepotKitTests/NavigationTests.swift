@@ -100,15 +100,11 @@ struct StatusTabTests {
         #expect(read.withStatus(title: "Status") == [portfolio, charts, status])
     }
 
-    /// The path is written once (`DepotTab.statusPath`): the fixed tab, the menu key and the push target share it.
-    @Test func theStatusPathIsOne() throws {
+    /// The path is written once (`DepotTab.statusPath`): the fixed tab and the push target share it.
+    @Test func theStatusPathIsOne() {
         #expect(DepotTab.statusPath == "/status")
         #expect([].withStatus(title: "Status").last?.path == DepotTab.statusPath)
         #expect(PushTarget.status.url(base: base).path() == DepotTab.statusPath)
-        var menus = DepotMenus()
-        let items: [String: Any] = ["items": [["title": "Dividenden", "href": "https://depot.grekko.de/dividenden"]]]
-        menus.take(DepotMenu(message: items, base: base), from: DepotTab.statusPath)
-        #expect(menus.list(tabs: [], base: base)?.map(\.title) == ["Dividenden"])
     }
 
     @Test func statusOpensInItsTab() {

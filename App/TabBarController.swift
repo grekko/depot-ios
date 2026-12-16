@@ -146,7 +146,7 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
     }
 
     /// What is open over the page: the Menü-Sheet when shown, what is presented over it, and over the tab bar.
-    var presentation: (sheet: Navigator?, overSheet: Bool, overTabBar: Bool) {
+    var openOverPage: (sheet: Navigator?, overSheet: Bool, overTabBar: Bool) {
         let sheet = shownSheet
         return (sheet, sheet?.rootViewController.presentedViewController != nil, presentedViewController != nil)
     }

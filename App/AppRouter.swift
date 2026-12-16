@@ -58,7 +58,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         guard let tabBar else { return }
         let key = tabBar.key(for: url)
         let tabPage = key != TabBarController.sheetKey
-        let (sheet, overSheet, overTabBar) = tabBar.presentation
+        let (sheet, overSheet, overTabBar) = tabBar.openOverPage
         let navigator = tabPage ? tabBar.navigators[key] : sheet
         let top = (navigator?.rootViewController.topViewController as? Visitable)?.currentVisitableURL
         let route = PageRoute(tabPage: tabPage, sheetShown: sheet != nil,
@@ -241,7 +241,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// Something is presented over the page of `navigator`: `PageRoute.presented`.
     private func presentedOver(_ navigator: Navigator) -> Bool {
         guard let tabBar else { return false }
-        let (sheet, overSheet, overTabBar) = tabBar.presentation
+        let (sheet, overSheet, overTabBar) = tabBar.openOverPage
         return PageRoute.presented(proposerIsSheet: navigator === tabBar.navigators[TabBarController.sheetKey],
                                    proposerIsSelectedTab: navigator === tabBar.navigators[tabBar.currentKey],
                                    sheetShown: sheet != nil,
