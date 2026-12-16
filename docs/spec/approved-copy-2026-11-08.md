@@ -90,7 +90,7 @@ Copy approved 2026-12-10 with ADR 0010 (Main Operator: "Yes to all", grilling Q1
 
 ## 2026-12-16
 
-Copy approved 2026-12-16 (Main Operator: "approve the widget wording as is").
+Copy approved 2026-12-16 (Main Operator: "approve the widget wording as is", "approve the Widget-Zugang wording as is").
 
 ### The Positionen-Widget without access (`widget.md`, PW-2)
 
@@ -98,3 +98,17 @@ Copy approved 2026-12-16 (Main Operator: "approve the widget wording as is").
 |---|---|---|
 | `widget.needsAccess` | Zugang fehlt | Widget, no Schlüssel or the Depot refuses it |
 | `widget.needsAccess.detail` | Tippen, um den Schlüssel einzusetzen | Widget, under it |
+
+### Widget-Zugang (`widget.md`, WA-1 to WA-3)
+
+| Key | Text | Where |
+|---|---|---|
+| `access.title` | Widget-Zugang | Title of the sheet |
+| `access.body` | Kopiere am Mac den Zugang in die Zwischenablage und setze ihn hier ein. Der Wert bleibt nur im Schlüsselbund dieses iPhones. | Text at the top |
+| `access.token` | Schlüssel | The row's label |
+| `access.stored` | gespeichert | The row's value, with a check mark |
+| `access.missing` | fehlt | The row's value, with a minus sign |
+| `access.saved` | Gespeichert. | Under the paste button after a save |
+| `access.invalid` | Die Zwischenablage enthält keinen Zugang (eine Zeile). | Under the paste button, nothing or more than one line pasted |
+| `access.failed` | Nicht gespeichert: Der Schlüsselbund hat abgelehnt. Bitte erneut einsetzen. | Under the paste button, the Keychain refused |
+| `access.done` | Fertig | Button that closes the sheet |
