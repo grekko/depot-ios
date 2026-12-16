@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This repo builds the iPhone and iPad App Depot iOS (display name "Depot"): the Depot-App for the Main Operator, bundle `de.grekko.depot-ios`, team `G42DG8HWAK`. It wraps the Depot web app (`~/scm/grekko.depot`, Project "Depot").
+This repo builds the iPhone and iPad App Depot-App (display name "Depot"): the Depot-App for the Main Operator, bundle `de.grekko.depot-ios`, team `G42DG8HWAK`. It wraps the Depot web app (`~/scm/grekko.depot`, Project "Depot").
 
 The App follows the `ios-app-pipeline` skill with only these Stages: Specification, Implementation, TestFlight (Audit, Design System, Journeys and Mockups are skipped: it shows the existing web UI). The current Stage is the `Stage:` line in `README.md`. The agreed v1 plan: `docs/plan.md`.
 
