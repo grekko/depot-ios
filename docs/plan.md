@@ -24,7 +24,7 @@ Not in v1: printing the Jahresbericht, any write over a native API beyond device
 8. Native push registration, no bridge component.
 9. PDFs and CSV: native download plus QuickLook and share sheet.
 10. Jahresbericht printing: out of v1.
-11. Native widget: later. Since 2026-11-10 (Improvement approved by the Main Operator): the Positionen-Widget, a WidgetKit extension reading the Depot's Widget-API with its own Schlüssel (`docs/spec/widget.md`). Whether the Scriptable widget goes is the Main Operator's call after using it.
+11. Native widget: later. Since 2026-11-10 (Improvement approved by the Main Operator): the Positionen-Widget, a WidgetKit extension reading the Depot's Widget-API with its own Schlüssel, pasted once on the Widget-Zugang screen into a shared Keychain, and hidden on a locked iPhone (`docs/spec/widget.md`). Whether the Scriptable widget goes is the Main Operator's call after using it.
 12. Verkaufsvormerkung swipe and Zeitreise: web as is.
 13. Bundle `de.grekko.depot-ios`, display name "Depot", a glass app icon `App/AppIcon.icon` (candlesticks and sparkline; was the Depot's `public/icon.png`).
 14. Native strings German; repo docs English.

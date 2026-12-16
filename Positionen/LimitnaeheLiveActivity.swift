@@ -5,7 +5,8 @@ import WidgetKit
 
 /// The Limitnähe (docs/spec/limitnaehe.md): drawn from what the NAS pushes (Depot ADR 0025); the app never starts,
 /// updates or ends one itself outside its Debug hook. Cyan and orange as the Positionen-Widget, never red or green,
-/// and the words and the sign always carry the meaning too. A tap opens Portfolio.
+/// and the words and the sign always carry the meaning too. A tap opens Portfolio. Every ticker, name and figure is
+/// `.privacySensitive()` (Main Operator, 2026-12-14; provisional until the device test, docs/spec/limitnaehe.md).
 struct LimitnaeheLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LimitnaeheAttributes.self) { context in
@@ -24,6 +25,7 @@ struct LimitnaeheLiveActivity: Widget {
                             Text(context.state.checkedTime())
                                 .font(.system(size: 12).monospacedDigit())
                                 .foregroundStyle(.secondary)
+                                .privacySensitive()
                         } else {
                             LimitnaeheTicker(attributes: context.attributes, state: context.state)
                         }
@@ -34,6 +36,7 @@ struct LimitnaeheLiveActivity: Widget {
                     // Short on purpose: the Island's top corners clip a long line (the full headline is below).
                     Text(context.state.distanceText).font(.system(size: 17, weight: .bold).monospacedDigit())
                         .foregroundStyle(tone.color).lineLimit(1).minimumScaleFactor(0.7)
+                        .privacySensitive()
                         .padding(.trailing, 6)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
@@ -44,6 +47,7 @@ struct LimitnaeheLiveActivity: Widget {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .privacySensitive()
                         } else if let name = context.attributes.displayName {
                             LimitnaeheName(displayName: name, fullName: context.attributes.name)
                         }
@@ -53,12 +57,12 @@ struct LimitnaeheLiveActivity: Widget {
                     .padding(.horizontal, 6)  // the Island's mask cuts glyphs at its rounded edges
                 }
             } compactLeading: {
-                Text(context.attributes.ticker).font(.system(size: 12, weight: .bold)).lineLimit(1)
+                Text(context.attributes.ticker).font(.system(size: 12, weight: .bold)).lineLimit(1).privacySensitive()
             } compactTrailing: {
                 Text(context.state.compactText(stale: context.isStale)).font(.system(size: 12, weight: .bold).monospacedDigit())
-                    .foregroundStyle(tone.color).lineLimit(1).minimumScaleFactor(0.85)
+                    .foregroundStyle(tone.color).lineLimit(1).minimumScaleFactor(0.85).privacySensitive()
             } minimal: {
-                Text(context.attributes.ticker).font(.system(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(context.attributes.ticker).font(.system(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7).privacySensitive()
             }
             .widgetURL(PushTarget.portfolioLink)
             .keylineTint(tone.color)
@@ -130,6 +134,7 @@ struct LimitnaeheTicker: View {
                 .fixedSize()
         }
         .lineLimit(1)
+        .privacySensitive()
     }
 }
 
@@ -146,6 +151,7 @@ struct LimitnaeheName: View {
             .minimumScaleFactor(0.85)
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .accessibilityLabel(fullName.trimmingCharacters(in: .whitespacesAndNewlines))
+            .privacySensitive()
     }
 }
 
@@ -162,6 +168,7 @@ struct LimitnaeheHeadline: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .fixedSize(horizontal: false, vertical: true)
+            .privacySensitive()
     }
 }
 
@@ -187,6 +194,7 @@ struct LimitnaeheGauge: View {
             .foregroundStyle(.secondary)
         }
         .lineLimit(1)
+        .privacySensitive()
     }
 
     private func figure(_ label: String, _ value: String) -> some View {

@@ -27,6 +27,7 @@ targets:
     platform: iOS
     sources:
       - path: App
+      - path: Shared
     dependencies:
       - package: HotwireNative
       - package: DepotKit
@@ -41,6 +42,9 @@ targets:
           - webcredentials:depot.grekko.de
         # No `com.apple.developer.usernotifications.time-sensitive`: skipped 2026-11-11 by the Main Operator,
         # so a time-sensitive App-Mitteilung arrives as a normal one.
+        # The widget's token, shared with the Positionen extension (spec widget.md, decision 1).
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)de.grekko.depot-ios.shared
     info:
       path: App/Info.plist
       properties:
@@ -49,6 +53,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
+        KeychainAccessGroup: $(AppIdentifierPrefix)de.grekko.depot-ios.shared
         # The Limitnähe Live Activity (spec LN-8); the NAS starts it, the app never does outside Debug.
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
@@ -91,11 +96,19 @@ targets:
     platform: iOS
     sources:
       - path: Positionen
+      - path: Shared
     dependencies:
       - package: DepotKit
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
-      - sdk: AppIntents.framework
+    entitlements:
+      path: Positionen/Positionen.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)de.grekko.depot-ios.shared
+        # The widget shows its placeholder instead of the positions while the iPhone is locked (spec WA-8). The
+        # extension also hosts the Limitnähe Live Activity: see docs/spec/widget.md, "Device test".
+        com.apple.developer.default-data-protection: NSFileProtectionComplete
     info:
       path: Positionen/Info.plist
       properties:
@@ -105,6 +118,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Read by Debug builds only (Provider.api); Release always asks depot.grekko.de.
         DepotBaseURL: $(DEPOT_BASE_URL)
+        KeychainAccessGroup: $(AppIdentifierPrefix)de.grekko.depot-ios.shared
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSExtension:

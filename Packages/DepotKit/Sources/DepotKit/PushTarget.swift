@@ -17,8 +17,8 @@ public enum PushTarget: Equatable, Sendable {
         return path
     }
 
-    /// What a tap on the Limitnähe Live Activity opens: Portfolio, the Kursalarm's target (spec LN-6). The only link
-    /// the app takes from outside; anything else is nothing.
+    /// What a tap on the Limitnähe Live Activity opens: Portfolio, the Kursalarm's target (spec LN-6). Besides
+    /// `AppLink.widgetAccess` the only link the app takes from outside; anything else is nothing.
     public static let portfolioLink = URL(string: "depot-ios://portfolio")!
 
     public init?(openURL url: URL) {
@@ -29,5 +29,15 @@ public enum PushTarget: Equatable, Sendable {
     public func url(base: URL) -> URL {
         let path = if case .page(let path) = self { path } else { "/status" }
         return URL(string: path, relativeTo: base)!.absoluteURL
+    }
+}
+
+/// The widget's one link into the app (spec WA-1): `depot-ios://widget-access` opens the Widget access screen.
+public enum AppLink {
+    public static let widgetAccess = URL(string: "depot-ios://widget-access")!
+
+    public static func isWidgetAccess(_ url: URL) -> Bool {
+        url.scheme == widgetAccess.scheme && url.host() == widgetAccess.host() && (url.path().isEmpty || url.path() == "/")
+            && url.query() == nil && url.fragment() == nil
     }
 }

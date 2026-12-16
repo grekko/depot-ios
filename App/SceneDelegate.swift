@@ -13,16 +13,18 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window
         AppRouter.shared.attach(window)
         window.makeKeyAndVisible()
-        // A tap on the Limitnähe while the app is closed arrives here (spec LN-6).
-        openLimitnaehe(connectionOptions.urlContexts)
+        // A tap on the Limitnähe or on the widget's "Zugang fehlt" while the app is closed arrives here (LN-6, WA-1).
+        openLinks(connectionOptions.urlContexts)
     }
 
-    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) { openLimitnaehe(contexts) }
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) { openLinks(contexts) }
 
-    /// The Limitnähe's tap opens Portfolio the way a Kursalarm's does: held until a page has loaded signed in.
-    private func openLimitnaehe(_ contexts: Set<UIOpenURLContext>) {
+    /// The Limitnähe's tap opens Portfolio the way a Kursalarm's does: held until a page has loaded signed in. The
+    /// widget's "Zugang fehlt" opens Widget-Zugang over whatever is on screen.
+    private func openLinks(_ contexts: Set<UIOpenURLContext>) {
         for context in contexts {
             if let target = PushTarget(openURL: context.url) { AppRouter.shared.open(target) }
+            if AppLink.isWidgetAccess(context.url) { AppRouter.shared.showWidgetAccess() }
         }
     }
 

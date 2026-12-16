@@ -31,12 +31,16 @@ The APNs device token the Depot-App registers on the Depot server (NAS), which o
 _Avoid_: Push-Token (that is the Depot's `push_api.token`)
 
 **Positionen-Widget**:
-The Depot-App's own Home Screen widget (a WidgetKit extension, small and medium): the most valuable positions from the Depot's Widget-API and how far each is up or down. Set up once with the Schlüssel; a tap opens the app. Not the Depot's Scriptable widget, which shows the same data.
+The Depot-App's own Home Screen widget (a WidgetKit extension, small and medium): the most valuable positions from the Depot's Widget-API and how far each is up or down. Set up once with the Schlüssel on the Widget-Zugang screen; a tap opens the app. Hides its positions on a locked iPhone. Not the Depot's Scriptable widget, which shows the same data.
 Code: `Positionen/`, `WidgetSummary`, `WidgetAPI`
 _Avoid_: Widget (alone), Depot-Widget
 
+**Widget-Zugang**:
+The app's screen (a sheet, `depot-ios://widget-access`) where the Main Operator pastes the Schlüssel from the clipboard into the shared Keychain; it shows only whether it is stored. Also the Positionen-Widget's state "Zugang fehlt" when it has no Schlüssel or the Depot refuses it.
+Code: `App/WidgetAccessView.swift`, `WidgetAccess`, `Keychain`
+
 **Schlüssel**:
-What the Positionen-Widget's "Widget bearbeiten" sheet calls the Depot's Widget-Token (`widget_api.token`), pasted once on the device.
+The Depot's Widget-Token (`widget_api.token`) as the Positionen-Widget uses it: pasted once on the Widget-Zugang screen, kept in the shared Keychain.
 _Avoid_: Token (alone), Passwort
 
 **Tab**:

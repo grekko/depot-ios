@@ -1,5 +1,6 @@
-import DepotKit
+@testable import DepotKit
 import Foundation
+import Security
 import Testing
 
 /// docs/spec/payloads/widget.json, the same file bin/stub-server serves at /api/v1/widget.
@@ -222,34 +223,86 @@ struct WidgetFormatTests {
 @Suite("Positionen-Widget: request and answer (PW-2, PW-3)")
 struct WidgetAPITests {
     let api = WidgetAPI(base: base)
+    let json = "application/json; charset=utf-8"
+    let widget = URL(string: "https://depot.grekko.de/api/v1/widget")!
 
-    @Test func sendsTheSchluesselAsBearerToken() throws {
-        let request = try #require(api.request(key: " stub\n"))
+    @Test func sendsTheWidgetTokenAsBearerToken() throws {
+        let request = try #require(api.request(" stub\n"))
         #expect(request.url?.absoluteString == "https://depot.grekko.de/api/v1/widget")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer stub")
+        #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Id") == nil)
         #expect(request.timeoutInterval <= 15)
     }
 
-    @Test func noSchluesselNoRequest() {
-        #expect(api.request(key: nil) == nil)
-        #expect(api.request(key: " \n") == nil)
+    @Test func noTokenNoRequest() {
+        #expect(api.request(nil) == nil)
+        #expect(api.request(" \n") == nil)
     }
 
-    @Test func answers() throws {
-        let fixture = try widgetFixture()
-        let json = "application/json; charset=utf-8"
-        let widget = URL(string: "https://depot.grekko.de/api/v1/widget")!
-        guard case .summary(let summary) = api.outcome(data: fixture, response: response(200, url: widget, type: json)) else {
+    @Test func aJSONAnswerIsNewData() throws {
+        guard case .summary(let summary) = api.outcome(data: try widgetFixture(), response: response(200, url: widget, type: json)) else {
             Issue.record("200 should decode"); return
         }
         #expect(summary.positions.count == 5)
-        #expect(api.outcome(data: Data(), response: response(401, url: widget)) == .needsKey)
+    }
+
+    /// 401 is the wrong or unset token; 403 and 3xx the host still behind Access (WA-7).
+    @Test(arguments: [401, 403, 301, 302, 307])
+    func accessIsMissing(status: Int) {
+        #expect(api.outcome(data: Data(), response: response(status, url: widget)) == .needsAccess)
+    }
+
+    @Test func everythingElseKeepsTheLastAnswer() throws {
         #expect(api.outcome(data: Data(), response: response(429, url: widget)) == .keepLast)
         #expect(api.outcome(data: Data(), response: response(502, url: widget)) == .keepLast)
         #expect(api.outcome(data: nil, response: nil) == .keepLast)
-        // The Depot's login page answering instead (the widget path is not public): URLSession followed the redirect to it.
-        let login = URL(string: "https://depot.grekko.de/session/new")!
-        #expect(api.outcome(data: Data("<html>".utf8), response: response(200, url: login, type: "text/html")) == .keepLast)
+        // The fixture under a 200 that isn't JSON (an error page in front of the Depot): the Content-Type check alone.
+        let fixture = try widgetFixture()
+        #expect(api.outcome(data: fixture, response: response(200, url: widget, type: "text/html")) == .keepLast)
+        #expect(api.outcome(data: fixture, response: response(200, url: widget, type: nil)) == .keepLast)
+        // Another host answering.
+        let other = URL(string: "https://grekko.cloudflareaccess.com/")!
+        #expect(api.outcome(data: fixture, response: response(200, url: other, type: json)) == .keepLast)
         #expect(api.outcome(data: Data("{}".utf8), response: response(200, url: widget, type: json)) == .keepLast)
+    }
+}
+
+@Suite("Widget access: the pasted token and its Keychain item (WA-2, WA-3, WA-5)")
+struct WidgetAccessTests {
+    @Test func oneLineIsTheToken() {
+        #expect(WidgetAccess.parse("  abc \n") == "abc")
+        #expect(WidgetAccess.parse("\n abc\r\n\n") == "abc")
+    }
+
+    @Test(arguments: [nil, "", " \n ", "a\nb", "a\n\nb\n"] as [String?])
+    func anythingElseIsNothing(text: String?) {
+        #expect(WidgetAccess.parse(text) == nil)
+    }
+
+    @Test func theItemIsOneGenericPasswordInTheSharedGroup() {
+        let keychain = Keychain(accessGroup: "G42DG8HWAK.de.grekko.depot-ios.shared")
+        let add = keychain.addQuery(.apiToken, "s")
+        #expect(add[kSecClass as String] as? String == kSecClassGenericPassword as String)
+        #expect(add[kSecAttrService as String] as? String == "de.grekko.depot-ios.widget")
+        #expect(add[kSecAttrAccount as String] as? String == "api-token")
+        #expect(add[kSecAttrAccessGroup as String] as? String == "G42DG8HWAK.de.grekko.depot-ios.shared")
+        #expect(add[kSecAttrAccessible as String] as? String == kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
+        #expect(add[kSecValueData as String] as? Data == Data("s".utf8))
+        #expect(keychain.readQuery(.apiToken)[kSecReturnData as String] as? Bool == true)
+        #expect(keychain.readQuery(.apiToken)[kSecValueData as String] == nil)
+    }
+}
+
+@Suite("Widget access: the app's link (WA-1)")
+struct AppLinkTests {
+    @Test func theWidgetsAccessLink() {
+        #expect(AppLink.widgetAccess.absoluteString == "depot-ios://widget-access")
+        #expect(AppLink.isWidgetAccess(AppLink.widgetAccess))
+        #expect(AppLink.isWidgetAccess(URL(string: "depot-ios://widget-access/")!))
+    }
+
+    @Test(arguments: ["depot-ios://portfolio", "depot-ios://widget-access/x", "depot-ios://widget-access?a=1", "https://depot.grekko.de/widget-access", "other://widget-access"])
+    func anyOtherLinkIsNotIt(link: String) {
+        #expect(!AppLink.isWidgetAccess(URL(string: link)!))
     }
 }

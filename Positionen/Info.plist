@@ -22,6 +22,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>DepotBaseURL</key>
 	<string>$(DEPOT_BASE_URL)</string>
+	<key>KeychainAccessGroup</key>
+	<string>$(AppIdentifierPrefix)de.grekko.depot-ios.shared</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
