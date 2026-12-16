@@ -61,7 +61,7 @@ One line per changed security. `path` is `/wertpapiere/<ISIN>` when one security
 
 ## Kit tests
 
-`HeldTarget` (`AM-3`: the newest target wins, opens once, waits while the Basic sheet is up). Parsing `userInfo` into a target (`.page(path)`, `.status`) with every case of `AM-1`, `AM-2`, from the payload files in `docs/spec/payloads/` (`kursalarm.apns` and `analysten.apns` among them), which also feed `xcrun simctl push`. Which tab a target opens in (`[DepotTab].tab(for:)`, `anmeldung-and-browse.md`): `""` and `/` are both Portfolio, the query doesn't count, no tab means the Menü-Sheet; `/status` is the Status tab.
+`HeldTarget` (`AM-3`: the newest target wins, opens once, held through the login screen). Parsing `userInfo` into a target (`.page(path)`, `.status`) with every case of `AM-1`, `AM-2`, from the payload files in `docs/spec/payloads/` (`kursalarm.apns` and `analysten.apns` among them), which also feed `xcrun simctl push`. Which tab a target opens in (`[DepotTab].tab(for:)`, `anmeldung-and-browse.md`): `""` and `/` are both Portfolio, the query doesn't count, no tab means the Menü-Sheet; `/status` is the Status tab.
 
 ## Checked on the simulator
 
