@@ -58,12 +58,11 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         guard let tabBar else { return }
         let key = tabBar.key(for: url)
         let tabPage = key != TabBarController.sheetKey
-        let sheet = tabBar.shownSheet
+        let (sheet, overSheet, overTabBar) = tabBar.openOverPage
         let navigator = tabPage ? tabBar.navigators[key] : sheet
         let top = (navigator?.rootViewController.topViewController as? Visitable)?.currentVisitableURL
         let route = PageRoute(tabPage: tabPage, sheetShown: sheet != nil,
-                              overSheet: sheet?.rootViewController.presentedViewController != nil,
-                              overTabBar: tabBar.presentedViewController != nil,
+                              overSheet: overSheet, overTabBar: overTabBar,
                               pageShown: keepingShown && navigator != nil && DepotTab.isShown(url, top: top))
         switch route {
         case .closeAll:
@@ -106,7 +105,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// no pull to refresh, which fights the swipe down (AB-17, ADR 0010).
     func fit(_ page: DepotWebViewController, into parent: UIViewController) {
         guard let tabBar else { return }
-        if parent === tabBar.navigators[TabBarController.statusPath]?.rootViewController {
+        if parent === tabBar.navigators[DepotTab.statusPath]?.rootViewController {
             let menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
                 done(self?.menuActions() ?? [])
             }])
@@ -217,15 +216,12 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     func handle(proposal: VisitProposal, from navigator: Navigator) -> ProposalResult {
         // Why each route and its order: `ProposalRoute` (DepotKit).
         let url = proposal.url
-        switch ProposalRoute(refresh: proposal.presentation == .refresh, modal: proposal.context == .modal,
-                             presented: presentedOver(navigator),
-                             sameTab: tabBar?.key(for: url) == tabBar?.key(of: navigator)) {
+        let route = ProposalRoute(refresh: proposal.presentation == .refresh, modal: proposal.context == .modal,
+                                  presented: presentedOver(navigator),
+                                  sameTab: tabBar?.key(for: url) == tabBar?.key(of: navigator))
+        switch route {
         case .screenshotAndAccept:
             (navigator.rootViewController.topViewController as? Visitable)?.visitableView.updateScreenshot()
-            if proposal.context == .default {
-                preloader.visitStarted(in: tabBar?.key(of: navigator))
-            }
-            return .accept
         case .closeThenGo:
             DispatchQueue.main.async { [weak self, tabBar] in tabBar?.dismiss(animated: true) { self?.go(url) } }
             return .reject
@@ -237,7 +233,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         if proposal.context == .default {
             preloader.visitStarted(in: tabBar?.key(of: navigator))  // a failed tab loading again holds back the next preload
         }
-        guard proposal.options.action == .replace, proposal.context == .default,
+        guard route == .accept, proposal.options.action == .replace, proposal.context == .default,
               let previous = navigator.rootViewController.topViewController else { return .accept }
         return .acceptCustom(DepotWebViewController(url: proposal.url, replacing: previous))
     }
@@ -245,12 +241,11 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// Something is presented over the page of `navigator`: `PageRoute.presented`.
     private func presentedOver(_ navigator: Navigator) -> Bool {
         guard let tabBar else { return false }
-        let sheet = tabBar.shownSheet
+        let (sheet, overSheet, overTabBar) = tabBar.openOverPage
         return PageRoute.presented(proposerIsSheet: navigator === tabBar.navigators[TabBarController.sheetKey],
                                    proposerIsSelectedTab: navigator === tabBar.navigators[tabBar.currentKey],
                                    sheetShown: sheet != nil,
-                                   overSheet: sheet?.rootViewController.presentedViewController != nil,
-                                   overTabBar: tabBar.presentedViewController != nil)
+                                   overSheet: overSheet, overTabBar: overTabBar)
     }
 
     /// Hotwire reports a cancelled or failed visit as finished too, with the URL it asked for, not the one it landed

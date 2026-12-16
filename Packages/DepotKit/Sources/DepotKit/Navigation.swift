@@ -11,6 +11,9 @@ public struct DepotTab: Hashable, Codable, Sendable {
         self.title = title
     }
 
+    /// The fixed last tab's path, and the Navigator key of its page (ADR 0010).
+    public static let statusPath = "/status"
+
     /// The tabs before any page has been read: the Depot's three.
     public static let initial = [DepotTab(path: "/", title: "Portfolio"), DepotTab(path: "/charts", title: "Charts"),
                                  DepotTab(path: "/verlierer", title: "Losers")]
@@ -70,7 +73,7 @@ extension [DepotTab] {
     /// The tabs read from the page, then Status, fixed and last; a `/status` top link folds into it (spec AB-16,
     /// ADR 0010).
     public func withStatus(title: String) -> [DepotTab] {
-        filter { $0.path != "/status" } + [DepotTab(path: "/status", title: title)]
+        filter { $0.path != DepotTab.statusPath } + [DepotTab(path: DepotTab.statusPath, title: title)]
     }
 
     /// The tab whose page `url` is: same origin, the exact path (`""` is `/`), any query (Jahr, Zeitraum). Nil: the
@@ -125,7 +128,7 @@ public struct DepotMenus: Equatable, Sendable {
 
     /// Takes the menu the page in `key` (a Navigator's identifier) reported (nil: a page without the Depot's nav).
     public mutating func take(_ menu: DepotMenu?, from key: String) {
-        if key == "/status" { status = menu }
+        if key == DepotTab.statusPath { status = menu }
         guard let menu else { return }
         newest = menu
         problems = menu.problems

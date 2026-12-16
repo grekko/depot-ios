@@ -13,7 +13,6 @@ import WebKit
 final class TabBarController: UITabBarController, UITabBarControllerDelegate {
     /// The Menü-Sheet's identifier, which no path can be.
     static let sheetKey = "sheet"
-    static let statusPath = "/status"
     private static let statusTitle = String(localized: "status.label", defaultValue: "Status")
 
     private(set) var depotTabs: [DepotTab] = []  // `tabs` is UIKit's; Status last
@@ -42,7 +41,7 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         view.addSubview(topBarDot)
     }
 
-    private var statusTab: UITab? { tab(forIdentifier: Self.statusPath) }
+    private var statusTab: UITab? { tab(forIdentifier: DepotTab.statusPath) }
 
     /// The top bar's dot follows the Status tab: a tab-list change and a rotation move it.
     override func viewDidLayoutSubviews() {
@@ -139,7 +138,17 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
 
     /// Web tabs that already have a page (shown, routed or preloading).
     var loadedKeys: Set<String> {
-        Set(depotTabs.map(\.path).filter { !(navigators[$0]?.rootViewController.viewControllers.isEmpty ?? true) })
+        Set(depotTabs.map(\.path).filter(hasPage))
+    }
+
+    private func hasPage(_ key: String) -> Bool {
+        !(navigators[key]?.rootViewController.viewControllers.isEmpty ?? true)
+    }
+
+    /// What is open over the page: the Menü-Sheet when shown, what is presented over it, and over the tab bar.
+    var openOverPage: (sheet: Navigator?, overSheet: Bool, overTabBar: Bool) {
+        let sheet = shownSheet
+        return (sheet, sheet?.rootViewController.presentedViewController != nil, presentedViewController != nil)
     }
 
     /// Where `url` shows: its tab, else the Menü-Sheet (spec AB-17, AB-19, AM-1).
@@ -158,9 +167,8 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
     /// Starts the tab `key` with its root URL if it has no page yet; a tab that a route or preload already gave a page
     /// keeps it.
     func start(_ key: String) {
-        guard key != Self.sheetKey, let navigator = navigators[key],
-              navigator.rootViewController.viewControllers.isEmpty else { return }
-        navigator.start()
+        guard key != Self.sheetKey, !hasPage(key) else { return }
+        navigators[key]?.start()
     }
 
     /// Starts the selected web tab if it has no page yet; a tab that a route or preload already gave a page keeps it.
@@ -197,7 +205,7 @@ extension DepotTab {
         case "/charts": "chart.xyaxis.line"
         case "/verlierer": "chart.line.downtrend.xyaxis"
         case "/trades": "arrow.left.arrow.right"
-        case TabBarController.statusPath: "checklist"
+        case DepotTab.statusPath: "checklist"
         default: "doc.text"
         }
     }
