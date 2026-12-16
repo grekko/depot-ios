@@ -1,4 +1,4 @@
-# Depot iOS v1: the agreed plan
+# Depot-App v1: the agreed plan
 
 Agreed with the Main Operator on 2026-11-08 ("yes all" to the 16 questions below, each as recommended). Model: Command Center iOS (`~/scm/command-center-ios`), read-only.
 
@@ -42,6 +42,6 @@ Not in v1: printing the Jahresbericht, any write over a native API beyond device
 | App Store Connect API key | `~/.appstoreconnect/` (`access` skill) | exists |
 | Apple Distribution certificate | Mac keychain | exists |
 | APNs key `2KDWVWC8JA`, Sandbox & Production | `~/.apns/depot/AuthKey_2KDWVWC8JA.p8`, mode 600 | done 2026-11-08; used by the NAS since 19.11.2026 (Depot ADR 0022) |
-| App record "Depot iOS", Apple ID `6832317499` | App Store Connect | done 2026-11-08 |
+| App record "Depot-App", Apple ID `6832317499` | App Store Connect | done 2026-11-08 |
 | App ID, Push capability, App Store profile, TestFlight group, uploads | `bin/asc`, `bin/testflight`; auto mode refuses these writes for Workers | one batch approved by the Main Operator in chat (`todo.md`) |
 | Cloudflare Access for depot.grekko.de: 730 h session (policy `466653d3`), One-time PIN only | Cloudflare | holds already, checked 2026-11-08 |
