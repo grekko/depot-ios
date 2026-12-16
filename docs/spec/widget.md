@@ -14,7 +14,7 @@ Persona: the Main Operator. Screens: the iOS Home Screen with the Positionen-Wid
 4. **A tap opens the app** where it was. No `widgetURL` except on "Zugang fehlt": that one is `depot-ios://widget-access` (WA-1).
 5. **Refresh**: one request per timeline entry, the next one asked for after 15 minutes (iOS decides the real interval). The app reloads all timelines after a paste and nowhere else: the web view changes the data, and the widget's own refresh catches that.
 6. **Answers**: the extension's request never follows a redirect (`Shared/NoRedirects.swift`), so no header, the bearer token included, travels to a redirect target. 401, 403 and any 3xx (a host still behind Access) mean "Zugang fehlt"; a 200 needs a JSON Content-Type from the base host; everything else (429, 5xx, HTML, offline, another host) keeps the last answer.
-7. **Privacy**: the extension's entitlement `com.apple.developer.default-data-protection` = `NSFileProtectionComplete` makes WidgetKit show the placeholder, a made-up `.sample`, instead of the positions while the iPhone is locked (Lock Screen, StandBy, Always On), like a notification preview set to "When Unlocked". The Data Protection capability (Complete) on the extension's bundle ID is switched on by `bin/make-profiles`. `placeholder` and the gallery never show the cache. The extension also hosts the Limitnähe Live Activity: what the entitlement does to it is open until the device test below; if it hides the Live Activity, the Live Activity or the widget moves into its own extension target.
+7. **Privacy**: the extension's entitlement `com.apple.developer.default-data-protection` = `NSFileProtectionComplete` makes WidgetKit show the placeholder, a made-up `.sample`, instead of the positions while the iPhone is locked (Lock Screen, StandBy, Always On), like a notification preview set to "When Unlocked". The Data Protection capability (Complete) on the extension's bundle ID is switched on by `bin/make-profiles`. `placeholder` and the gallery never show the cache. The extension also hosts the Limitnähe Live Activity; the device test below showed it works with the entitlement, so there is no split.
 
 ## Acceptance criteria
 
@@ -45,7 +45,7 @@ The Main Operator's steps: in Terminal.app on the Mac `security find-generic-pas
 
 ## Device test (decision 7)
 
-Run once on the iPhone with a build whose Positionen extension carries the entitlement: `native-api.md`, "Device test, to be done once", in the blueprint `rails-companion-ios`. The Live Activity rows decide whether the extension splits. Result: not run yet.
+Run once on the iPhone with a build whose Positionen extension carries the entitlement: `native-api.md`, "Device test, to be done once", in the blueprint `rails-companion-ios`. The Live Activity rows decide whether the extension splits. Result (Main Operator on the iPhone, 2026-12-16, build 1.0 (284)): "all worked", every row as expected, the Limitnähe Live Activity included. No per-row detail was recorded: not known from this result is what the Live Activity shows while locked with Allow Access When Locked on and off (so whether `.privacySensitive()` does anything there), and the failed-fetch row's cache answer. The Positionen extension stays one target with the entitlement; no split.
 
 ## Kit tests
 
