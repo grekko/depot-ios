@@ -138,8 +138,8 @@ public struct DepotMenus: Equatable, Sendable {
     }
 }
 
-/// An App-Mitteilung's target, held until a page has loaded signed in (spec AM-3): through the Access login, and while
-/// the Basic sheet is up. The newest App-Mitteilung wins.
+/// An App-Mitteilung's target, held until a page has loaded signed in (spec AM-3): through the login screen. The newest
+/// App-Mitteilung wins.
 public struct HeldTarget: Equatable, Sendable {
     public private(set) var url: URL?
     /// The app has routed it (the tab bar is up): it is loading, so another page's load doesn't open it again.
@@ -147,7 +147,7 @@ public struct HeldTarget: Equatable, Sendable {
 
     public init() {}
 
-    /// Held and not routed yet: it opens once the Basic sheet is answered and a page has loaded.
+    /// Held and not routed yet: it opens once a page has loaded.
     public var waiting: Bool { url != nil && !isRouted }
 
     public mutating func hold(_ url: URL) {
@@ -155,23 +155,41 @@ public struct HeldTarget: Equatable, Sendable {
         isRouted = false
     }
 
-    /// The app routed the held target, from the App-Mitteilung itself or from a new tab bar after the Access login.
+    /// The app routed the held target, from the App-Mitteilung itself or from a new tab bar after the login screen.
     public mutating func routed() {
         isRouted = url != nil
     }
 
     /// A page finished loading signed in. Returns the held target when it must open now: not when that page was it,
-    /// not while it is loading already, and not while the Basic sheet is up, since opening would take the sheet away
-    /// unanswered.
-    public mutating func pageLoaded(_ loaded: URL, sheetUp: Bool) -> URL? {
+    /// and not while it is loading already.
+    public mutating func pageLoaded(_ loaded: URL) -> URL? {
         guard let url else { return nil }
         if url == loaded {
             self.url = nil
             return nil
         }
-        guard !sheetUp, !isRouted else { return nil }
+        guard !isRouted else { return nil }
         self.url = nil
         return url
+    }
+}
+
+/// What a page the app landed on says about the sign-in (spec AB-1, AB-9). Only a Depot page proves it: the Depot
+/// answers a visit without its session with a redirect to its login page (Depot ADR 0032), which renders like any page.
+public enum Landing: Equatable, Sendable {
+    /// A Depot page: the notification prompt, preloading and a held App-Mitteilung may go on.
+    case signedIn
+    /// The Depot's login page: the login screen takes over, and the page counts as no sign-in.
+    case login
+    /// A file or another site: no say.
+    case other
+
+    public init(_ url: URL, base: URL) {
+        switch LinkPolicy.destination(of: url, base: base) {
+        case .app: self = .signedIn
+        case .login: self = .login
+        case .file, .external: self = .other
+        }
     }
 }
 
@@ -282,14 +300,14 @@ public struct TabPreloader: Equatable, Sendable {
 
     /// Returns the next web tab path to preload, in `tabs` order, or nil while no page has rendered, the selected tab's
     /// page is still loading (a tab tapped, routed or retried: one request at a time; one that failed isn't), an
-    /// App-Mitteilung is `holding` to be routed (its tab would be preloaded, then routed again), the Basic sheet is up,
+    /// App-Mitteilung is `holding` to be routed (its tab would be preloaded, then routed again),
     /// a preload is already running, or every tab in `tabs` already has a page or was attempted.
-    public mutating func next(tabs: [DepotTab], selected: String, loaded: Set<String>, sheetUp: Bool = false,
+    public mutating func next(tabs: [DepotTab], selected: String, loaded: Set<String>,
                               holding: Bool = false) -> String? {
         let paths = Set(tabs.map(\.path))
         attempted.formIntersection(paths)
         if let current = inFlight, !paths.contains(current) { inFlight = nil }
-        guard !rendered.isEmpty, rendered.contains(selected) || settled.contains(selected), !holding, !sheetUp,
+        guard !rendered.isEmpty, rendered.contains(selected) || settled.contains(selected), !holding,
               inFlight == nil else { return nil }
         guard let tab = tabs.first(where: { !loaded.contains($0.path) && !attempted.contains($0.path) }) else {
             return nil

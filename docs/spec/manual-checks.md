@@ -6,7 +6,16 @@ Install the newest TestFlight build, **1.0 (216)** (2026-12-05), on both devices
 
 ## Open
 
-Ordered so you can work through the in-app checks first, then the iPad, the Positionen-Widget (ending with the overnight check) and finally the Limitnähe test run from the NAS.
+Ordered so you can work through the sign-in first, then the in-app checks, then the iPad, the Positionen-Widget (ending with the overnight check) and finally the Limitnähe test run from the NAS.
+
+### Check 27. Sign in on the Depot's own login page (AB-1 to AB-5, AB-9, AM-3, ADR 0011)
+
+- **Device:** iPhone.
+- **First build:** the first build after this branch's merge.
+- **Depot:** its own login page live (Depot ADR 0032) and Cloudflare Access gone from depot.grekko.de (2026-12-16), both live.
+- **Why open:** Checked on the simulator against `bin/stub-server` only (`docs/spec/anmeldung-and-browse.md`); AutoFill needs the device.
+- **Before:** Put the Depot's password where the phone's AutoFill finds it, for `depot.grekko.de` (1Password or iCloud Keychain; `todo.md`).
+- **Steps:** Install the new TestFlight build over the old one (or delete the app first). Open it: the Depot's login page fills the screen, no tab bar and no notification prompt before you have signed in. Tap the e-mail field: AutoFill offers the saved login; fill it and sign in. Portfolio opens in the tab bar, then the notification prompt: tap Allow. Switch to Charts, Losers and Status: none of them shows the login page. Type a wrong password once: the login page stays, with the Depot's message. Swipe the app away and open it again: Portfolio, no login. Then tap an App-Mitteilung (a Sync, or Kursalarm): its page opens in its tab.
 
 ### Check 22. Native tab bar, Status tab and Menü-Sheet (AB-16 to AB-22, AM-1)
 
@@ -137,7 +146,7 @@ Ordered so you can work through the in-app checks first, then the iPad, the Posi
 - **8. AB-12.** Pull down on any page: it reloads.
   Passed 2026-11-12 on build 1.0 (43).
 
-- **16. DF-3.** Airplane mode on, on Status tap a PDF: the alert "Datei konnte nicht geladen werden."; Airplane mode off, tap it again: the preview opens. The login answer (Access login after an expired Access session, the sheet "Bei Depot anmelden" after `depot_auth` is gone, then the file on the next tap) is simulator-only: on the iPhone, Access lasts 730 h and dropping `depot_auth` means changing the Depot's password (`docs/spec/files.md`).
+- **16. DF-3.** Airplane mode on, on Status tap a PDF: the alert "Datei konnte nicht geladen werden."; Airplane mode off, tap it again: the preview opens. The login answer (the login screen after the session is gone, then the file on the next tap) is simulator-only: on the iPhone, dropping the session means changing the Depot's password (`docs/spec/files.md`).
   Passed 2026-11-16 on build 1.0 (104).
 
 - **25. Open questions of the Handoff.** During a `bin/rails limitnaehe:test` run, answer: (a) The start alert has no `sound`: is the start silent on a locked device? (b) With the app swiped away (force-quit), does the push-to-start still start the activity? (c) Is „Do you want to continue to allow Live Activities from Depot?“ asked, and does „Always Allow“ end it? Write the three answers into the Depot's Handoff report.

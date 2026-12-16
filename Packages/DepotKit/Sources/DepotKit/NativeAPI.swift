@@ -7,7 +7,7 @@ public struct NativeAPI: Sendable {
 
     public enum Result: Equatable, Sendable {
         case ok
-        /// Access or the Depot's Basic Auth answered instead of the endpoint (AB-10).
+        /// The Depot's login answered instead of the endpoint (a redirect to `/session/new`, or 401) (AB-10).
         case needsLogin
         case failed(Int?)
     }
@@ -28,8 +28,8 @@ public struct NativeAPI: Sendable {
         return request
     }
 
-    /// Success only when the Depot itself answered 2xx with JSON or no content. A redirect (to Access), an answer
-    /// from another host, HTML, 401 (Basic Auth) or 403 all mean a login step is missing.
+    /// Success only when the Depot itself answered 2xx with JSON or no content. A redirect (to the login page; redirects
+    /// are not followed), an answer from another host, HTML, 401 or 403 all mean the sign-in is missing.
     public func classify(_ response: HTTPURLResponse?) -> Result {
         guard let response else { return .failed(nil) }
         if response.url?.host() != base.host() { return .needsLogin }
@@ -43,8 +43,8 @@ public struct NativeAPI: Sendable {
         }
     }
 
-    /// A file (PDF, CSV) counts only as a 200 from the Depot that isn't HTML. Another host, a redirect (to Access;
-    /// redirects are not followed), 401 (Basic Auth), 403 or an HTML page mean a login step is missing (DF-3).
+    /// A file (PDF, CSV) counts only as a 200 from the Depot that isn't HTML. Another host, a redirect (to the login
+    /// page; redirects are not followed), 401, 403 or an HTML page mean the sign-in is missing (DF-3).
     public func classifyDownload(_ response: HTTPURLResponse?) -> Result {
         guard let response else { return .failed(nil) }
         if response.url?.host() != base.host() { return .needsLogin }

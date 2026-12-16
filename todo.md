@@ -4,6 +4,7 @@ Only steps nobody else can take. Workers and the Orchestrator do the rest. Tick 
 
 ## Now
 
+- [ ] **Put the Depot's password where the phone's AutoFill finds it, before check 27 in `docs/spec/manual-checks.md`.** The app signs in on the Depot's own login page now (ADR 0011). The password lives only in the Mac's Keychain item `depot-login` (32 random characters): save it in 1Password or iCloud Keychain as a login for `depot.grekko.de`, with the Depot's e-mail address, so AutoFill offers it on the phone.
 - [ ] **Run the open device checks in `docs/spec/manual-checks.md`** on build 1.0 (216): iPhone and iPad checks 22, 23, 24; iPhone (or iPad) check 18; iPhone checks 10, 13, 14, 15, 26; iPad checks 19, 20, 21.
 - [x] **Create the APNs key.** Done 2026-11-08: Key ID `2KDWVWC8JA`, Sandbox & Production, at `~/.apns/depot/AuthKey_2KDWVWC8JA.p8` (mode 600).
 - [x] **Create the app record in App Store Connect.** Done 2026-11-08: "Depot iOS", Apple ID `6832317499`, bundle `de.grekko.depot-ios` (App ID `6M669V7RF2`, Push Notifications on), primary language en-US.

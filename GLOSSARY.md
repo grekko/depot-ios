@@ -23,7 +23,7 @@ The ActivityKit push-to-start token the Depot-App registers on the Depot server 
 _Avoid_: Geräte-Token, Push-Token
 
 **Anmeldung**:
-The Depot-App's one-time two-step login: the Cloudflare Access login in a web view, then a native sheet asking for the Depot's Basic Auth user and password. Afterwards the app holds only the cookies (`CF_Authorization`, `depot_auth`), never the password.
+The Depot-App's login on the Depot's own login page (`/session/new`, Depot ADR 0032): one page in a web view that fills the screen before the tabs exist, e-mail and password, AutoFill offering the password. Afterwards the app holds only the Depot's session cookie, never the password (ADR 0011).
 _Avoid_: Login (alone), Sign-in
 
 **Geräte-Token**:

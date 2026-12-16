@@ -1,7 +1,7 @@
 import Foundation
 
-/// The Positionen-Widget's request to the Widget-API and how it reads the answer. Unlike `/native/*`, this path sits
-/// outside Cloudflare Access and Basic Auth: the Schlüssel (the Depot's Widget-Token) is all it sends.
+/// The Positionen-Widget's request to the Widget-API and how it reads the answer. Unlike `/native/*`, this path needs
+/// no sign-in (no session cookie): the Schlüssel (the Depot's Widget-Token) alone is what it sends.
 public struct WidgetAPI: Sendable {
     public enum Outcome: Equatable, Sendable {
         case summary(WidgetSummary)
