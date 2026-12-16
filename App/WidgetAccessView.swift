@@ -72,7 +72,7 @@ struct WidgetAccessView: View {
             result = .invalid
             return
         }
-        let status = Keychain.shared.write(.apiToken, token)
+        let status = Keychain.shared.write(token)
         stored = Keychain.shared.apiToken != nil
         WidgetCenter.shared.reloadAllTimelines()
         guard status == errSecSuccess else {

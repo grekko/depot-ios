@@ -37,7 +37,7 @@ The Main Operator's steps: in Terminal.app on the Mac `security find-generic-pas
 - **WA-2** Given the clipboard holds one non-empty line (trimmed), when the Main Operator taps Einsetzen, then the app writes `api-token` (update, else add), empties the clipboard, calls `WidgetCenter.shared.reloadAllTimelines()` and shows "Gespeichert.". iOS asks nothing (`PasteButton`).
 - **WA-3** Given two or more lines, or nothing, then nothing is written, the clipboard stays, and "Die Zwischenablage enthält keinen Zugang (eine Zeile)." shows. A Keychain refusal shows "Nicht gespeichert…" and keeps the clipboard.
 - **WA-5** Given the item is stored, when the iPhone is locked after its first unlock, then the extension still reads it.
-- **WA-6** Given a Release build, then neither the app nor the extension logs or shows a value (`bin/release-gate`).
+- **WA-6** Given a Release build, then neither the app nor the extension logs or shows a value: the two log lines in `WidgetAccessView` log only an `OSStatus` and "Widget-Zugang saved".
 - **WA-7** Given a host that answers 403 or a 3xx on the widget path, then the widget shows "Zugang fehlt" too (decision 6).
 - **WA-8** Given the iPhone is locked, then the widget shows its placeholder, not positions (decision 7; device test only: the simulator has no passcode lock).
 
@@ -52,5 +52,7 @@ Run once on the iPhone with a build whose Positionen extension carries the entit
 `Packages/DepotKit/Tests/DepotKitTests/PositionenWidgetTests.swift`: PW-1 to PW-6, PW-8 to PW-10 against the fixture and single positions (formatting, tones, lock, total, time; request and answer classification: 401, 403, 3xx, Content-Type), WA-1 to WA-3 and WA-5 (`WidgetAccess.parse`, the Keychain queries, `AppLink`).
 
 ## Checked on the simulator (2026-11-10, iPhone 17, iOS 26.5, `bin/stub-server`; PW-1, PW-8, PW-9 again 2026-11-13, small and medium, light and dark Home Screen; the ADR 0015 formatting the same day with the fixture and `widget-stress.json`; PW-1, PW-3 and PW-10 2026-11-15, small and medium, fresh and stale, today's and yesterday's `generated_at`, with the fixture and `widget-stress.json`)
+
+2026-12-16 (iPhone 17, iOS 27.3, `bin/stub-server`, small widget): WA-1 by the widget's tap and by `depot-ios://widget-access`; a wrong Schlüssel (401) stays on "Zugang fehlt"; `stub` gives live positions.
 
 PW-1 small and medium, on its black background (the bigger medium footer total of 2026-11-13 with the fixture, `widget-stress.json` ("+20.554 €") and stale; the 5-row small layout of 2026-11-13 also with `docs/spec/payloads/widget-stress.json`: GOOGL in both depots with locks, percents up to "+1.234,6 %", a long name); PW-2 with a wrong Schlüssel; PW-3 with the stub stopped; PW-4, PW-5, PW-6 in the fixture's rows; PW-7. On the iPhone: `manual-checks.md`. 2026-12-03 also on iPad Pro 11-inch (M5), iPadOS 27: PW-1 medium with the fixture, and only medium offered on iPad while an iPhone offers small and medium. 2026-12-04 on iPhone 17, iOS 27, with `docs/spec/payloads/widget-stress.json`: PW-9 in the small widget (light and dark Home Screen) and the medium widget, including a wide four-letter ticker with a lock (AMZN, "12,5 % 🔒"). On iPhone SE (3rd generation), iOS 27, the same day, every ticker next to a lock column is cut to "…", the same as before the fix.

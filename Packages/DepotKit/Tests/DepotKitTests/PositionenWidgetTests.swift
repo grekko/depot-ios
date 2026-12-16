@@ -280,16 +280,16 @@ struct WidgetAccessTests {
     }
 
     @Test func theItemIsOneGenericPasswordInTheSharedGroup() {
-        let keychain = Keychain(accessGroup: "G42DG8HWAK.de.grekko.depot-ios.shared")
-        let add = keychain.addQuery(.apiToken, "s")
+        let keychain = Keychain(accessGroup: "PREFIX.de.grekko.depot-ios.shared")
+        let add = keychain.addQuery("s")
         #expect(add[kSecClass as String] as? String == kSecClassGenericPassword as String)
         #expect(add[kSecAttrService as String] as? String == "de.grekko.depot-ios.widget")
         #expect(add[kSecAttrAccount as String] as? String == "api-token")
-        #expect(add[kSecAttrAccessGroup as String] as? String == "G42DG8HWAK.de.grekko.depot-ios.shared")
+        #expect(add[kSecAttrAccessGroup as String] as? String == "PREFIX.de.grekko.depot-ios.shared")
         #expect(add[kSecAttrAccessible as String] as? String == kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
         #expect(add[kSecValueData as String] as? Data == Data("s".utf8))
-        #expect(keychain.readQuery(.apiToken)[kSecReturnData as String] as? Bool == true)
-        #expect(keychain.readQuery(.apiToken)[kSecValueData as String] == nil)
+        #expect(keychain.readQuery[kSecReturnData as String] as? Bool == true)
+        #expect(keychain.readQuery[kSecValueData as String] == nil)
     }
 }
 
