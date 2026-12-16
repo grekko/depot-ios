@@ -31,7 +31,8 @@
   page with the form fields `email_address` (autocomplete `username`) and `password` (`current-password`); `POST
   /session` with the right pair (STUB_EMAIL, default `depot@example.com`, and STUB_PASSWORD, default `stub`) sets the
   permanent `session_id` cookie and redirects to the return path (`/` by default), a wrong pair redirects back to
-  `/session/new` with an alert. `/native/path_configuration/ios.json` and the widget path are outside the login.
+  `/session/new` with an alert; LOGIN_STATUS=502 makes the login screen's own `/session/new` load (a plain web view, no Depot-App token) answer that status (the NAS down); Hotwire's visit still gets the page. The form is the
+  Depot's (`sessions/new.html.slim`): labels `E-Mail` and `Passwort`, no placeholders. `/native/path_configuration/ios.json` and the widget path are outside the login.
 - GET /api/v1/widget plays the Widget-API outside the login: with
   `Authorization: Bearer stub` (or STUB_WIDGET_KEY) it serves STUB_WIDGET_PAYLOAD (a path, default
   docs/spec/payloads/widget.json), else a bare 401.
@@ -54,7 +55,7 @@ TURBO = os.environ.get("TURBO_JS") or next(iter(
     + sorted(glob.glob(os.path.expanduser(
         "~/.local/share/mise/installs/ruby/*/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js")), reverse=True)), None)
 sessions, earmarks, flash = set(), set(), []
-return_to = ["/"]  # Rails' return_to_after_authenticating
+return_to = ["/"]  # Rails' return_to_after_authenticating; one for all clients (a Rails session holds it), so two clients' sign-ins can swap targets
 kaputt = [0]
 problems = [False]
 ctx = threading.local()  # the request's path, jahr and user agent, for the bar
@@ -145,16 +146,16 @@ class Handler(BaseHTTPRequestHandler):
         return dict(c.strip().split("=", 1) for c in self.headers.get("Cookie", "").split(";") if "=" in c)
 
     def guard(self):
-        """The headers to add when through (none), else the answer was sent already and this is None."""
+        """True when signed in, else the answer (401 or the redirect to the login) was sent already."""
         if self.cookies.get("session_id") in sessions:
-            return []
+            return True
         if self.path.startswith("/native/"):
             self.send(401, b'{"error":"sign in"}', "application/json")
         else:
             if self.command == "GET":
                 return_to[0] = self.path
             self.redirect("/session/new")
-        return None
+        return False
 
     def remember(self):
         url = urlparse(self.path)
@@ -167,10 +168,13 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(url.query)
         if url.path == "/session/new":
             del ctx.path  # the login layout has no Depot bar
-            form = ('<form method="post" action="/session"><p><input name="email_address" type="email" autocomplete="username" '
-                    'placeholder="E-Mail-Adresse" required autofocus style="font-size:16px"></p><p><input name="password" '
-                    'type="password" autocomplete="current-password" placeholder="Passwort" required style="font-size:16px"></p>'
-                    '<button style="font-size:16px">Anmelden</button></form>')
+            if os.environ.get("LOGIN_STATUS") and NATIVE_NAV not in ctx.agent:  # only the login screen's own load (no Depot-App token)
+                return self.send(int(os.environ["LOGIN_STATUS"]), b"Bad Gateway", "text/plain")
+            form = ('<form class="sign-in" method="post" action="/session"><label for="email_address">E-Mail</label>'
+                    '<input id="email_address" name="email_address" type="email" autocomplete="username" required autofocus '
+                    'style="font-size:16px"><label for="password">Passwort</label><input id="password" name="password" '
+                    'type="password" autocomplete="current-password" maxlength="72" required style="font-size:16px">'
+                    '<input type="submit" value="Anmelden" style="font-size:16px"></form>')
             return self.send(200, page("Anmelden", form).encode())
         if url.path == "/turbo.min.js" and TURBO:
             return self.send(200, open(TURBO, "rb").read(), "text/javascript")
@@ -189,8 +193,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, f"top navigation: {','.join(wanted)}\n".encode(), "text/plain")
         if url.path == "/native/path_configuration/ios.json":  # public, as served by the Depot
             return self.send(200, open(os.path.join(ROOT, "App/path-configuration.json"), "rb").read(), "application/json")
-        headers = self.guard()
-        if headers is None:
+        if not self.guard():
             return
         if url.path == "/":
             rows = "".join(
@@ -201,45 +204,45 @@ class Handler(BaseHTTPRequestHandler):
                     '<p><input type="date" name="datum"></p><p><a href="https://www.tradegate.de/">Tradegate</a></p>'
                     '<p><a href="/exit-orders/new">🎯 Exit Order</a></p>'
                     + "<p>Zeile</p>" * 30)
-            return self.send(200, page("Portfolio", body).encode(), headers=headers)
+            return self.send(200, page("Portfolio", body).encode())
         if url.path == "/trades":
             return self.send(200, page("Trades", '<p><a href="/">← Portfolio</a> (a tab\'s page: switches tabs)</p>'
                                        '<p><a href="/trades.csv?jahr=alle">Export</a></p>'
                                        '<p>27.07.2025 PayPal Kauf 10 Stück</p>' + "<p>Zeile</p>" * 30
-                                       + '<p><a href="/trades?jahr=2024">2024</a> (same path: morphs)</p>').encode(), headers=headers)
+                                       + '<p><a href="/trades?jahr=2024">2024</a> (same path: morphs)</p>').encode())
         if url.path == "/trades.csv":
             csv = "Ausführungszeit;Ordernummer;Seite;ISIN\n27.07.2025 10:01;409667591;Kauf;US70450Y1038\n".encode()
-            return self.send(200, csv, "text/csv", [*headers, ("Content-Disposition", 'attachment; filename="ausfuehrungen-alle.csv"')])
+            return self.send(200, csv, "text/csv", [("Content-Disposition", 'attachment; filename="ausfuehrungen-alle.csv"')])
         if url.path == "/status":
             body = ('<form method="post" action="/status/rebuild"><button>Neu aufbauen</button></form>'
                     f'<form method="post" action="/status/pruefung"><button>Prüfung {"grün" if problems[0] else "rot"}</button></form>'
                     '<p><a href="/dokumente/1" target="_blank" rel="noopener">Abrechnung 2025-07-27.pdf</a></p>'
                     '<p><a href="/kaputt">Kaputt</a> (500)</p>')
-            return self.send(200, page("Status", body).encode(), headers=headers)
+            return self.send(200, page("Status", body).encode())
         if url.path == "/kaputt":
             kaputt[0] += 1
             if kaputt[0] % 2:
-                return self.send(500, page("Fehler", "").encode(), headers=headers)
-            return self.send(200, page("Repariert", "<p>Der zweite Versuch lädt.</p>").encode(), headers=headers)
+                return self.send(500, page("Fehler", "").encode())
+            return self.send(200, page("Repariert", "<p>Der zweite Versuch lädt.</p>").encode())
         if url.path == "/verlierer":
             week = query.get("zeitraum") == ["woche"]
             body = ('<p><a href="/verlierer">Heute</a> · <a href="/verlierer?zeitraum=woche">1 Woche</a></p>'
                     f'<p>DAX: <a href="https://wertpapiere.ing.de/Investieren/aktienportrait/DE0007164600" target="_blank" rel="noopener">Stub AG</a> {"−7,9 %" if week else "−3,1 %"}</p>' + "<p>Zeile</p>" * 30)
-            return self.send(200, page("Verlierer", body).encode(), headers=headers)
+            return self.send(200, page("Verlierer", body).encode())
         if url.path == "/charts":
             body = ('<p><a href="/charts/DE0007164600">Stub AG</a> (one chart: opens under ☰)</p>' + "<p>Kurve</p>" * 30
                     + '<p id="US0378331005"><a href="/wertpapiere/US0378331005?zurueck=/charts">Stub Inc.</a> (a share: opens under ☰)</p>'
                     + "<p>Kurve</p>" * 10)
-            return self.send(200, page("Charts", body).encode(), headers=headers)
+            return self.send(200, page("Charts", body).encode())
         if url.path.startswith("/charts/"):
-            return self.send(200, page("Stub AG · Chart", '<p><a href="/charts">← Charts</a></p>').encode(), headers=headers)
+            return self.send(200, page("Stub AG · Chart", '<p><a href="/charts">← Charts</a></p>').encode())
         if url.path in ("/wertpapiere", "/steuern"):
             title = "Wertpapiere" if url.path == "/wertpapiere" else "Steuern &amp; Gebühren"
             body = f'<p>Jahr: <a href="{url.path}?jahr=2024">2024</a> · <a href="{url.path}?jahr=2025">2025</a> · <a href="{url.path}?jahr=alle">alle</a></p>'
-            return self.send(200, page(title, body).encode(), headers=headers)
+            return self.send(200, page(title, body).encode())
         if url.path == "/dividenden":
             body = '<p><a href="https://www.onvista.de/aktien/DE0007164600" target="_blank" rel="noopener">Stub AG</a> 2,10 €</p>'
-            return self.send(200, page("Dividenden", body).encode(), headers=headers)
+            return self.send(200, page("Dividenden", body).encode())
         if url.path.startswith("/wertpapiere/"):
             back = query.get("zurueck", [""])[0]  # the Depot's back_link: to the page the share was opened from, at its row
             label = {"/": "Portfolio", "/charts": "Charts"}.get(urlparse(back).path)
@@ -247,17 +250,17 @@ class Handler(BaseHTTPRequestHandler):
                      else '<p><a href="/wertpapiere">← Wertpapiere</a></p>')
             body = crumb + ('<p>Buy: 28, Hold: 16, Sell: 6 · <a href="https://www.onvista.de/aktien/analysen/DE0007164600" '
                     'target="_blank" rel="noopener">onvista</a></p><p><a href="/exit-orders/new">🎯 Exit Order</a></p>')
-            return self.send(200, page("Stub AG", body).encode(), headers=headers)
+            return self.send(200, page("Stub AG", body).encode())
         if url.path == "/exit-orders/new":
             body = ('<p><a href="/status">Zu Status</a></p>'
                     '<form method="post" action="/exit-orders/fertig"><button>Fertig</button></form>')
-            return self.send(200, page("Exit Order", body).encode(), headers=headers)
+            return self.send(200, page("Exit Order", body).encode())
         if url.path == "/refresh_historical_location":
-            return self.send(200, page("", "").encode(), headers=headers)
+            return self.send(200, page("", "").encode())
         if url.path == "/dokumente/1":
             time.sleep(float(os.environ.get("PAGE_DELAY", 0)))
-            return self.send(200, PDF, "application/pdf", [*headers, ("Content-Disposition", 'inline; filename="Abrechnung 2025-07-27.pdf"')])
-        self.send(404, page("Nicht gefunden", "").encode(), headers=headers)
+            return self.send(200, PDF, "application/pdf", [("Content-Disposition", 'inline; filename="Abrechnung 2025-07-27.pdf"')])
+        self.send(404, page("Nicht gefunden", "").encode())
 
     def do_POST(self):
         self.remember()
@@ -272,8 +275,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect(back, [("Set-Cookie", f"session_id={value}; Path=/; Max-Age=630720000; HttpOnly; SameSite=Lax")])
             flash.append("Falsche E-Mail-Adresse oder Passwort.")
             return self.redirect("/session/new")
-        headers = self.guard()
-        if headers is None:
+        if not self.guard():
             return
         if url.path.startswith("/native/"):
             print(f"  native {url.path} {self.headers.get('Content-Type')} {body.decode(errors='replace')}", flush=True)
