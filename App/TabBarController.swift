@@ -190,12 +190,13 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
 }
 
 extension DepotTab {
-    /// The page has no symbol: the app's own for the Depot's three, one neutral symbol for any other (ADR 0007).
+    /// The page has no symbol: the app's own for the Depot's known tabs, one neutral symbol for any other (ADR 0007).
     var symbol: String {
         switch path {
         case "/": "briefcase"
         case "/charts": "chart.xyaxis.line"
         case "/verlierer": "chart.line.downtrend.xyaxis"
+        case "/trades": "arrow.left.arrow.right"
         case TabBarController.statusPath: "checklist"
         default: "doc.text"
         }
