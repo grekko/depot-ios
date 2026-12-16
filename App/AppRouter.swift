@@ -252,16 +252,12 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
                                    overTabBar: tabBar.presentedViewController != nil)
     }
 
-    /// Hotwire reports a cancelled or failed visit as finished too. A visit the Depot redirected to its login page
-    /// brings up the login screen, and reports from the tab bar it has just replaced, which UIKit lets go a moment
-    /// later: it must not use up the held target, which the next tab bar opens (spec AM-3).
+    /// Hotwire reports a cancelled or failed visit as finished too, with the URL it asked for, not the one it landed
+    /// on, so a redirect to the login page can't be seen here: `pageRendered` and the route handler bring the login
+    /// screen back. A report from the tab bar the login screen has just replaced, which UIKit lets go a moment later,
+    /// must not use up the held target, which the next tab bar opens (spec AM-3).
     func requestDidFinish(at url: URL) {
-        guard tabBar != nil else { return }
-        switch AppConfig.landing(of: url) {
-        case .login: showLogin(); return
-        case .other: return
-        case .signedIn: break
-        }
+        guard tabBar != nil, AppConfig.landing(of: url) == .signedIn else { return }
         if let target = held.pageLoaded(url) {
             show(target)
         } else {

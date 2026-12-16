@@ -48,7 +48,19 @@ final class LoginViewController: UIViewController, WKNavigationDelegate {
         check(webView.url)
     }
 
+    /// A non-2xx answer (a 502 while the NAS is down) is no login page: the error view with the retry covers it.
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        if response.isForMainFrame, let status = (response.response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
+            showConnectionError()
+        }
+        return .allow
+    }
+
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        showConnectionError()
+    }
+
+    private func showConnectionError() {
         guard !finished else { return }
         ConnectionErrorView.present(on: self) { [weak self] in
             self?.webView.load(URLRequest(url: AppConfig.loginURL))
