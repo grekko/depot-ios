@@ -116,9 +116,9 @@ Ordered so you can work through the sign-in first, then the in-app checks, then 
 - **Device:** iPhone and iPad.
 - **First build:** 1.0 (171) for Limitnähe, 1.0 (216) for the share name under the ticker.
 - **Depot:** Limitnähe server stage (`bin/rails limitnaehe:test`, Depot ADR 0025, `4569914`, plus `06a254d` for the 30-minute schedule), live on the NAS.
-- **Why open:** Open again only for the new share name under the ticker in build 1.0 (216) (not seen on a device yet).
+- **Why open:** Open for the new share name under the ticker in build 1.0 (216) (not seen on a device yet) and for the Live Activity on a locked iPhone (build 1.0 (284) or later, which has the data-protection entitlement; not confirmed).
 - **Previous pass:** 2026-12-04 on iPhone and iPad (builds 1.0 (171) to (204); start, update to „Limit erreicht“, end and tap opening Portfolio all confirmed).
-- **Steps:** Run `bin/rails limitnaehe:test` with the app closed: the activity starts on the iPhone Lock Screen and Dynamic Island and on the iPad Lock Screen together, updates through near, Limit erreicht, then ends with „Verkaufsorder nicht mehr offen“ (gone from the Island, on the Lock Screen 15 minutes). Tap it on the Lock Screen and in the Island: Portfolio opens, from the background and, after a swipe-away, from a cold start.
+- **Steps:** Run `bin/rails limitnaehe:test` with the app closed: the activity starts on the iPhone Lock Screen and Dynamic Island and on the iPad Lock Screen together, updates through near, Limit erreicht, then ends with „Verkaufsorder nicht mehr offen“ (gone from the Island, on the Lock Screen 15 minutes). Tap it on the Lock Screen and in the Island: Portfolio opens, from the background and, after a swipe-away, from a cold start. Run it once more with the iPhone locked, with Settings › Face ID & Passcode › Allow Access When Locked on and then off, and note whether the Live Activity shows and what it shows; if it is hidden, the Positionen-Widget moves into its own extension (`widget.md`, "Device test"). This check stays open until that is noted.
 
 ## Passed
 
