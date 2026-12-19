@@ -2,20 +2,21 @@
 
 What the simulator against `bin/stub-server` could not prove. A check passed on the simulator is not passed on a device.
 
-Install the newest TestFlight build, **1.0 (216)** (2026-12-05), on both devices: it includes every feature below. Every Depot server prerequisite below is live on the NAS (`depot.grekko.de`). Superseded v1 checks were removed and leave gaps in the numbers on purpose so citations stay stable.
+Install the newest build in TestFlight on both devices: it includes every feature below. Before a check, look at the installed build number in TestFlight on that device: one left on an older build lacks the features and fails their checks. Every Depot server prerequisite below is live on the NAS (`depot.grekko.de`). Superseded v1 checks were removed and leave gaps in the numbers on purpose so citations stay stable.
 
 ## Open
 
 Ordered so you can work through the sign-in first, then the in-app checks, then the iPad, the Positionen-Widget (ending with the overnight check) and finally the Limitnähe test run from the NAS.
 
-### Check 27. Sign in on the Depot's own login page (AB-1 to AB-5, AB-9, AM-3, ADR 0011)
+### Check 27. Sign in on the Depot's own login page (AB-1 to AB-5, AB-9, AB-21, AM-3, ADR 0011)
 
-- **Device:** iPhone.
-- **First build:** the first build after this branch's merge.
+- **Device:** iPhone and iPad.
+- **First build:** 1.0 (278), the first with the login screen (1.0 (247) asks in every tab).
 - **Depot:** its own login page live (Depot ADR 0032) and Cloudflare Access gone from depot.grekko.de (2026-12-16), both live.
 - **Why open:** Checked on the simulator against `bin/stub-server` only (`docs/spec/anmeldung-and-browse.md`); AutoFill needs the device.
 - **Before:** Put the Depot's password where the phone's AutoFill finds it, for `depot.grekko.de` (1Password or iCloud Keychain; `todo.md`).
 - **Steps:** Install the new TestFlight build over the old one (or delete the app first). Open it: the Depot's login page fills the screen, no tab bar and no notification prompt before you have signed in. Tap the e-mail field: AutoFill offers the saved login; fill it and sign in. Portfolio opens in the tab bar, then the notification prompt: tap Allow. Switch to Charts, Losers and Status: none of them shows the login page. Type a wrong password once: the login page stays, with the Depot's message. Swipe the app away and open it again: Portfolio, no login. Then tap an App-Mitteilung (a Sync, or Kursalarm): its page opens in its tab.
+- **iPad:** Delete Depot first, then run the same steps up to the relaunch (tabs at the top). Also, on Status tap ☰ › Dividenden: it opens in the sheet, signed in, without a second login.
 
 ### Check 22. Native tab bar, Status tab and Menü-Sheet (AB-16 to AB-22, AM-1)
 
