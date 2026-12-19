@@ -27,9 +27,9 @@ The App follows the `ios-app-pipeline` skill with only these Stages: Specificati
 
 ## TestFlight
 
-`bin/testflight` from a clean checkout. It runs `bin/release-gate` on the archive and stops before the upload if a check fails. A new Debug-only hook needs a line in `bin/release-gate-list.txt` in the same commit.
+`bin/deploy` (what the Command Center's `cc deploy --project` runs) uploads a build when app code changed and waits until it is in the internal group; it sets no "What to Test" notes. By hand: `bin/testflight` from a clean checkout. It runs `bin/release-gate` on the archive and stops before the upload if a check fails. A new Debug-only hook needs a line in `bin/release-gate-list.txt` in the same commit.
 
-After `bin/testflight`, write the build's notes to a file: a bullet list, one line per user-visible change since the previous build, in plain words. Then run `bin/testflight-wait --build <number> --notes <file>` in the background: once the build is VALID it sets them as TestFlight's "What to Test" and prints them back. Omit `--attach` for this TestFlight-only app.
+Every build gets notes, whether `bin/deploy` or `bin/testflight` uploaded it: write the build's notes to a file: a bullet list, one line per user-visible change since the previous build, in plain words. Then run `bin/testflight-wait --build <number> --notes <file>` in the background: once the build is VALID it sets them as TestFlight's "What to Test" and prints them back. Omit `--attach` for this TestFlight-only app.
 
 ## Ground rules
 
