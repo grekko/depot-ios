@@ -2,13 +2,9 @@
 
 This repo builds the iPhone and iPad App Depot-App (display name "Depot"): the Depot-App for the Main Operator, bundle `de.grekko.depot-ios`, team `G42DG8HWAK`. It wraps the Depot web app (`~/scm/grekko.depot`, Project "Depot").
 
-The App follows the `ios-app-pipeline` skill with only these Stages: Specification, Implementation, TestFlight (Audit, Design System, Journeys and Mockups are skipped: it shows the existing web UI). The current Stage is the `Stage:` line in `README.md`. The agreed v1 plan: `docs/plan.md`.
+The App follows the `ios-app-pipeline` skill with only these Stages: Specification, Implementation, TestFlight (Audit, Design System, Journeys and Mockups are skipped: it shows the existing web UI). The current Stage is the `Stage:` line in `README.md`. The agreed v1 plan: `docs/plan.md`. Built from blueprint `rails-companion-ios`. The iPad layout is the blueprint's `reference/ipad.md`; a deviation goes into an ADR.
 
-- The server side (Turbo on its pages, `/native/*` endpoints, path configuration, sending App-Mitteilungen from the NAS: Sync, Kursalarm, Analysten, Depot ADR 0022) belongs to the Depot Project; never edit `~/scm/grekko.depot` from here. Hand it over as a Handoff to "Depot"; its contract lives in `docs/briefs/`.
-
-## Simulators
-
-- Create, boot and shut down simulators only with `bin/simulator` (skill `ios-app-pipeline`, `reference/devices.md`): `create "<device>"`, `boot <udid>` (returns once booted; at the Mac-wide cap it waits itself for a slot, up to 540 s, naming the holders; exit 75 after that: run it again, never write your own retry loop, and on a second exit 75 in a row follow its message (Needs you entry; a holder goes only through the Command Center's `bin/cc simulator shutdown` after the Main Operator's Go with); run it with a Bash timeout of 600000 ms or in the background: the wait plus the boot can pass 10 minutes, and a killed call leaves the simulator booting, so run `boot` again), `down` before the Command Center's `bin/cc done`. Drive them through `bin/mcp.py` (tap by name with its `tap`, and name elements, never positions, in check docs), with a Bash timeout of 600000 ms and no `timeout` wrapper: it caps every answer and the whole run (540 s; split long tool lists across calls), waits for an `agent install` an earlier call left running, checks the agent's port before every call and stops on a shared one; when it stops, follow its message.
+- The server side (Turbo on its pages, `/native/*` endpoints, path configuration, sending App-Mitteilungen from the NAS: Sync, Kursalarm, Analysten, Depot ADR 0022) belongs to the Depot Project; never edit `~/scm/grekko.depot` from here. Hand it over as a Handoff to "Depot"; the contract: the "Contract with Depot" section of `docs/spec/README.md`.
 
 ## Layout
 
@@ -19,14 +15,15 @@ The App follows the `ios-app-pipeline` skill with only these Stages: Specificati
 
 ## Where code goes
 
-- Logic without UIKit or WebKit goes in `Packages/DepotKit`, test-first: `cd Packages/DepotKit && swift test --scratch-path ../../build/kit`.
+- Logic without UIKit or WebKit goes in `Packages/DepotKit`, test-first: `cd Packages/DepotKit && swift test --disable-sandbox --scratch-path ../../build/kit` (`--disable-sandbox`: SwiftPM's manifest sandbox can't start inside a sandboxed Session, which macOS refuses to nest; `bin/check` passes the same to `xcodebuild` as `'OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox'` and `-IDEPackageSupportDisableManifestSandbox=YES`).
 - `App/` is glue only. Debug-only hooks live in `App/Debug/` behind `#if DEBUG`.
 - Build with `-derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages`.
 - Never run `simctl launch --console`; read logs with `xcrun simctl spawn <udid> log show`.
 
-## Checking on the simulator
+## Simulators
 
-Run, stub and drive the App on a simulator: `docs/simulator-checks.md`.
+- Create, boot and shut down simulators only with `bin/simulator` (skill `ios-app-pipeline`, `reference/devices.md`): `create "<device>"`, `boot <udid>` (returns once booted; at the Mac-wide cap it waits itself for a slot, up to 540 s, naming the holders; exit 75 after that: run it again, never write your own retry loop, and on a second exit 75 in a row follow its message (Needs you entry; a holder goes only through the Command Center's `bin/cc simulator shutdown` after the Main Operator's Go with); run it with a Bash timeout of 600000 ms or in the background: the wait plus the boot can pass 10 minutes, and a killed call leaves the simulator booting, so run `boot` again), `down` before the Command Center's `bin/cc done`. Drive them through `bin/mcp.py` (tap by name with its `tap`, and name elements, never positions, in check docs), with a Bash timeout of 600000 ms and no `timeout` wrapper: it caps every answer and the whole run (540 s; split long tool lists across calls), waits for an `agent install` an earlier call left running, checks the agent's port before every call and stops on a shared one; when it stops, follow its message.
+- Run, stub and drive the App on a simulator: `docs/simulator-checks.md`.
 
 ## TestFlight
 
@@ -59,4 +56,5 @@ Coding agents write all code here. The glossary and the ADRs are how a human ste
 
 ### Git
 
+- Run `bin/check` (tests, Debug and Release builds, no Debug code in Release) before handing back; it must pass. It can run past the Bash tool's 600 s limit: run it with `run_in_background`.
 - Workers commit on their worktree branch and push it with `/Users/gregoryigelmund/scm/grekko.command-center/bin/cc push-branch`; they open no pull request. The Orchestrator reviews and merges it into `main` with `/Users/gregoryigelmund/scm/grekko.command-center/bin/cc merge` (the Command Center Autonomy of this Project).
