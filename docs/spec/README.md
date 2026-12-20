@@ -14,7 +14,9 @@ Stage 5 of the `ios-app-pipeline` Blueprint. Design System, Journeys, Mockups an
 
 Companion files: `decisions.md` (specification decisions and defaulted questions), `approved-copy-2026-11-08.md` (approved native strings by date and Journey), `path-configuration.md` (Hotwire Native path rules), `manual-checks.md` (open and passed checks on the iPhone and iPad). A spec nearing 50 KB (`bin/md-size` warns at 48 KB) splits at its headings into parts flat beside it.
 
-The server side is the contract in `docs/briefs/handoff-depot-native.md` (Handoff to "Depot"), plus `path-configuration.md`. Until it is live, the app is checked against `bin/stub-server`.
+## Contract with Depot
+
+The server side is the contract with the Project "Depot": the Handoffs in `docs/briefs/` (`handoff-depot-native.md`, `handoff-depot-native-nav.md`, `handoff-depot-verlierer-sheet.md`), plus `path-configuration.md`. Until it is live, the app is checked against `bin/stub-server`.
 
 ## Copy awaiting approval
 
