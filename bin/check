@@ -12,6 +12,10 @@ stray=$(find App/Debug -type f ! -name 'Debug*.swift' ! -name '.*')
 grep -qE '^ +EXCLUDED_SOURCE_FILE_NAMES: "Debug\*\.swift"' project.yml || fail "project.yml no longer excludes Debug*.swift from Release"
 echo "ok  source: App/Debug files are named Debug*.swift and excluded from Release"
 
+bin/deploy --self-test || fail "bin/deploy self-test"
+bin/check-path-configuration --self-test || fail "bin/check-path-configuration self-test"
+bin/git-hooks/xcodegen --self-test || fail "bin/git-hooks self-test"
+
 (cd Packages/DepotKit && swift test --quiet --disable-sandbox --scratch-path ../../build/kit) || fail "DepotKit tests"
 echo "ok  DepotKit tests"
 
