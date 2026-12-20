@@ -13,6 +13,7 @@ grep -qE '^ +EXCLUDED_SOURCE_FILE_NAMES: "Debug\*\.swift"' project.yml || fail "
 echo "ok  source: App/Debug files are named Debug*.swift and excluded from Release"
 
 bin/deploy --self-test || fail "bin/deploy self-test"
+bin/testflight --self-test || fail "bin/testflight self-test"
 bin/check-path-configuration --self-test || fail "bin/check-path-configuration self-test"
 bin/git-hooks/xcodegen --self-test || fail "bin/git-hooks self-test"
 
