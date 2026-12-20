@@ -66,7 +66,7 @@ EOF
   echo 'struct Tests {}' > "$t/repo/Tests/Tests.swift"
   # Each fake logs its call; the gate fails when $t/gate-fails exists.
   for tool in xcodegen xcodebuild security; do
-    printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n' "$tool" "$t" > "$t/shims/$tool"
+    printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\necho "$PATH" >> "%s/path-$(echo " $*" | grep -q exportArchive && echo export || echo other)"\n' "$tool" "$t" "$t" > "$t/shims/$tool"
   done
   # The tests run with HOME in $t/home, where a mise shim of ruby refuses to run: this one runs it with the real HOME.
   real_ruby=$(command -v ruby)
@@ -98,6 +98,7 @@ EOF
   steps() { sed -En 's/^xcodebuild .* archive$/archive/p; s/^xcodebuild .*-exportArchive.*/export/p; s/^release-gate /gate /p' "$t/calls" | tr '\n' '|'; }
   check "archive, then the gate on that archive, then export" '[ "$(steps)" = "archive|gate build/testflight/Fake.xcarchive|export|" ]'
   check "the archive runs with -jobs 5, the export without -jobs" 'grep -q "^xcodebuild .*-jobs 5 .* archive$" "$t/calls" && ! grep -q "exportArchive.*-jobs" "$t/calls"'
+  check "the export runs with /usr/bin first on PATH" '[ "$(cut -d: -f1 "$t/path-export")" = /usr/bin ]'
   XCODEBUILD_JOBS=3 tf || true
   check "XCODEBUILD_JOBS sets -jobs" 'grep -q "^xcodebuild .*-jobs 3 .* archive$" "$t/calls"'
   check "keychain unlocked with the config's password" 'grep -q "^security unlock-keychain -p pw " "$t/calls"'
@@ -290,7 +291,9 @@ xcodebuild -quiet -jobs "${XCODEBUILD_JOBS:-5}" -project "$app.xcodeproj" -schem
   -destination 'generic/platform=iOS' -archivePath "$out_dir/$app.xcarchive" \
   -allowProvisioningUpdates ${auth[@]+"${auth[@]}"} CURRENT_PROJECT_VERSION="$build" archive
 bin/release-gate "$out_dir/$app.xcarchive"
-xcodebuild -quiet -exportArchive -archivePath "$out_dir/$app.xcarchive" \
+# /usr/bin first: Xcode's export runs /usr/bin/rsync, which starts "rsync" from PATH on the other end; Homebrew's 3.5.2 there
+# rejects --extended-attributes and the export fails with "Copy failed".
+PATH=/usr/bin:$PATH xcodebuild -quiet -exportArchive -archivePath "$out_dir/$app.xcarchive" \
   -exportOptionsPlist "$out_dir/ExportOptions.plist" -exportPath "$out_dir" -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
 
 if [ "$target" = upload ]; then
