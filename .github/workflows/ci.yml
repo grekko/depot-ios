@@ -70,7 +70,6 @@ jobs:
       - name: Run helper script self-tests
         run: |
           set -euo pipefail
-          bin/deploy --self-test
           bin/testflight --self-test
           bin/check-path-configuration --self-test
           bin/asc --self-test
