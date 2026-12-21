@@ -19,7 +19,7 @@ Not in v1: printing the Jahresbericht, any write over a native API beyond device
 3. The Depot adds Turbo Drive (ADR 0001), via Handoff.
 4. The Depot's own login page (e-mail and password, Depot ADR 0032) in the app's own web view on the shared data store, as Command Center iOS ADR 0004; the app keeps only the Depot's session cookie (ADR 0011). Superseded the Basic Auth sheet and the Access login of 2026-11-08 (ADR 0002).
 5. (Cloudflare Access left depot.grekko.de on 2026-12-16; nothing of it remains in the app.)
-6. App-Mitteilungen sent with the Depot's own APNs key `2KDWVWC8JA`, from the NAS since 19.11.2026 (Depot ADR 0022); Geräte-Tokens registered on the NAS (ADR 0003).
+6. App-Mitteilungen sent with the Depot's own APNs key (`<APNs key ID>`), from the NAS since 19.11.2026 (Depot ADR 0022); Geräte-Tokens registered on the NAS (ADR 0003).
 7. Name "App-Mitteilung"; "Push" stays the Depot's Mac→NAS upload (retired 19.11.2026).
 8. Native push registration, no bridge component.
 9. PDFs and CSV: native download plus QuickLook and share sheet.
@@ -41,7 +41,7 @@ Not in v1: printing the Jahresbericht, any write over a native API beyond device
 |---|---|---|
 | App Store Connect API key | `~/.appstoreconnect/` (`access` skill) | exists |
 | Apple Distribution certificate | Mac keychain | exists |
-| APNs key `2KDWVWC8JA`, Sandbox & Production | `~/.apns/depot/AuthKey_2KDWVWC8JA.p8`, mode 600 | done 2026-11-08; used by the NAS since 19.11.2026 (Depot ADR 0022) |
-| App record "Depot - grekko" (every companion app carries the suffix " - grekko"; the on-device name stays "Depot"), Apple ID `6832317499` | App Store Connect | done 2026-11-08 |
-| App ID, Push capability, App Store profile, TestFlight group, uploads | `bin/asc`, `bin/testflight`; auto mode refuses these writes for Workers | one batch approved by the Main Operator in chat (`todo.md`) |
+| APNs key (`<APNs key ID>`), Sandbox & Production | `~/.apns/depot/AuthKey_<KEY_ID>.p8`, mode 600 | done 2026-11-08; used by the NAS since 19.11.2026 (Depot ADR 0022) |
+| App record "Depot - grekko" (every companion app carries the suffix " - grekko"; the on-device name stays "Depot"), Apple ID `<ASC_APP_ID>` | App Store Connect | done 2026-11-08 |
+| App ID, Push capability, App Store profile, TestFlight group, uploads | `bin/asc`, `bin/testflight`; auto mode refuses these writes for Workers | one batch approved by the Main Operator in chat |
 | Cloudflare Access for depot.grekko.de | Cloudflare | gone since 2026-12-16 (the Depot's own login, ADR 0011) |

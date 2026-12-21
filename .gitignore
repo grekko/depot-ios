@@ -10,3 +10,22 @@ tmp/
 *.xcodeproj/
 .build/
 .swiftpm/
+
+# Personal operator task list (local only)
+todo.md
+
+# Secrets, signing material, and local env files (never commit)
+*.p8
+*.p12
+*.cer
+*.pem
+*.key
+*.mobileprovision
+*.keychain
+*.keychain-db
+.env
+.env.*
+
+# Python bytecode (bin/ helpers)
+__pycache__/
+*.py[cod]

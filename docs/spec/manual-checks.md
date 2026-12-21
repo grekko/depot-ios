@@ -14,7 +14,7 @@ Ordered so you can work through the sign-in first, then the in-app checks, then 
 - **First build:** 1.0 (278), the first with the login screen (1.0 (247) asks in every tab).
 - **Depot:** its own login page live (Depot ADR 0032) and Cloudflare Access gone from depot.grekko.de (2026-12-16), both live.
 - **Why open:** Checked on the simulator against `bin/stub-server` only (`docs/spec/anmeldung-and-browse.md`); AutoFill needs the device.
-- **Before:** Put the Depot's password where the phone's AutoFill finds it, for `depot.grekko.de` (1Password or iCloud Keychain; `todo.md`).
+- **Before:** Put the Depot's password where the phone's AutoFill finds it, for `depot.grekko.de` (1Password or iCloud Keychain).
 - **Steps:** Install the new TestFlight build over the old one (or delete the app first). Open it: the Depot's login page fills the screen, no tab bar and no notification prompt before you have signed in. Tap the e-mail field: AutoFill offers the saved login; fill it and sign in. Portfolio opens in the tab bar, then the notification prompt: tap Allow. Switch to Charts, Losers and Status: none of them shows the login page. Type a wrong password once: the login page stays, with the Depot's message. Swipe the app away and open it again: Portfolio, no login. Then tap an App-Mitteilung (a Sync, or Kursalarm): its page opens in its tab.
 - **iPad:** Delete Depot first, then run the same steps up to the relaunch (tabs at the top). Also, on Status tap ☰ › Dividenden: it opens in the sheet, signed in, without a second login.
 

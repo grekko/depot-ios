@@ -9,7 +9,7 @@ Why: the Main Operator agreed v1 of an iPhone app for the Depot on 2026-11-08 (r
 Read in `~/scm/depot-ios` (worktree branch `worktree-depot-ios-plan-v1-of-the-depot-b0db` until merged): `docs/plan.md`, `GLOSSARY.md` (Depot-App, App-Mitteilung, Anmeldung, Geräte-Token), `docs/adr/0001`–`0003`.
 - **Turbo Drive on every page** (iOS ADR 0001). Hotwire Native reports `pageLoadFailed` on a page without `window.Turbo`. Write a Depot ADR for it. How Turbo is loaded (turbo-rails with importmap, or its asset through propshaft) is yours to pick.
 - **Anmeldung needs no server change** (iOS ADR 0002): the app sends one request with `Authorization: Basic` plus the Access cookie and keeps the `depot_auth` cookie `ApplicationController#persist_auth_cookie` sets. Keep that behaviour as it is.
-- **App-Mitteilungen are sent from the Mac** by `bin/push --notify` (iOS ADR 0003), with the Depot's own APNs key at `~/.apns/depot/AuthKey_2KDWVWC8JA.p8` (Key ID `2KDWVWC8JA`, team `G42DG8HWAK`, Sandbox & Production). Not in `~/.apns/` directly: the Command Center's `Apns` takes the first `~/.apns/AuthKey_*.p8`. Never print or copy the key; the NAS never gets it.
+- **App-Mitteilungen are sent from the Mac** by `bin/push --notify` (iOS ADR 0003), with the Depot's own APNs key at `~/.apns/depot/AuthKey_<KEY_ID>.p8` (Key ID `<APNs key ID>`, team `G42DG8HWAK`, Sandbox & Production). Not in `~/.apns/` directly: the Command Center's `Apns` takes the first `~/.apns/AuthKey_*.p8`. Never print or copy the key; the NAS never gets it.
 - **Pushover in parallel for 7 days** from the first App-Mitteilung APNs accepted, then off for Depot messages, but only if a Geräte-Token was registered and App-Mitteilungen were delivered in that time; otherwise Pushover stays on.
 - **Glossary:** "Push" stays the Mac→NAS upload. Add App-Mitteilung and Geräte-Token to the Depot's `GLOSSARY.md`, pointing to the iOS repo.
 
@@ -34,7 +34,7 @@ Read in `~/scm/depot-ios` (worktree branch `worktree-depot-ios-plan-v1-of-the-de
 ## Context
 
 - The Command Center did the same for its app: `~/scm/grekko.command-center` `app/controllers/native/*`, `app/models/apns.rb`, its ADR 0019; and `~/scm/command-center-ios/docs/briefs/handoff-command-center-app-pushes.md` for the contract shape.
-- Cloudflare Access session 730 h and the One-time PIN login for depot.grekko.de are the Main Operator's steps (`~/scm/depot-ios/todo.md`); no change needed for the `/native/*` paths, which stay behind Access.
+- Cloudflare Access session 730 h and the One-time PIN login for depot.grekko.de are the Main Operator's steps; no change needed for the `/native/*` paths, which stay behind Access.
 
 ## Done when
 
