@@ -1,0 +1,10 @@
+# Extends gitleaks' default ruleset with narrow allowlists for confirmed false positives only.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic alg:none JWT unit-test fixture in DepotKitTests (commit 0e55998)"
+condition = "AND"
+commits = ["0e55998bdeb798fb91616d991eda4372ab02e948"]
+paths = ['''^Packages/DepotKit/Tests/DepotKitTests/DepotKitTests\.swift$''']
+regexes = ['''eyJhbGciOiJub25lIn0\.eyJleHAiOjE4OTM0NTYwMDB9\.sig''']
