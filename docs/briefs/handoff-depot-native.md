@@ -34,7 +34,7 @@ Read in `~/scm/depot-ios` (worktree branch `worktree-depot-ios-plan-v1-of-the-de
 ## Context
 
 - The Command Center did the same for its app: `~/scm/grekko.command-center` `app/controllers/native/*`, `app/models/apns.rb`, its ADR 0019; and `~/scm/command-center-ios/docs/briefs/handoff-command-center-app-pushes.md` for the contract shape.
-- Cloudflare Access session 730 h and the One-time PIN login for depot.grekko.de are the Main Operator's steps (`~/scm/depot-ios/todo.md`); no change needed for the `/native/*` paths, which stay behind Access.
+- Cloudflare Access session 730 h and the One-time PIN login for depot.grekko.de are the Main Operator's steps; no change needed for the `/native/*` paths, which stay behind Access.
 
 ## Done when
 

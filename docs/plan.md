@@ -43,5 +43,5 @@ Not in v1: printing the Jahresbericht, any write over a native API beyond device
 | Apple Distribution certificate | Mac keychain | exists |
 | APNs key (`<APNs key ID>`), Sandbox & Production | `~/.apns/depot/AuthKey_<KEY_ID>.p8`, mode 600 | done 2026-11-08; used by the NAS since 19.11.2026 (Depot ADR 0022) |
 | App record "Depot - grekko" (every companion app carries the suffix " - grekko"; the on-device name stays "Depot"), Apple ID `<ASC_APP_ID>` | App Store Connect | done 2026-11-08 |
-| App ID, Push capability, App Store profile, TestFlight group, uploads | `bin/asc`, `bin/testflight`; auto mode refuses these writes for Workers | one batch approved by the Main Operator in chat (`todo.md`) |
+| App ID, Push capability, App Store profile, TestFlight group, uploads | `bin/asc`, `bin/testflight`; auto mode refuses these writes for Workers | one batch approved by the Main Operator in chat |
 | Cloudflare Access for depot.grekko.de | Cloudflare | gone since 2026-12-16 (the Depot's own login, ADR 0011) |
