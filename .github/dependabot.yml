@@ -1,0 +1,25 @@
+# Weekly, grouped dependency updates.
+# Note: HotwireNative (hotwired/hotwire-native-ios) is declared in XcodeGen's project.yml rather than
+# a Package.swift or committed Package.resolved, so Dependabot's swift ecosystem does not track it;
+# HotwireNative is bumped manually when upgrading and verified on device.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "swift"
+    directory: "/Packages/DepotKit"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      swift-packages:
+        patterns:
+          - "*"
