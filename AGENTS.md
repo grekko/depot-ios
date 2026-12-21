@@ -49,6 +49,26 @@ Coding agents write all code here. The glossary and the ADRs are how a human ste
 
 - The Main Operator has a red/green colour deficiency. In any native UI, show gain/loss and good/bad as cyan/orange (or blue/yellow), never green/red, with a sign, word or icon as the second signal, on a high-contrast background (`docs/spec/widget.md`).
 
+### Secrets and private data
+
+This repository is public (or prepared to be public). Never commit, stage or paste into any tracked file, commit message, test fixture or doc:
+
+- Secrets, API keys, passwords, tokens, session cookies or signing material (`.p8`, `.p12`, `.cer`, `.pem`, `.key`, `.mobileprovision`, `.keychain-db`, `.env`).
+- Personal or private-infrastructure data: personal email addresses, local user paths (`/Users/<name>`), private/LAN/Tailscale IPs, sibling private subdomains, or Cloudflare account/policy IDs.
+- Real financial or portfolio data: real holdings, balances, statements, account numbers, or screenshots of the live Depot UI with real numbers. Use synthetic fixtures (`docs/spec/payloads/`, `bin/stub-server`) only.
+
+**Where secrets live instead (never inside the repo):**
+
+- App Store Connect API key and signing keychain: `~/.appstoreconnect/` (`config`, `private_keys/AuthKey_<ASC_KEY_ID>.p8`, `signing/`) or environment variables (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEYCHAIN`, `ASC_KEYCHAIN_PASSWORD`).
+- Depot credentials (`depot-login`, `depot-widget-api-token`): macOS Keychain (and the Main Operator's password manager).
+- APNs signing key: on the Depot server only; never copied into this repo or printed in logs.
+
+**If a secret slips into a commit:**
+
+- Stop immediately. Never "fix" it with a follow-up commit that merely deletes the line — git history still holds it.
+- Tell the Main Operator at once so they can rotate or revoke the exposed credential first.
+- If the commit has not been pushed yet, amend or rewrite it locally before pushing; if it has been pushed to a public remote, assume compromise, rotate first, then purge history (`git filter-repo`) and force-push only with the Main Operator's Go.
+
 ### Decisions: `docs/adr/`
 
 - Read the ADRs that touch the area you are changing.
@@ -58,4 +78,4 @@ Coding agents write all code here. The glossary and the ADRs are how a human ste
 ### Git
 
 - Run `bin/check` (tests, Debug and Release builds, no Debug code in Release) before handing back; it must pass. It can run past the Bash tool's 600 s limit: run it with `run_in_background`.
-- Workers commit on their worktree branch and push it with `/Users/gregoryigelmund/scm/grekko.command-center/bin/cc push-branch`; they open no pull request. The Orchestrator reviews and merges it into `main` with `/Users/gregoryigelmund/scm/grekko.command-center/bin/cc merge` (the Command Center Autonomy of this Project).
+- Workers commit on their worktree branch and push it with `~/scm/grekko.command-center/bin/cc push-branch`; they open no pull request. The Orchestrator reviews and merges it into `main` with `~/scm/grekko.command-center/bin/cc merge` (the Command Center Autonomy of this Project).
