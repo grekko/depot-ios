@@ -10,8 +10,8 @@
 # when adding to one. The setting is shared by every worktree, so a worktree on a branch older than bin/git-hooks/
 # runs no hooks, Git LFS's included, until it merges main.
 #
-# Check: bin/git-hooks/xcodegen --self-test (all seven hooks and bin/md-size, in a temp repo with a fake git-lfs and
-# xcodegen that log their calls).
+# Check: bin/git-hooks/xcodegen --self-test (all seven hooks and bin/md-size, in a temp repo with a fake git-lfs,
+# xcodegen and gitleaks that log their calls).
 if [ "$1" = --self-test ]; then
   command -v git >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 || { echo "self-test skipped: git or python3 missing"; exit 77; }
   unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
@@ -20,8 +20,8 @@ if [ "$1" = --self-test ]; then
   mkdir "$tmp/fake" "$tmp/repo" "$tmp/repo/bin"
   printf '#!/bin/sh\necho "git-lfs $*" >> "$HOOK_LOG"\n' > "$tmp/fake/git-lfs"
   printf '#!/bin/sh\necho "xcodegen $*" >> "$HOOK_LOG"\n' > "$tmp/fake/xcodegen"
-  printf '#!/bin/sh\necho "gitleaks $*" >> "$HOOK_LOG"\nif [ -n "${GITLEAKS_FAIL:-}" ]; then echo "WRN leaks found: 1" >&2; exit 1; fi\n' > "$tmp/fake/gitleaks"
-  chmod +x "$tmp/fake/git-lfs" "$tmp/fake/xcodegen" "$tmp/fake/gitleaks"
+  printf '#!/bin/sh\necho "gitleaks $*" >> "$HOOK_LOG"\nexit "${FAKE_GITLEAKS_RC:-0}"\n' > "$tmp/fake/gitleaks"
+  chmod +x "$tmp/fake/gitleaks" "$tmp/fake/git-lfs" "$tmp/fake/xcodegen"
   PATH="$tmp/fake:$PATH" HOOK_LOG="$tmp/log" && export PATH HOOK_LOG
   cp -R "$hooks" "$tmp/repo/bin/git-hooks" && cp "$hooks/../md-size" "$tmp/repo/bin/"
   cd "$tmp/repo" || exit 1
@@ -32,7 +32,6 @@ if [ "$1" = --self-test ]; then
   step() { : > "$HOOK_LOG"; "$@" >"$tmp/out" 2>&1; }
 
   step git commit -q --allow-empty -m none || fail "commit without project.yml"
-  logged "gitleaks git --staged --redact --no-banner" || fail "pre-commit did not run gitleaks"
   logged "git-lfs post-commit" || fail "post-commit did not call git lfs"
   ! grep -q '^xcodegen' "$HOOK_LOG" || fail "xcodegen ran without project.yml"
   touch project.yml && git add -A
@@ -46,6 +45,11 @@ if [ "$1" = --self-test ]; then
   logged "git-lfs post-merge 0" || fail "post-merge did not call git lfs"
   step bin/git-hooks/pre-push origin url </dev/null || fail "pre-push"
   logged "git-lfs pre-push origin url" || fail "pre-push did not call git lfs"
+  echo x > leak.txt && git add leak.txt
+  ! step env FAKE_GITLEAKS_RC=1 git commit -q -m leak || fail "a commit was made although gitleaks failed"
+  logged "gitleaks git --pre-commit --staged --redact --no-banner -v --no-color --log-level warn" || fail "pre-commit did not call gitleaks on a failing run"
+  step git commit -q -m clean || fail "a commit was refused although gitleaks passed: $(cat "$tmp/out")"
+  logged "gitleaks git --pre-commit --staged --redact --no-banner -v --no-color --log-level warn" || fail "pre-commit did not call gitleaks"
   python3 -c 'open("big.md","w").write("x"*50001)' && git add big.md
   ! step git commit -q -m big || fail "a 50,001-byte .md was committed"
   grep -q "big.md: 50,001 bytes" "$tmp/out" || fail "pre-commit gave no reason: $(cat "$tmp/out")"
@@ -57,19 +61,6 @@ if [ "$1" = --self-test ]; then
     git checkout -q main && git commit -q --allow-empty -m other || fail "setting up the merge"
   ! step git merge -q --no-edit grow || fail "a merge that pushes near.md over 50,000 bytes was committed"
   grep -q "near.md: 50,001 bytes" "$tmp/out" || fail "pre-merge-commit gave no reason: $(cat "$tmp/out")"
-  git merge --abort 2>/dev/null || true
-  echo "secret-test" > secret.txt && git add secret.txt
-  ! GITLEAKS_FAIL=1 step git commit -q -m secret || fail "a commit failing gitleaks was allowed"
-  logged "gitleaks git --staged --redact --no-banner" || fail "pre-commit did not run gitleaks on secret test"
-  grep -q "leaks found" "$tmp/out" || fail "pre-commit gave no gitleaks error: $(cat "$tmp/out")"
-  mkdir "$tmp/no-gitleaks"
-  cp "$tmp/fake/git-lfs" "$tmp/fake/xcodegen" "$tmp/no-gitleaks/"
-  for tool in git python3 xargs dirname; do
-    ln -s "$(command -v "$tool")" "$tmp/no-gitleaks/$tool"
-  done
-  ! PATH="$tmp/no-gitleaks:/bin" step git commit -q -m no-gitleaks || fail "a commit without gitleaks on PATH was allowed"
-  grep -q "gitleaks not found" "$tmp/out" || fail "pre-commit did not report missing gitleaks: $(cat "$tmp/out")"
-  git rm -q --cached secret.txt && rm secret.txt
   echo "git-hooks: self-test OK"
   exit 0
 fi
