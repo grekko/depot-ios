@@ -261,7 +261,7 @@ struct WidgetAPITests {
         #expect(api.outcome(data: fixture, response: response(200, url: widget, type: "text/html")) == .keepLast)
         #expect(api.outcome(data: fixture, response: response(200, url: widget, type: nil)) == .keepLast)
         // Another host answering.
-        let other = URL(string: "https://grekko.cloudflareaccess.com/")!
+        let other = URL(string: "https://example.cloudflareaccess.com/")!
         #expect(api.outcome(data: fixture, response: response(200, url: other, type: json)) == .keepLast)
         #expect(api.outcome(data: Data("{}".utf8), response: response(200, url: widget, type: json)) == .keepLast)
     }

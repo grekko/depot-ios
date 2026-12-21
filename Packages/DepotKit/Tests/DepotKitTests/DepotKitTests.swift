@@ -36,7 +36,7 @@ struct LinkPolicyTests {
         #expect(dest("https://depot.grekko.de/session/new?return=%2Fcharts") == .login)
         #expect(dest("https://depot.grekko.de/session") == .app)
         #expect(dest("https://depot.grekko.de/session/new/x") == .app)
-        #expect(dest("https://grekko.cloudflareaccess.com/cdn-cgi/access/login/depot.grekko.de") == .external)
+        #expect(dest("https://example.cloudflareaccess.com/cdn-cgi/access/login/depot.grekko.de") == .external)
         #expect(dest("http://depot.grekko.de/session/new") == .external)
     }
 

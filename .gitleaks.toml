@@ -1,10 +1,59 @@
-# Extends gitleaks' default ruleset with narrow allowlists for confirmed false positives only.
+# The Blueprint's files/gitleaks.toml plus this App's allowlists (each marked "App-specific").
+title = "App gitleaks config"
+
 [extend]
 useDefault = true
 
+[[rules]]
+id = "local-macos-home-path"
+description = "Local macOS user home directory path (/Users/<name>/)"
+regex = '''/Users/[A-Za-z0-9._-]+/'''
+[rules.allowlist]
+regexes = [
+  '''/Users/x/''',
+]
+
+[[rules]]
+id = "cloudflare-access-hostname"
+description = "Cloudflare Access tenant hostname"
+regex = '''(?i)[a-z0-9.-]*\.cloudflareaccess\.com'''
+
+# Exclude this config file and git-ignored Xcode/SwiftPM build directories (Blueprint).
+[[allowlists]]
+description = "Exclude this config file and git-ignored build directories"
+paths = [
+  '''^\.gitleaks\.toml$''',
+  '''^build/''',
+  '''^DerivedData/''',
+  '''^\.build/''',
+  '''^\.swiftpm/''',
+  '''\.xcodeproj/''',
+]
+
+# App-specific: synthetic JWT fixture.
 [[allowlists]]
 description = "Synthetic alg:none JWT unit-test fixture in DepotKitTests (commit 0e55998)"
 condition = "AND"
 commits = ["0e55998bdeb798fb91616d991eda4372ab02e948"]
 paths = ['''^Packages/DepotKit/Tests/DepotKitTests/DepotKitTests\.swift$''']
 regexes = ['''eyJhbGciOiJub25lIn0\.eyJleHAiOjE4OTM0NTYwMDB9\.sig''']
+
+# App-specific: findings already in origin/main history (a real Cloudflare Access tenant in tests, LinkPolicy and a spec; a local home path in AGENTS.md).
+# Kept on purpose: the Main Operator decided on 2026-12-21 not to rewrite history.
+[[allowlists]]
+description = "Known findings in existing history, kept on purpose (Main Operator, 2026-12-21: history is not rewritten)"
+targetRules = ["cloudflare-access-hostname", "local-macos-home-path"]
+commits = [
+  "f74f95eef8d36e24912a51cb193b0288fe32c661",
+  "765d69e4465247ec04c08341fe928b84ef975841",
+  "ea2012f7da88a8ebb0e9d242ae3fb143aa5498d4",
+  "0e8cee23b3bbefd68782c3ab40134ec5f74305df",
+  "3ea6a766527715fb919485b97d201caafc80fdb4",
+  "0e55998bdeb798fb91616d991eda4372ab02e948",
+  "e30459f03bebd401209ea1cf8cc810fe3f955420",
+]
+
+# App-specific: the dummy tenant the tests use instead of the real one.
+[[allowlists]]
+description = "Dummy Cloudflare Access tenant in tests"
+regexes = ['''^example\.cloudflareaccess\.com$''']
