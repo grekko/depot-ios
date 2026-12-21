@@ -2,7 +2,7 @@
 
 Persona: the Main Operator. Screens: the iPhone and iPad Lock Screen and the iPhone's Dynamic Island with the Limitnähe, then the Depot-App's Portfolio.
 
-The decision and the push contract are the Depot's: [ADR 0025](https://github.com/grekko/grekko.depot/blob/main/docs/adr/0025-limitnaehe.md) in `grekko/grekko.depot` (`~/scm/grekko.depot/docs/adr/0025-limitnaehe.md`), with the design in its `docs/proposals/limitnaehe/README.md` (16 decisions). The NAS decides when a Limitnähe starts, changes and ends and pushes all of it; the app registers a Start-Token and draws what arrives. The app and ADR 0025's payload must change together: a renamed field shows nothing on a build that doesn't know it. Fixtures: `docs/spec/payloads/limitnaehe-start.json`, `-update.json`, `-end.json` (the ADR's bodies, verbatim; the Kit tests decode them with a bare `JSONDecoder`, as ActivityKit does).
+The decision and the push contract are the Depot's: [ADR 0025](https://github.com/grekko/depot/blob/main/docs/adr/0025-limitnaehe.md) in `grekko/depot` (`~/scm/grekko.depot/docs/adr/0025-limitnaehe.md`), with the design in its `docs/proposals/limitnaehe/README.md` (16 decisions). The NAS decides when a Limitnähe starts, changes and ends and pushes all of it; the app registers a Start-Token and draws what arrives. The app and ADR 0025's payload must change together: a renamed field shows nothing on a build that doesn't know it. Fixtures: `docs/spec/payloads/limitnaehe-start.json`, `-update.json`, `-end.json` (the ADR's bodies, verbatim; the Kit tests decode them with a bare `JSONDecoder`, as ActivityKit does).
 
 ## Decisions
 
