@@ -1,6 +1,4 @@
-# Optional, for an App whose repo is or will be public: copy to the repo root as `.gitleaks.toml`. The pre-commit hook
-# (bin/git-hooks/pre-commit) runs gitleaks, which reads it from there. Adds two rules to gitleaks' defaults: a local macOS
-# home path (/Users/<name>/ names the person; the dummy /Users/x/ is fine) and a Cloudflare Access tenant hostname.
+# The Blueprint's files/gitleaks.toml plus this App's allowlists (each marked "App-specific").
 title = "App gitleaks config"
 
 [extend]
@@ -44,6 +42,7 @@ regexes = ['''eyJhbGciOiJub25lIn0\.eyJleHAiOjE4OTM0NTYwMDB9\.sig''']
 # History is not rewritten yet; remove this entry if it is.
 [[allowlists]]
 description = "Known findings in existing history, pending a rewrite"
+targetRules = ["cloudflare-access-hostname", "local-macos-home-path"]
 commits = [
   "f74f95eef8d36e24912a51cb193b0288fe32c661",
   "765d69e4465247ec04c08341fe928b84ef975841",
@@ -57,4 +56,4 @@ commits = [
 # App-specific: the dummy tenant the tests use instead of the real one.
 [[allowlists]]
 description = "Dummy Cloudflare Access tenant in tests"
-regexes = ['''example\.cloudflareaccess\.com''']
+regexes = ['''^example\.cloudflareaccess\.com$''']
