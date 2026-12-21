@@ -67,7 +67,7 @@ EOF
   # Each fake logs its call; the gate fails when $t/gate-fails exists.
   printf '#!/bin/sh\necho "xcodegen $*" >> "%s/calls"\n' "$t" > "$t/shims/xcodegen"
   # security takes its commands on stdin (the password stays off the command line): its fake logs them as one call.
-  printf '#!/bin/sh\necho "security $* $(cat)" >> "%s/calls"\n' "$t" > "$t/shims/security"
+  printf '#!/bin/sh\nprintf "%%s\\n" "security $* $(cat)" >> "%s/calls"\n' "$t" > "$t/shims/security"
   # The xcodebuild fake also records the first PATH entry of each call (G-XC-14).
   printf '#!/bin/sh\necho "xcodebuild $*" >> "%s/calls"\ncase "$*" in *-exportArchive*) echo "export ${PATH%%%%:*}" >> "%s/paths";; *) echo "archive ${PATH%%%%:*}" >> "%s/paths";; esac\n' "$t" "$t" "$t" > "$t/shims/xcodebuild"
   # The tests run with HOME in $t/home, where a mise shim of ruby refuses to run: this one runs it with the real HOME.
@@ -104,6 +104,11 @@ EOF
   XCODEBUILD_JOBS=3 tf || true
   check "XCODEBUILD_JOBS sets -jobs" 'grep -q "^xcodebuild .*-jobs 3 .* archive$" "$t/calls"'
   check "keychain unlocked with the config's password" 'grep -q "^security -i unlock-keychain -p \"pw\" " "$t/calls"'
+  # security -i parses its line: a password with " and \ reaches it escaped (a"b\c becomes a\"b\\c).
+  sed -i.bak 's/^ASC_KEYCHAIN_PASSWORD=.*/ASC_KEYCHAIN_PASSWORD=a"b\\c/' "$t/home/.appstoreconnect/config"
+  tf || true
+  check "keychain password with \" and \\ is escaped for security -i" 'grep -qF "unlock-keychain -p \"a\\\"b\\\\c\" " "$t/calls"'
+  sed -i.bak 's/^ASC_KEYCHAIN_PASSWORD=.*/ASC_KEYCHAIN_PASSWORD=pw/' "$t/home/.appstoreconnect/config"
   tf --export || true
   check "--export: ExportOptions says export" 'grep -q "<string>export</string>" "$t/repo/build/testflight/ExportOptions.plist"'
   : > "$t/gate-fails"
@@ -171,6 +176,8 @@ EOF
   check "keychain: ASC_KEYCHAIN as a file name under signing/" 'unlocked "$signing/other.keychain-db"'
   ASC_KEYCHAIN="$t/elsewhere.keychain-db" tf || true
   check "keychain: ASC_KEYCHAIN as a full path" 'unlocked "$t/elsewhere.keychain-db"'
+  ASC_KEYCHAIN="$t/q\"b\\c.keychain-db" tf || true
+  check "keychain: a path with \" and \\ is escaped for security -i" 'grep -qF "\"$t/q\\\"b\\\\c.keychain-db\"" "$t/calls"'
   echo 'ASC_KEYCHAIN=other.keychain-db' >> "$t/home/.appstoreconnect/config"
   tf || true
   check "keychain: ASC_KEYCHAIN in the config" 'unlocked "$signing/other.keychain-db"'
@@ -294,7 +301,11 @@ else
   keychain=${found[0]}
 fi
 password=$(sed -n 's/^ASC_KEYCHAIN_PASSWORD=//p' "$HOME/.appstoreconnect/config" 2>/dev/null || true)
-if [ -n "$password" ]; then printf 'unlock-keychain -p "%s" "%s"\n' "$password" "$keychain" | security -i; fi
+# security -i parses the line itself: escape \ first, then ", in the password and the path.
+if [ -n "$password" ]; then
+  p=${password//\\/\\\\}; p=${p//\"/\\\"}; k=${keychain//\\/\\\\}; k=${k//\"/\\\"}
+  printf 'unlock-keychain -p "%s" "%s"\n' "$p" "$k" | security -i
+fi
 auth=()
 if [ -n "${ASC_KEY_ID:-}" ]; then
   auth=(-authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
