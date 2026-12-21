@@ -28,9 +28,7 @@ The App follows the `ios-app-pipeline` skill with only these Stages: Specificati
 
 ## TestFlight
 
-`bin/deploy` (what the Command Center's `cc deploy --project` runs) uploads a build when app code changed and waits until it is in the internal group; it sets no "What to Test" notes. By hand: `bin/testflight` from a clean checkout. It runs `bin/release-gate` on the archive and stops before the upload if a check fails.
-
-Every build gets notes, whether `bin/deploy` or `bin/testflight` uploaded it: write the build's notes to a file: a bullet list, one line per user-visible change since the previous build, in plain words. Then run `bin/testflight-wait --build <number> --notes <file>` in the background: once the build is VALID it sets them as TestFlight's "What to Test" and prints them back. Omit `--attach` for this TestFlight-only app.
+`bin/deploy` (the Blueprint's, through the shim; what this Project's `cc deploy --project` runs, also on its own once `main` moves) uploads a build when app code changed, sets What to Test from the commit subjects since the previous build, and waits until it is in the internal group: write each commit subject that changes app code as a plain sentence a tester understands. By hand: `bin/testflight` from a clean checkout; it runs `bin/release-gate` on the archive and stops before the upload if a check fails. After an upload with `bin/testflight` by hand, write the build's notes to a file (a bullet list, one line per user-visible change since the previous build, in plain words) and run `bin/testflight-wait --build <number> --notes <file>` in the background; omit `--attach` for this TestFlight-only app.
 
 ## Ground rules
 
