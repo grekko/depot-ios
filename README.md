@@ -19,4 +19,4 @@ xcodegen generate
 bin/stub-server
 ```
 
-See `docs/plan.md` (plan), `GLOSSARY.md` (domain terms), `docs/adr/` (architecture decisions), `docs/spec/` (specification), and `SECURITY.md` (security policy).
+See `docs/plan.md` (plan), `GLOSSARY.md` (domain terms), `docs/adr/` (architecture decisions), `docs/spec/` (specification), `SECURITY.md` (security policy), and `LICENSE` (MIT License).
