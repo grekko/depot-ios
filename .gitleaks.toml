@@ -39,9 +39,9 @@ paths = ['''^Packages/DepotKit/Tests/DepotKitTests/DepotKitTests\.swift$''']
 regexes = ['''eyJhbGciOiJub25lIn0\.eyJleHAiOjE4OTM0NTYwMDB9\.sig''']
 
 # App-specific: findings already in origin/main history (a real Cloudflare Access tenant in tests, LinkPolicy and a spec; a local home path in AGENTS.md).
-# History is not rewritten yet; remove this entry if it is.
+# Kept on purpose: the Main Operator decided on 2026-12-21 not to rewrite history.
 [[allowlists]]
-description = "Known findings in existing history, pending a rewrite"
+description = "Known findings in existing history, kept on purpose (Main Operator, 2026-12-21: history is not rewritten)"
 targetRules = ["cloudflare-access-hostname", "local-macos-home-path"]
 commits = [
   "f74f95eef8d36e24912a51cb193b0288fe32c661",
