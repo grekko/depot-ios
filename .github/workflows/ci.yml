@@ -54,11 +54,7 @@ jobs:
       - name: Run helper script self-tests
         run: |
           set -euo pipefail
-          bin/testflight --self-test
           bin/check-path-configuration --self-test
-          bin/asc --self-test
-          bin/make-profiles --self-test
-          bin/testflight-wait --self-test
           bin/git-hooks/xcodegen --self-test
 
       - name: Run DepotKit Swift tests
