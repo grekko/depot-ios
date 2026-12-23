@@ -20,7 +20,7 @@ The App follows the `ios-app-pipeline` skill with only these Stages: Specificati
 - `App/` is glue only. Debug-only hooks live in `App/Debug/` (files named `Debug*.swift`, excluded from Release) behind `#if DEBUG`; `App/ReleaseHooks.swift` holds their empty Release counterparts.
 - Release builds always use `https://depot.grekko.de`; Debug builds take `xcrun simctl spawn <udid> defaults write de.grekko.depot-ios baseURL http://localhost:<port>` (never a launch argument).
 - Build with `-derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages`.
-- Never run `simctl launch --console`; read logs with `xcrun simctl spawn <udid> log show`.
+- Read the App log with `bin/simulator log <udid>` (`docs/blueprint-rules.md`).
 
 ## Simulators
 
