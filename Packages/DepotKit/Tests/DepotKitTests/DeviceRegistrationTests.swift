@@ -26,6 +26,48 @@ struct DeviceRegistrationTests {
         #expect(reg.signedInPageLoaded(authorizationStatus: .authorized) == .none)
     }
 
+    /// The question outlived the app and "Allow" came on a preloaded tab: no page loads, so activation registers.
+    /// After a normal "Allow" both paths run and still end in one send; activation never asks nor signs in.
+    @Test func activationRegistersWhenAuthorizedWithoutTokenAndSendsOnce() {
+        var reg = DeviceRegistration()
+
+        #expect(reg.appBecameActive(authorizationStatus: .notDetermined) == .none)
+        #expect(reg.appBecameActive(authorizationStatus: .other) == .none)
+        #expect(reg.appBecameActive(authorizationStatus: .authorized) == .registerForAPNs)
+
+        // Not signed in yet: the token waits, the activation did not mark the sign-in.
+        #expect(reg.didReceiveAPNsToken(apnsA) == nil)
+        let payload = DeviceRegistration.Payload(apnsToken: apnsA)
+        #expect(reg.signedInPageLoaded(authorizationStatus: .authorized) == .send(payload))
+        #expect(reg.didReceiveAPNsToken(apnsA) == nil)
+        #expect(reg.sendFinished(payload, ok: true) == nil)
+        #expect(reg.appBecameActive(authorizationStatus: .authorized) == .none)
+    }
+
+    /// The fault: the question is answered after all pages have loaded. The request returns false while the status
+    /// is still undecided; the app becomes active, reads `.authorized` and registers, and the token is sent with no
+    /// further page load.
+    @Test func lateAllowRegistersOnActivationWithoutAnotherPageLoad() {
+        var reg = DeviceRegistration()
+
+        #expect(reg.signedInPageLoaded(authorizationStatus: .notDetermined) == .askPermission)
+        #expect(reg.permissionFinished(granted: false) == false)
+        #expect(reg.appBecameActive(authorizationStatus: .authorized) == .registerForAPNs)
+        #expect(reg.didReceiveAPNsToken(apnsA) == DeviceRegistration.Payload(apnsToken: apnsA))
+    }
+
+    /// Activation leaves the question's state alone: it neither asks nor blocks the page-load ask.
+    @Test func activationDoesNotTouchThePermissionQuestion() {
+        var reg = DeviceRegistration()
+
+        #expect(reg.signedInPageLoaded(authorizationStatus: .notDetermined) == .askPermission)
+        #expect(reg.appBecameActive(authorizationStatus: .notDetermined) == .none)
+        #expect(reg.permissionFinished(granted: true) == true)
+        #expect(reg.appBecameActive(authorizationStatus: .authorized) == .registerForAPNs)
+        #expect(reg.didReceiveAPNsToken(apnsA) == DeviceRegistration.Payload(apnsToken: apnsA))
+        #expect(reg.didReceiveAPNsToken(apnsA) == nil)
+    }
+
     /// The permission prompt ends without a decision (requestAuthorization throws or returns false while the status
     /// stays notDetermined): the next signed-in load asks again.
     @Test func undecidedPermissionPromptAsksAgainOnNextSignedInLoad() {
