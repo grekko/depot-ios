@@ -53,10 +53,11 @@ public struct DeviceRegistration: Equatable, Sendable {
         }
     }
 
-    /// The app became active. A permission granted while no page loaded (the question outlived the app, then "Allow"
-    /// on a preloaded tab) is only seen here. Registers with APNs when authorized and no Geräte-Token has arrived;
-    /// never asks, and leaves the sign-in and the question's state alone, so the page-load path stays the only one that
-    /// asks or sends. A repeated registration brings the same token, which sends nothing twice.
+    /// The app became active. A permission granted while no page loads (the question outlived the app, then "Allow" on
+    /// a preloaded tab; or notifications switched on in Settings, then back to the running app) is only seen here.
+    /// Registers with APNs when authorized and no Geräte-Token has arrived; never asks, and leaves the sign-in and the
+    /// question's state alone. The token it brings is sent at once if a page has loaded signed in, else with the first
+    /// signed-in page. A repeated registration brings the same token, which sends nothing twice.
     public func appBecameActive(authorizationStatus: AuthorizationStatus) -> Action {
         mustRegisterForAPNs(status: authorizationStatus) ? .registerForAPNs : .none
     }

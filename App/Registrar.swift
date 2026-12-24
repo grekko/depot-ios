@@ -62,7 +62,7 @@ final class Registrar {
     }
 
     /// The app became active: register when notifications were allowed without a page load since (a question that
-    /// outlived the app). It never asks and never sends by itself.
+    /// outlived the app). It never asks; the token it brings is sent at once if a page has loaded signed in, else with the first signed-in page.
     func appBecameActive() {
         Task {
             let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus.registrationStatus

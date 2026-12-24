@@ -44,6 +44,18 @@ struct DeviceRegistrationTests {
         #expect(reg.appBecameActive(authorizationStatus: .authorized) == .none)
     }
 
+    /// The fault: the question is answered after all pages have loaded. The request returns false while the status
+    /// is still undecided; the app becomes active, reads `.authorized` and registers, and the token is sent with no
+    /// further page load.
+    @Test func lateAllowRegistersOnActivationWithoutAnotherPageLoad() {
+        var reg = DeviceRegistration()
+
+        #expect(reg.signedInPageLoaded(authorizationStatus: .notDetermined) == .askPermission)
+        #expect(reg.permissionFinished(granted: false) == false)
+        #expect(reg.appBecameActive(authorizationStatus: .authorized) == .registerForAPNs)
+        #expect(reg.didReceiveAPNsToken(apnsA) == DeviceRegistration.Payload(apnsToken: apnsA))
+    }
+
     /// Activation leaves the question's state alone: it neither asks nor blocks the page-load ask.
     @Test func activationDoesNotTouchThePermissionQuestion() {
         var reg = DeviceRegistration()
