@@ -11,7 +11,8 @@ extension AppConfig {
 }
 
 /// For what `bin/mcp.py push` can't reach (a target held while the login screen is up), a check opens an
-/// App-Mitteilung's target the way a tap does: `xcrun simctl spawn <udid> defaults write de.grekko.depot-ios debugOpenPath /`, then
+/// App-Mitteilung's target the way a tap does:
+/// `xcrun simctl spawn <udid> defaults write de.grekko.depot-ios debugOpenPath /`, then
 /// `xcrun simctl spawn <udid> notifyutil -p de.grekko.depot-ios.debug-open`.
 enum DebugOpen {
     static func observe() {
