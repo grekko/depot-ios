@@ -10,8 +10,9 @@ extension AppConfig {
     static var debugBase: URL? { UserDefaults.standard.string(forKey: "baseURL").flatMap(URL.init(string:)) }
 }
 
-/// The simulator can't be relied on to tap a banner in time, so a check opens an App-Mitteilung's target the way a tap
-/// does: `xcrun simctl spawn <udid> defaults write de.grekko.depot-ios debugOpenPath /`, then
+/// For what `bin/mcp.py push` can't reach (a target held while the login screen is up), a check opens an
+/// App-Mitteilung's target the way a tap does:
+/// `xcrun simctl spawn <udid> defaults write de.grekko.depot-ios debugOpenPath /`, then
 /// `xcrun simctl spawn <udid> notifyutil -p de.grekko.depot-ios.debug-open`.
 enum DebugOpen {
     static func observe() {
