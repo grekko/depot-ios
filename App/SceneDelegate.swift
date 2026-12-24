@@ -60,6 +60,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 /// The page script's ☰ items (`MenuScript.script`), handed to the router with the web view they came from.
 private final class MenuMessages: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame else { return }
         MainActor.assumeIsolated { AppRouter.shared.menuArrived(message.body, from: message.webView) }
     }
 }
