@@ -17,6 +17,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         FilePreview.cleanUpStaleFiles()
         // Set before launch finishes, so the tap that launched the app reaches it (spec AM-3).
         UNUserNotificationCenter.current().delegate = self
+        Registrar.shared.watchKeyboard()
         Registrar.shared.start()
         return true
     }

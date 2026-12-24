@@ -10,6 +10,24 @@ final class Registrar {
     static let shared = Registrar()
 
     private var state = DeviceRegistration()
+    private var keyboardIsClosing = false
+    private var keyboardClosed: [CheckedContinuation<Void, Never>] = []
+
+    /// From launch, or the closing after the Sign in is missed. On an iPhone Duo a question asked while the keyboard
+    /// is closing leaves its bar over the tab bar (blueprint `sign-in.md`).
+    func watchKeyboard() {
+        for (name, closing) in [(UIResponder.keyboardWillHideNotification, true), (UIResponder.keyboardDidHideNotification, false),
+                                (UIResponder.keyboardWillShowNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    self.keyboardIsClosing = closing
+                    guard !closing else { return }
+                    self.keyboardClosed.forEach { $0.resume() }
+                    self.keyboardClosed = []
+                }
+            }
+        }
+    }
 
     /// From launch: observe Start-Token updates; sending waits for a signed-in page load and a Geräte-Token.
     func start() {
@@ -30,6 +48,7 @@ final class Registrar {
             case .none:
                 break
             case .askPermission:
+                if keyboardIsClosing { await withCheckedContinuation { keyboardClosed.append($0) } }
                 let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
                 if state.permissionFinished(granted: granted) {
                     UIApplication.shared.registerForRemoteNotifications()
