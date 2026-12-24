@@ -17,6 +17,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         openLinks(connectionOptions.urlContexts)
     }
 
+    func sceneDidBecomeActive(_ scene: UIScene) { Registrar.shared.appBecameActive() }
+
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) { openLinks(contexts) }
 
     /// The Limitnähe's tap opens Portfolio the way a Kursalarm's does: held until a page has loaded signed in. The

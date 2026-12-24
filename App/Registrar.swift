@@ -61,6 +61,17 @@ final class Registrar {
         }
     }
 
+    /// The app became active: register when notifications were allowed without a page load since (a question that
+    /// outlived the app). It never asks and never sends by itself.
+    func appBecameActive() {
+        Task {
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus.registrationStatus
+            if state.appBecameActive(authorizationStatus: status) == .registerForAPNs {
+                UIApplication.shared.registerForRemoteNotifications()
+            }
+        }
+    }
+
     func didRegister(apnsToken token: Data) {
         guard let payload = state.didReceiveAPNsToken(token) else { return }
         Task { await send(payload) }

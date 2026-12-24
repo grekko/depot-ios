@@ -46,11 +46,24 @@ public struct DeviceRegistration: Equatable, Sendable {
             guard !askingPermission else { return .none }
             askingPermission = true
             return .askPermission
-        case .authorized where apnsToken == nil:
+        case .authorized where mustRegisterForAPNs(status: authorizationStatus):
             return .registerForAPNs
         case .authorized, .other:
             return beginSendIfNeeded().map(Action.send) ?? .none
         }
+    }
+
+    /// The app became active. A permission granted while no page loaded (the question outlived the app, then "Allow"
+    /// on a preloaded tab) is only seen here. Registers with APNs when authorized and no Geräte-Token has arrived;
+    /// never asks, and leaves the sign-in and the question's state alone, so the page-load path stays the only one that
+    /// asks or sends. A repeated registration brings the same token, which sends nothing twice.
+    public func appBecameActive(authorizationStatus: AuthorizationStatus) -> Action {
+        mustRegisterForAPNs(status: authorizationStatus) ? .registerForAPNs : .none
+    }
+
+    /// The one decision behind both: authorized and no Geräte-Token yet.
+    private func mustRegisterForAPNs(status: AuthorizationStatus) -> Bool {
+        status == .authorized && apnsToken == nil
     }
 
     /// Notification permission prompt completed. Returns true when the caller should register for remote notifications.
