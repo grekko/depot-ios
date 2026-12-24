@@ -2,9 +2,9 @@
 """A local stand-in for depot.grekko.de and its own login page (Depot ADR 0032), for Debug builds.
 
     bin/stub-server [port]          # no port (or 0): a free one, printed on the first line
-    xcrun simctl spawn <udid> defaults write de.grekko.depot-ios baseURL http://localhost:<port>
+    xcrun simctl spawn <udid> defaults write de.grekko.depot-ios baseURL http://127.0.0.1:<port>
 
-- http://localhost:<port> plays the Depot with Turbo Drive: Portfolio `/` (a Verkaufsvormerkung button that
+- http://127.0.0.1:<port> plays the Depot with Turbo Drive: Portfolio `/` (a Verkaufsvormerkung button that
   redirects back), Trades `/trades` (an "Export" link to `/trades.csv`), Status `/status` (a slow "Neu aufbauen",
   REBUILD_DELAY seconds, default 3, then a redirect with a flash notice; a PDF link `/dokumente/1` with
   target=_blank; a "Kaputt" link to `/kaputt`, which answers 500 on every other request, to fail a visit and then
@@ -301,5 +301,5 @@ class Handler(BaseHTTPRequestHandler):
 
 server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
 PORT = server.server_address[1]
-print(f"Stub Depot on http://localhost:{PORT} (sign in as {EMAIL} / {PASSWORD}), Turbo: {TURBO}", flush=True)
+print(f"Stub Depot on http://127.0.0.1:{PORT} (sign in as {EMAIL} / {PASSWORD}), Turbo: {TURBO}", flush=True)
 server.serve_forever()
