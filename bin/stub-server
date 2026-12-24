@@ -38,23 +38,20 @@
   docs/spec/payloads/widget.json), else a bare 401.
 - GET /__logout drops every session: the next page load meets the login again.
 
-Every request is logged, /native/* with its body. Turbo comes from the turbo-rails gem on this Mac (TURBO_JS
-overrides). Standard library only.
+Sign-ins survive a restart (tmp/stub-tokens, kept by bin/stub_base.py). Every request is logged,
+/native/* with its body. Turbo comes from the turbo-rails gem on this Mac (TURBO_JS overrides). Standard library only.
 """
-import glob, os, secrets, sys, threading, time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os, secrets, sys, threading, time
+sys.dont_write_bytecode = True  # before the import: no bin/__pycache__
+import stub_base
+from stub_base import ROOT, TURBO, make_pdf, sessions
 from urllib.parse import parse_qs, urlparse
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 0  # 0: the OS picks a free port; set below once bound
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PORT = 0  # set by serve() once bound
 EMAIL, PASSWORD = os.environ.get("STUB_EMAIL", "depot@example.com"), os.environ.get("STUB_PASSWORD", "stub")
 WIDGET_KEY = os.environ.get("STUB_WIDGET_KEY", "stub")
 WIDGET_PAYLOAD = os.environ.get("STUB_WIDGET_PAYLOAD", os.path.join(ROOT, "docs/spec/payloads/widget.json"))
-TURBO = os.environ.get("TURBO_JS") or next(iter(
-    sorted(glob.glob("/opt/homebrew/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js"), reverse=True)
-    + sorted(glob.glob(os.path.expanduser(
-        "~/.local/share/mise/installs/ruby/*/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js")), reverse=True)), None)
-sessions, earmarks, flash = set(), set(), []
+earmarks, flash = set(), []
 return_to = ["/"]  # Rails' return_to_after_authenticating; one for all clients (a Rails session holds it), so two clients' sign-ins can swap targets
 kaputt = [0]
 problems = [False]
@@ -64,10 +61,7 @@ TITLES = {"/": "Portfolio", "/charts": "Charts", "/verlierer": "Losers", "/divid
           "/status": "Status"}
 DEFAULT_MAIN = ["/", "/charts", "/verlierer"]
 main_links = list(DEFAULT_MAIN)  # GET /__tabs changes it
-PDF = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj "
-       b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj "
-       b"4 0 obj<</Length 44>>stream\nBT /F1 18 Tf 20 70 Td (Abrechnung Stub) Tj ET\nendstream endobj "
-       b"5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n")
+PDF = make_pdf("Abrechnung Stub")
 
 
 def nav():
@@ -123,27 +117,9 @@ body.native-nav nav.main {{ display: none }}</style></head>
 {"" if native else f"<h1>{title}</h1>"}{notices}{body}{RELOAD}</body></html>"""
 
 
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, fmt, *args):
-        sys.stdout.write(f"{time.strftime('%H:%M:%S')} {self.headers.get('Host')} {fmt % args}\n")
-        sys.stdout.flush()
-
-    def send(self, status, body=b"", type="text/html; charset=utf-8", headers=()):
-        self.send_response(status)
-        for k, v in headers:
-            self.send_header(k, v)
-        if body:
-            self.send_header("Content-Type", type)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
+class Handler(stub_base.Handler):
     def redirect(self, location, headers=()):
-        self.send(302, headers=[("Location", location), *headers])
-
-    @property
-    def cookies(self):
-        return dict(c.strip().split("=", 1) for c in self.headers.get("Cookie", "").split(";") if "=" in c)
+        self.send(302, headers=[("Location", location), *headers])  # the Depot's Rails answers 302 after a POST, the base 303
 
     def guard(self):
         """True when signed in, else the answer (401 or the redirect to the login) was sent already."""
@@ -299,7 +275,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404)
 
 
-server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-PORT = server.server_address[1]
-print(f"Stub Depot on http://127.0.0.1:{PORT} (sign in as {EMAIL} / {PASSWORD}), Turbo: {TURBO}", flush=True)
-server.serve_forever()
+def serve(port):
+    global PORT
+    server = stub_base.serve(port, Handler)
+    PORT = server.server_address[1]
+    return server
+
+
+if __name__ == "__main__":
+    stub_base.main(__doc__, serve, lambda: f"Stub Depot on http://127.0.0.1:{PORT} (sign in as {EMAIL} / {PASSWORD}), Turbo: {TURBO}")
