@@ -38,7 +38,7 @@
   docs/spec/payloads/widget.json), else a bare 401.
 - GET /__logout drops every session: the next page load meets the login again.
 
-Sign-ins survive a restart (tmp/stub-tokens, kept by bin/stub_base.py); /__logout ends them all. Every request is logged,
+Sign-ins survive a restart (tmp/stub-tokens, kept by bin/stub_base.py). Every request is logged,
 /native/* with its body. Turbo comes from the turbo-rails gem on this Mac (TURBO_JS overrides). Standard library only.
 """
 import os, secrets, sys, threading, time
