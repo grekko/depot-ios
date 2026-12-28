@@ -58,7 +58,7 @@ This repository is public (or prepared to be public). Never commit, stage or pas
 **Where secrets live instead (never inside the repo):**
 
 - App Store Connect API key and signing keychain: `~/.appstoreconnect/` (`config`, `private_keys/AuthKey_<ASC_KEY_ID>.p8`, `signing/`) or environment variables (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEYCHAIN`, `ASC_KEYCHAIN_PASSWORD`).
-- Depot credentials (`depot-login`, `depot-widget-api-token`): macOS Keychain (and the Main Operator's password manager).
+- Depot credentials (`depot-login`, `depot-widget-api-token`): read on the Mac with `~/.claude/skills/access/login read <name>` (never print the value).
 - APNs signing key: on the Depot server only; never copied into this repo or printed in logs.
 
 **If a secret slips into a commit:**
