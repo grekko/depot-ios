@@ -31,7 +31,7 @@ Persona: the Main Operator. Screens: the iOS Home Screen with the Positionen-Wid
 
 ## Widget-Zugang (decisions 1, 6, 7)
 
-The Main Operator's steps: in Terminal.app on the Mac `security find-generic-password -s depot-widget-api-token -w | pbcopy`, then on the iPhone (Universal Clipboard) Widget-Zugang › Einsetzen, then on the Mac `pbcopy </dev/null`. The value never passes through a chat, a transcript or the repo.
+The Main Operator's steps: in Terminal.app on the Mac `~/.claude/skills/access/login read depot-widget-api-token | pbcopy`, then on the iPhone (Universal Clipboard) Widget-Zugang › Einsetzen, then on the Mac `pbcopy </dev/null`. The value never passes through a chat, a transcript or the repo.
 
 - **WA-1** Given the widget's "Zugang fehlt" is tapped, or `depot-ios://widget-access` is opened (also at a cold launch), then the app shows Widget-Zugang as a sheet over whatever is on screen: the row "Schlüssel" with "gespeichert" or "fehlt" (word and icon), a system `PasteButton` "Einsetzen" and "Fertig". It shows no value and has no field to type into.
 - **WA-2** Given the clipboard holds one non-empty line (trimmed), when the Main Operator taps Einsetzen, then the app writes `api-token` (update, else add), empties the clipboard, calls `WidgetCenter.shared.reloadAllTimelines()` and shows "Gespeichert.". iOS asks nothing (`PasteButton`).
